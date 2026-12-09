@@ -1,18 +1,19 @@
-# System Prompt Assembly
+# 系统提示词组装
 
-English | [中文](system-prompt.zh.md)
 
-The [system-prompt package](../../packages/core/system-prompt) owns the data exchanged between prompt contributors and one assembly call. The package [README](../../packages/core/system-prompt/README.md) documents registration, ordering, scoping, and rendering behavior; this page records the exact cross-package types that plugins implement or pass.
+[system-prompt 包](../../packages/core/system-prompt)负责管理提示词贡献者与一次组装调用之间交换的数据。该包的 [README](../../packages/core/system-prompt/README.md) 记录注册、排序、作用域与渲染行为；本页记录各插件实现或传递的确切跨包类型。
 
-Source: [`packages/core/system-prompt/src/index.ts`](../../packages/core/system-prompt/src/index.ts).
+源码：[`packages/core/system-prompt/src/index.ts`](../../packages/core/system-prompt/src/index.ts)。
 
-## Assembly context
+## 组装上下文
 
-`AssembleContext` identifies the scope layer one assembly resolves and may carry the explicit control signal for that request. It is merge-extensible: `dsh-agent` adds optional `agent` and `modelSelection` fields. `assembleContextFor(agent, signal)` sets the agent, scope, and signal; the loop supplies the model selection captured for the step and retained across retries, with omitted reasoning effort using adapter defaults. A bare assembly has neither scope nor signal.
+`AssembleContext` 标识一次组装的作用域及可选接收 Session。传入 Session 时，组装结果的 `systemUpdates()` 在调用时将捕获的段与该 Session 的已提交状态比较；未传入时，它不返回写入。该上下文可合并扩展：`dsh-agent` 添加可选字段 `agent` 和 `modelSelection`。`assembleContextFor(agent, signal)` 提供 agent、Session、作用域与信号；循环添加重试期间保留的模型选择，省略推理强度时使用适配器默认值。
 
 ```ts type-equiv
 /** Merge-extensible context for one prompt assembly. */
 interface AssembleContext {
+  /** Session receiving system updates; omission produces a registry-only presentation. */
+  session?: Session
   /**
    * Scope whose providers and waterfall listeners participate. When absent,
    * only global providers and subject-less listeners participate.
@@ -23,11 +24,11 @@ interface AssembleContext {
 }
 ```
 
-`TOOL_APPLY_PATCH` takes order 1350 between `TOOL_EDIT` (1300) and `TOOL_GLOB` (1400).
+`TOOL_APPLY_PATCH` 的顺序为 1350，位于 `TOOL_EDIT`（1300）与 `TOOL_GLOB`（1400）之间。
 
-## Tool-provider result
+## 工具提供方结果
 
-`ToolProviderResult.schemas` is the model-visible set for the current assembly. `knownNames` is the provider's pre-restriction name universe used to distinguish a configured-name typo from a known tool that is deliberately hidden in this scope.
+`ToolProviderResult.schemas` 是当前组装中对模型可见的工具 schema 集合。`knownNames` 是提供方在限制前的名称全集，用于区分「配置名拼写错误」与「已知工具在此作用域中被有意隐藏」。
 
 ```ts type-equiv
 /** Tool schemas visible in one assembly and their pre-restriction name set. */
@@ -39,16 +40,16 @@ interface ToolProviderResult {
 }
 ```
 
-## Prompt sections
+## 提示词段落
 
-The exported `PERSONA_PREFIX_SECTION` (`deployment:persona-prefix`) and `PERSONA_SUFFIX_SECTION` (`deployment:persona-suffix`) name the slots shared by global configuration and scoped contributions. Their `PromptSectionOrderName` entries are `DEPLOYMENT_PERSONA_PREFIX` and `DEPLOYMENT_PERSONA_SUFFIX`; the [package README](../../packages/core/system-prompt/README.md#configure-the-prompt) owns their placement and template configuration.
+导出的 `PERSONA_PREFIX_SECTION`（`deployment:persona-prefix`）与 `PERSONA_SUFFIX_SECTION`（`deployment:persona-suffix`）为普通段命名，其部署默认值由系统服务注册。插件通过 `section()` 覆盖任一名称；前缀注册可携带完整模式。它们对应的 `PromptSectionOrderName` 项为 `DEPLOYMENT_PERSONA_PREFIX` 与 `DEPLOYMENT_PERSONA_SUFFIX`；[包 README](../../packages/core/system-prompt/README.md#configure-the-prompt) 规定位置与模板配置。
 
-`PromptSection` is a readonly same-process registration contract. Its text may be static or resolved from the current assembly context. Sections sort by ascending order and then code-unit name; repository contributors resolve the service-owned named allocation through `getSectionOrder()`. Runtime-context contributors resolve their independent allocation through `getContextOrder()`. One effective `complete` section becomes the sole prompt section after cooperative assembly. agent-loop renders the assembled sections with `renderPrompt` and commits the text as a `system/message` surface node — appended as surface node 0 on the first step, then replaced in place when the rendered text changes or, when the prepared call declares `systemPromptUpdate: 'in-history'`, appended after the cached history for non-empty updates in a continuing series — so the prompt reaches the model as a message of derived history rather than as a request field ([decision](../../.agents/notes/implemented/architecture/2026-09-02-system-prompt-as-surface-node.md); [decision rule](../../packages/core/agent-loop/README.md#understand-the-implementation)).
+`PromptSection` 注册文本以及可选的替换和退役通知。同名来源由最近作用域覆盖；同一作用域内，最后一个活跃注册生效。`AssembledSection` 在已求值文本之外保留 `name` 与 `order`；`PromptAssembly` 在 waterfall 的 `PromptPresentation` 上添加提供方拥有的工具和 `systemUpdates()`。返回的每个 `SystemUpdate` 包含一条系统消息及其 surface 意图：普通增量为追加，重建则先清空后续系统节点，再以一份完整提示词替换头节点。比较使用捕获的来源状态与调用时该 Session 的已提交文本。Cordis 清理移除一个注册；组装只为已提交且不再有可见注册的名称选择退役。提交退役后，该名称从最新投影移除。压缩后，下一次模型尝试根据捕获的来源提交完整重置，作为后续比较的基线。[包 README](../../packages/core/system-prompt/README.md) 规定时序、纯段内容块元数据与重建语义。
 
 ```ts type-equiv
 /** One contributed section of the system prompt (registry input). */
 interface PromptSection {
-  /** Unique name — a duplicate registration throws (see {@link SystemPrompt.section}). */
+  /** Logical source name; the nearest scope and latest registration in that scope win. */
   readonly name: string
   /**
    * Sections are concatenated in ascending order. Equal orders use code-unit
@@ -56,9 +57,10 @@ interface PromptSection {
    */
   readonly order: number
   /**
-   * Static text or a provider evaluated at each assembly with that assembly's
-   * {@link AssembleContext}. The text may reference `{{variable}}`s — they are
-   * interpolated later, by {@link renderPrompt}, unless `interpolate` is false.
+   * Static text or a provider evaluated with that assembly's {@link AssembleContext}
+   * only while this registration is effective. The text may reference `{{variable}}`s — they are
+   * interpolated later unless `interpolate` is false, then trimmed before rendering
+   * and admission. Interior whitespace is preserved.
    */
   readonly text: string | ((context: AssembleContext) => string)
   /** Whether to interpolate prompt variables. Defaults to true; false preserves literal text. */
@@ -67,15 +69,26 @@ interface PromptSection {
    * Treat this contribution as the complete system prompt. Assembly still
    * runs the cooperative waterfall so tools, contexts, and variables can be
    * resolved, then restores this exact section as the sole prompt section.
+   * Admission appends prospective supersession notices on entry, changes,
+   * and exit; earlier messages retain their positions until compaction.
    * More than one effective complete section makes assembly fail.
    */
   readonly complete?: boolean
+  /** Optional trimmed notice before changed text; blank text suppresses this notice. */
+  readonly replacement?: string
+  /**
+   * Literal notice, nonempty after trimming, sent when no visible registration remains
+   * to Sessions that previously admitted this name. The last disposed definition captured
+   * by the Session supplies the notice; omission uses a notice naming the section.
+   * A remaining or newly registered definition is compared as ordinary source text.
+   */
+  readonly retirement?: string
 }
 ```
 
-## Dynamic prompt context
+## 动态提示词上下文
 
-`PromptContext` is the cache-safe counterpart to `PromptSection`. The assembly resolves and orders these contributions, while agent-loop logs their complete current snapshot after retained model history only when it changed or compaction removed it.
+`PromptContext` 是与 `PromptSection` 对应的缓存安全结构。组装会解析这些贡献并排序；agent loop（智能体循环）仅在完整当前快照发生变化或被压缩（compaction）移除时，才会将其记录在保留的模型历史之后。
 
 ```ts type-equiv
 /** Dynamic model context materialized as a durable user-role snapshot. */
@@ -93,7 +106,7 @@ interface PromptContext {
 }
 ```
 
-`required: true` keeps an operational contribution when optional runtime context is suppressed. `interpolate: false` preserves literal text, including variable-like directory names. `AssembledContext` carries the resolved text and that interpolation choice into rendering.
+`required: true` 在可选运行时上下文被抑制时保留操作所需的贡献。`interpolate: false` 原样保留文本，包括看起来像变量的目录名。`AssembledContext` 将已求值文本及其插值选择传给渲染过程。
 
 ```ts type-equiv
 /** One resolved dynamic context contribution. */
@@ -113,7 +126,7 @@ interface AssembledContext {
 
 ## Cordis API
 
-Generated from source by `scripts/gen-cordis-catalog.ts` (verified fresh by `pnpm run verify-cordis-catalog` in doc-sync; regenerate with `pnpm run gen-cordis-catalog`) — the language sides differ only in locale-specific paired document paths. Signature blocks use a `ts cordis-catalog` fence and keep the original source JSDoc; dispatch modes are defined in the [primer](../cordis-primer.md#dispatch-modes), and the framework-inherited `ctx` API lives in [cordis-api/inherited.md](../cordis-api/inherited.md).
+下面列出本子系统相关的 Cordis 服务与事件。方法调用方式见 [Cordis 核心 API](../cordis-api/context.md)。
 
 <a id="ctxsystemprompt--systemprompt"></a>
 
@@ -123,12 +136,11 @@ Registry service for the prompt inputs assembled before each model step.
 
 ```ts cordis-catalog
 /**
- * Register an ordered prompt section in the calling context's scope. A scoped
- * section shadows a global section with the same name; duplicates within one
- * layer and non-finite orders throw. Registration and disposal emit
- * `system-prompt/change`.
- * @param section - the section to register.
- * @returns the exact Cordis effect disposer.
+ * Register a section; the nearest scope wins, then the latest registration
+ * within that scope. Disposal reveals the next live definition. Retirement
+ * is admitted only after no registration remains in the visible scope chain.
+ * @param section - definition, canonical order and optional transition notices.
+ * @returns the exact Cordis disposer; retirement is observed at later assembly.
  */
 section(section: PromptSection): () => void
 
@@ -195,12 +207,13 @@ refreshContext(assembly: PromptAssembly, context: AssembleContext = {}): PromptA
 
 /**
  * Assemble global and scoped providers, detach tool parameters, apply
- * canonical ordering, then run the presentation waterfall. Scoped sections
- * and variables shadow globals. The waterfall's text is authoritative except
+ * canonical ordering, then run the presentation waterfall. Scoped variables
+ * shadow globals; section IDs have one effective owner. The waterfall's text is authoritative except
  * that an effective complete section is restored afterwards as the sole
- * prompt section; tool declarations stay provider-owned.
- * @param context - the optional scope, step tool set, and plugin-defined assembly fields.
- * @returns the post-waterfall assembly with ordered tool declarations and any complete prompt enforced.
+ * prompt section; tool declarations stay provider-owned. Section text and
+ * lifecycle are fixed here; `systemUpdates()` compares them with committed state later.
+ * @param context - the optional scope, model step, and plugin-defined assembly fields.
+ * @returns the post-waterfall presentation and the system updates for the supplied Session.
  */
 async assemble(context: AssembleContext = {}): Promise<PromptAssembly>
 ```
@@ -215,13 +228,16 @@ Source: [`packages/core/system-prompt/src/index.ts`](../../packages/core/system-
 
 #### `system-prompt/assemble` — waterfall
 
-Presentation waterfall over assembled sections, contexts, and variables. Scope-filtered dispatch (`@deepseek-ai/dsh-scope`): scoped listeners receive only that scope's assemblies. The returned text is authoritative; tool declarations remain provider-owned. A supplied signal controls only this explicit assembly request and must not be retained to control later turns. A registered complete section is restored after this waterfall, so listeners cannot add to or replace that scope's system prompt.
+Presentation waterfall over assembled sections, contexts, and variables. Scope-filtered dispatch (`@deepseek-ai/dsh-scope`): scoped listeners receive only that scope's assemblies. Returned section text determines updates; omitting a previously admitted section leaves its instructions unchanged. Empty text withdraws its instructions; registration disposal retires it. Tool declarations remain provider-owned. A supplied signal controls only this explicit assembly request and must not be retained to control later turns. A registered complete section is restored after this waterfall, so listeners cannot add to or replace that scope's system prompt.
 
 ```ts cordis-catalog
 /**
  * Presentation waterfall over assembled sections, contexts, and variables.
  * Scope-filtered dispatch (`@deepseek-ai/dsh-scope`): scoped listeners
- * receive only that scope's assemblies. The returned text is authoritative; tool declarations remain provider-owned.
+ * receive only that scope's assemblies. Returned section text determines updates;
+ * omitting a previously admitted section leaves its instructions unchanged.
+ * Empty text withdraws its instructions; registration disposal retires it.
+ * Tool declarations remain provider-owned.
  * A supplied signal controls only this explicit assembly request and must not
  * be retained to control later turns. A registered complete section is
  * restored after this waterfall, so listeners cannot add to or replace

@@ -253,8 +253,8 @@ function renderHelp(pages: readonly HelpPage[], chinese: boolean): string {
       : 'This reference contains complete help for the launcher, subcommands, and shipped profiles. Identical help appears once with every invocation listed. Help output retains its original language.',
     '',
     chinese
-      ? '运行 `pnpm run gen-cli-help` 重新生成；运行 `pnpm run verify-cli-help` 检查是否与当前命令一致。'
-      : 'Run `pnpm run gen-cli-help` to regenerate; run `pnpm run verify-cli-help` to check freshness.',
+      ? '运行 `pnpm run gen-cli-help` 重新生成。'
+      : 'Run `pnpm run gen-cli-help` to regenerate.',
     '',
     chinese ? '## 目录' : '## Contents',
     '',

@@ -1,8 +1,7 @@
-# Extensions
+# 扩展
 
-English | [中文](extensions.zh.md)
 
-The extensions subsystem lets an agent define versioned Cordis packages, run their host and browser halves, and query approved runtime metadata before writing code. Package lifecycle and sandbox behavior belong to the [`packages/extensions`](../../packages/extensions/README.md) package group.
+extensions 子系统允许 agent（智能体）定义带版本的 Cordis 包、运行其 host 与浏览器两半，并在编写代码前查询获准公开的运行时元数据。包生命周期与沙箱行为由 [`packages/extensions`](../../packages/extensions/README.md) 包组说明。
 
 <!-- BEGIN GENERATED cordis-surface (gen-cordis-catalog.ts) — do not edit between markers -->
 
@@ -10,13 +9,13 @@ The extensions subsystem lets an agent define versioned Cordis packages, run the
 
 ## Cordis API
 
-Generated from source by `scripts/gen-cordis-catalog.ts` (verified fresh by `pnpm run verify-cordis-catalog` in doc-sync; regenerate with `pnpm run gen-cordis-catalog`) — the language sides differ only in locale-specific paired document paths. Signature blocks use a `ts cordis-catalog` fence and keep the original source JSDoc; dispatch modes are defined in the [primer](../cordis-primer.md#dispatch-modes), and the framework-inherited `ctx` API lives in [cordis-api/inherited.md](../cordis-api/inherited.md).
+下面列出本子系统相关的 Cordis 服务与事件。方法调用方式见 [Cordis 核心 API](../cordis-api/context.md)。
 
 <a id="ctxcordisinspect--cordisinspectregistryservice"></a>
 
 ### `ctx.cordisInspect` — `CordisInspectRegistryService`
 
-Registry and cross-page router behind the two model-facing inspect tools.
+Registry and cross-page router behind the model-facing inspection tool.
 
 ```ts cordis-catalog
 /**
@@ -48,20 +47,23 @@ list(): CordisInspectProviderView[]
  * @param signal - tool-call cancellation.
  * @returns provider JSON data; Client queries fail fast when Gateway has no live Client
  * and retain only the first observed failure diagnostic for timeout reporting.
+ * @throws {InspectError} for an unknown provider or method, invalid input or output, a missing
+ *   Client, a Client timeout, or a Host provider failure without its own `HarnessError`; cancellation
+ *   rethrows the signal's reason.
  */
 async query( platform: CordisInspectPlatform, providerId: string, methodName: string, input: JsonValue | undefined, agent: Agent, signal: AbortSignal, ): Promise<JsonValue>
 
 /**
  * Accept the first valid Client response for a pending query.
- * @param agent - Agent whose Session owns the query.
+ * @param sessionId - Session identity recorded by the pending query, including subagent Sessions.
  * @param requestId - Pending Client query identity.
  * @param resolution - Client provider result or failure.
  * @returns acknowledgement with accepted true only for a success that settles the query; only the first failure diagnostic is retained.
  */
-resolveClientQuery( agent: Agent, requestId: CordisInspectRequestId, resolution: CordisInspectQueryResolution, ): CordisInspectResolveAck
+resolveClientQuery( sessionId: SessionId, requestId: CordisInspectRequestId, resolution: CordisInspectQueryResolution, ): CordisInspectResolveAck
 ```
 
-Types: [Agent](core.md)
+Types: [Agent](core.md) · [SessionId](core.md)
 
 Source: [`packages/extensions/cordis-host-runner/src/inspect-registry.ts`](../../packages/extensions/cordis-host-runner/src/inspect-registry.ts)
 
@@ -170,13 +172,13 @@ async stop(agent: Agent, pluginId: CordisDynamicPluginId): Promise<DynamicCordis
 
 /**
  * Submit a Client inspect result or failure for a pending query.
- * @param agent - Session that owns the query.
+ * @param agentId - Session identity that owns the pending query; answering does not resolve or resume an Agent.
  * @param requestId - exact pending query identity.
  * @param resolution - provider result or structured refusal.
  * @returns acknowledgement with accepted true only for a valid success that settles the query;
  * pending-query failures return { accepted: false } and retain only the first diagnostic.
  */
-@Remote('resolveInspectQuery') resolveInspectQuery( agent: Agent, requestId: CordisInspectRequestId, resolution: CordisInspectQueryResolution, ): CordisInspectResolveAck
+@Remote({ name: 'resolveInspectQuery', resources: { session: agentId => agentId } }) resolveInspectQuery( agentId: SessionId, requestId: CordisInspectRequestId, resolution: CordisInspectQueryResolution, ): CordisInspectResolveAck
 
 /**
  * Frame-wide inventory, grouped as one row per stable Plugin.
@@ -254,7 +256,7 @@ inspectPackage( agent: Agent, pluginId: CordisDynamicPluginId, packageId: Cordis
 @Remote('invoke') async invoke( pluginId: CordisDynamicPluginId, pluginRunId: CordisDynamicPluginRunId, method: string, args: JsonValue, ): Promise<DynamicCordisInvokeResult>
 ```
 
-Types: [Agent](core.md)
+Types: [Agent](core.md) · [SessionId](core.md)
 
 Source: [`packages/extensions/cordis-host-runner/src/index.ts`](../../packages/extensions/cordis-host-runner/src/index.ts)
 

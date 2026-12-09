@@ -1,1 +1,1 @@
-![Voice input feature preview](preview.svg)
+![语音输入功能预览](preview.zh.svg)

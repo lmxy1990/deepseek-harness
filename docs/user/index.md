@@ -6,6 +6,8 @@ head:
       content: 0; url=./guide/quickstart
 ---
 
-# DeepSeek Harness
+# DeepSeek Harness 源码学习
 
-English | [中文](index.zh.md)
+这是用于阅读 DeepSeek Harness 源码的中文资料入口。
+
+[开始使用](./guide/quickstart)

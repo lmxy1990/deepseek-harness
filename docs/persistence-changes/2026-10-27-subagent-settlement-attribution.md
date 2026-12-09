@@ -1,25 +1,24 @@
 ---
-description: "Records a persistence type transition and its compatibility acknowledgement."
+description: "记录持久化类型更改及其兼容性确认。"
 kind: persistence-change
 ---
 
 # 2026-10-27-subagent-settlement-attribution
 
-English | [中文](2026-10-27-subagent-settlement-attribution.zh.md)
 
-## Summary
+## 概述
 
-Adds optional stopReason attribution to persisted subagent settlement notices while keeping the Session format version unchanged.
+为持久化的子代理结算通知增加可选 stopReason 归属信息，保持 Session 格式版本不变。
 
-## Table of Contents
+## 目录
 
-- [Declaration](#declaration)
-- [Compatibility](#compatibility)
-- [Verification](#verification)
-- [Dev Note](#dev-note)
+- [声明](#declaration)
+- [兼容性](#compatibility)
+- [验证](#verification)
+- [开发备注](#dev-note)
 
 <a id="declaration"></a>
-## Declaration
+## 声明
 
 ```yaml persistence-change
 schemaVersion: 1
@@ -45,16 +44,16 @@ changes:
 ```
 
 <a id="compatibility"></a>
-## Compatibility
+## 兼容性
 
-New readers accept historical notices without stopReason and must not infer it from the English summary. Writers always record the exact captured execution stopReason. Older readers preserve additional source metadata and continue using the existing kind, notice form, summary, senderSessionId, and unchanged content; native V4 source admission validates the producer kind rather than rejecting additional attribution fields. The new metadata affects presentation only, not replay, authority, or recovery. No migration or Session version bump is required.
+新读取方接受缺少 stopReason 的历史通知，不得从英文摘要推断该字段。写入方始终记录已捕获执行的确切 stopReason。旧读取方保留额外的 source 元数据，继续使用已有 kind、notice form、summary、senderSessionId 和未改变的内容；原生 V4 source 准入校验生产方 kind，不拒绝额外归属字段。新元数据只影响展示，不影响回放、权限或恢复。无需迁移或提升 Session 版本。
 
 <a id="verification"></a>
-## Verification
+## 验证
 
-Focused Vitest runs passed: continuation-messages.spec.ts (14 tests), external-activation.spec.ts (19 tests), continuation-messages-adapter.spec.ts (1 test), and continuation.spec.ts (166 tests), all under packages/subagent/subagent/tests. Command: node node_modules/vitest/vitest.mjs run followed by the listed owner paths. Coverage includes all five terminal reasons, historical attribution without inference, external cleanup failure retaining the captured execution reason, cold resume, and unchanged DeepSeek Messages wire content. Historical Session generations remain unchanged; affected current-format snapshot expectations include stopReason.
+定向 Vitest 运行通过：continuation-messages.spec.ts（14 个测试）、external-activation.spec.ts（19 个测试）、continuation-messages-adapter.spec.ts（1 个测试）和 continuation.spec.ts（166 个测试），均位于 packages/subagent/subagent/tests。命令为 node node_modules/vitest/vitest.mjs run，后接上述测试文件路径。覆盖全部五种终止原因、历史归属信息不作推断、外部清理失败保留已捕获的执行原因、冷恢复，以及不变的 DeepSeek Messages 线协议内容。历史 Session 代际保持不变；受影响的当前格式快照预期包含 stopReason。
 
 <a id="dev-note"></a>
-## Dev Note
+## 开发备注
 
-None.
+无。

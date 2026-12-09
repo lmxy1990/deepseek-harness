@@ -1,126 +1,147 @@
 ---
-description: "The experimental group map: publicly installable pre-stable prototypes."
+description: "实验组地图：可公开安装的预稳定原型。"
 kind: "package-group"
 ---
 
 # packages/experimental
 
-English | [中文](README.zh.md)
 
-## Summary
+## 概述
 
-Install and compose experimental capabilities explicitly, without a product-support commitment. Package naming and publication follow the [experimental package policy](../../scripts/experimental-package-policy.ts). The [optional-bundle rule](../../.agents/notes/implemented/architecture/2026-09-21-experimental-capabilities-as-optional-bundles.md) determines which capabilities ship switched off with the installation for explicit selection in the GUI plugin manager’s Official group; the Liveshare owner bundle and its shared protocol package are among them. The [plugin manager page](../client/ui-plugin-manager/README.md#use-this-package) owns which bundles appear by default and how to enable hidden ones.
+实验性能力可按需安装和组合，但不提供产品支持承诺。包命名和发布遵循[实验包策略](../../scripts/experimental-package-policy.ts)。[可选组合规则](../../.agents/notes/implemented/architecture/2026-09-21-experimental-capabilities-as-optional-bundles.md)决定哪些能力以默认关闭状态随安装提供，并在 GUI 插件管理器的官方分组显式启用；Liveshare owner bundle 及其共享协议包也在其中。[插件管理页](../client/ui-plugin-manager/README.md#use-this-package)管理哪些组合包默认展示，以及如何启用隐藏项。
 
-## Table of Contents
+## 目录
 
-- [Experimental, optional, and Official](#status)
-- [Packages](#packages)
-- [Related documentation](#related-documentation)
-- [Dev Note](#dev-note)
+- [实验性、可选与官方](#status)
+- [包](#packages)
+- [相关文档](#related-documentation)
+- [开发备注](#dev-note)
 
 -----
 
 <a id="status"></a>
-## Experimental, optional, and Official
+## 实验性、可选与官方
 
-**Experimental** means the complete public capability remains under evaluation and is not a product-support commitment. Its behavior or API may change, and the capability may be withdrawn; engineering, security, documentation, testing, and released-data obligations still apply. A package belongs here only when its entire public contract is experimental or internal-only; an experimental option inside a product package stays with that product role.
+**实验性**表示整个公开能力仍在评估中，不属于产品支持承诺。其行为或 API 可能变更，能力也可能被撤回；工程、安全、文档、测试和已发布数据的义务仍然适用。只有其完整公开约定均为实验性或仅限内部使用的包才属于本组；产品包中的实验选项仍归原产品职责所有。
 
-**Optional** means a user explicitly selects the capability. **Official** means the project maintains and lists the package in the Plugins page. Neither describes maturity; publication, default installation, and GUI visibility do not determine maturity either. Product packages outside this group have maintained product roles, while their public APIs still follow the repository's pre-stable policy.
+**可选**表示用户显式选择该能力。**官方**表示项目维护并在插件页列出该包。两者均不表示成熟度；发布、默认安装和界面可见性也不决定成熟度。组外产品包承担维护职责，其公开 API 仍遵循仓库的预稳定政策。
 
-Promotion requires a named product role, documented public behavior and limitations, current consumers, release contents, and test evidence. Move the package to its product group and update affected consumers together. The [subtree rules](AGENTS.md) govern package naming, dependency isolation, and publication.
+晋升需要明确的产品职责、公开行为与限制、当前消费者、发布内容以及测试证据。晋升时将包移入对应产品组，并同时更新受影响的消费者。[子树规则](AGENTS.md)规定包命名、依赖隔离和发布要求。
 
 -----
 
 <a id="packages"></a>
-## Packages
+## 包
 
-| Package | Role | ctx key |
+| 包 | 职责 | ctx 键 |
 |---|---|---|
-| [`action-cards`](action-cards/README.md) | Optional action cards below answers: the proposal tool, card state, user actions and status notices | `ctx.actionCards` |
-| [`client-ui-action-cards`](client-ui-action-cards/README.md) | Card frame below completed answers, kind bodies and the proposal process row | — |
-| [`creation-recommendations`](creation-recommendations/README.md) | Explicit-need creation of persistent removable interface plugins | — |
-| [`client-ui-creation-recommendations`](client-ui-creation-recommendations/README.md) | Personalized page card body with location selection and undo | — |
-| [`plugin-recommendations`](plugin-recommendations/README.md) | Explicit-need official plugin recommendations in conversations | `ctx.pluginRecommendations` |
-| [`client-ui-plugin-recommendations`](client-ui-plugin-recommendations/README.md) | Official plugin card body with catalog text and enabling | — |
-| [`personalized-recommendations`](personalized-recommendations/README.md) | Default-disabled bundle of personalized pages, plugin recommendations and their action cards | — |
-| [`tool-session-query`](tool-session-query/README.md) | Workspace-authorized model session search, trace, and event reads | — |
-| [`session-search`](session-search/README.md) | Optional experimental global session search tools | — |
-| [`deepseek-chat-import`](deepseek-chat-import/README.md) | Optional upload of DeepSeek website chat exports as Sessions in a chosen Workspace | `ctx.deepseekChatImport` |
-| [`ralph-bundle`](ralph-bundle/README.md) | Optional repeated delegation with an isolated workflow engine | — |
-| [`terminal-bundle`](terminal-bundle/README.md) | Optional global persistent terminal tools | — |
-| [`badge-skill-bundle`](badge-skill-bundle/README.md) | Optional powered-by-dsh badge skill | — |
-| [`session-titles-bundle`](session-titles-bundle/README.md) | Optional titles following human prompts in a conversation | — |
-| [`hook-protocol`](hook-protocol/README.md) | Hook bridge wire types and durable events | — |
-| [`hooks-claude-code`](hooks-claude-code/README.md) | Claude Code hook bridge | — |
-| [`hooks-codex`](hooks-codex/README.md) | Codex hook bridge | — |
-| [`webhook`](webhook/README.md) | Authenticated delivery dispatch and Workspace Session creation | `ctx.webhookRuntime` |
-| [`webhook-github`](webhook-github/README.md) | Signed GitHub webhook ingress | — |
-| [`session-title-all-prompts-llm`](session-title-all-prompts-llm/README.md) | Session titles from all human prompts | — |
-| [`tool-terminal`](tool-terminal/README.md) | Persistent terminal tools | — |
-| [`terminal-panel`](terminal-panel/README.md) | Agent terminals in the Web sidebar and read-only user terminal tools | — |
-| [`tool-ralph`](tool-ralph/README.md) | Bounded repeated delegated tasks | — |
-| [`skill-badge`](skill-badge/README.md) | The powered-by-dsh badge skill | — |
-| [`translator`](translator/README.md) | Anonymous Google and Bing text translation | `ctx.translator` |
-| [`client-ui-cot-translation`](client-ui-cot-translation/README.md) | Expanded reasoning translation and original-text controls | `ctx.cotTranslation` |
-| [`cot-translation-bundle`](cot-translation-bundle/README.md) | Default-disabled reasoning translation composition | — |
-| [`speech-to-text`](speech-to-text/README.md) | Named speech recognition providers | `ctx.speechToText` |
-| [`speech-to-text-sensevoice`](speech-to-text-sensevoice/README.md) | Managed local SenseVoice inference | — |
-| [`api-speech-to-text`](api-speech-to-text/README.md) | Authenticated transient transcription Remote | `ctx.speechController` |
-| [`client-ui-voice-input`](client-ui-voice-input/README.md) | Microphone capture and guarded draft insertion | — |
-| [`plugin-market-bundle`](plugin-market-bundle/README.md) | Default-disabled optional custom plugin indexes: the index service and the Discover tab | — |
-| [`liveshare`](liveshare/README.md) | Opt-in LiveShare host bundle: Relay-backed Session sharing at the `view` or `write` tier, with forking and attachment uploads as independent switches | injects `connection`; serves the viewer page through the Host's web resources |
-| [`liveshare-protocol`](liveshare-protocol/README.md) | Wire frames and the identity contract shared by the owner bundle and the Relay | library and protocol — no ctx key |
-| [`voice-input-bundle`](voice-input-bundle/README.md) | Default-disabled optional voice input composition | — |
-| [`client-ui-stats`](client-ui-stats/README.md) | Per-turn and per-step context, timing, cache, and tool cost for Web | — |
-| [`auto-review`](auto-review/README.md) | Explicit Web layer for same-model review before each native or PTC inner tool call | — |
-| [`subagent-oar`](subagent-oar/README.md) | Run standalone external coding-agent tasks through OAR | `ctx.subagents` |
-| [`tool-subagent-oar`](tool-subagent-oar/README.md) | Select a configured external agent for each delegated task | `ctx.tools` |
-| [`claude-code-mods`](claude-code-mods/README.md) | Run Claude Code mods as plugins: their hook chains on harness extension points and a band above the prompt | `ctx.claudeCodeMods` |
-| [`client-ui-claude-code-mods`](client-ui-claude-code-mods/README.md) | The Web band that draws a mod's tree above the prompt and sends button clicks back | — |
-| [`ptc-runtime-python`](ptc-runtime-python/README.md) | CPython subprocess backend for the PTC execution seam | `ctx.ptcRuntime` |
-| [CUA](cua/README.md) | Application/window objects, authorized execution, and permission controls. | `ctx.cuaAccess` |
-| [macOS CUA](cua-macos/README.md) | Swift native execution and platform preparation. | `ctx.computerUse` |
-| [`cua-bundle`](cua-bundle/README.md) | Optional Computer Use switch for PTC sessions | — |
-| [`computer-use-cua-driver-mcp`](computer-use-cua-driver-mcp/README.md) | Use an installed Cua Driver through MCP | `ctx.computerUse` |
-| [`computer-use-cua-driver-native`](computer-use-cua-driver-native/README.md) | Embed the Cua Driver native npm runtime | `ctx.computerUse` |
-| [`browser-use-playwright-mcp`](browser-use-playwright-mcp/README.md) | Playwright browser tools over MCP | `ctx.browserUse` |
-| [`browser-use-chrome-devtools-mcp`](browser-use-chrome-devtools-mcp/README.md) | Chrome DevTools inspection and browser control over MCP | `ctx.browserUse` |
-| [`browser-use-stagehand-native`](browser-use-stagehand-native/README.md) | Stagehand browser operations with explicitly configured native models | `ctx.browserUse` |
-| [`browser-use-runtime`](browser-use-runtime/README.md) | Session-owned browser resources shared by experimental providers | — |
-| [`inspector`](inspector/README.md) | Cross-realm CDP hub for Host debugging, Client Runtime inspection, network capture, and Cordis trees | `ctx.inspector` |
-| [`session-inspector`](session-inspector/README.md) | Sidebar tables for raw Session logs and Chat nodes | — |
-| [`inspector-profile`](inspector-profile/README.md) | Optional Web bundle for Session log and Chat node inspection | — |
-| [`tool-worktree`](tool-worktree/README.md) | Optional bundle and model tool for creating and entering worktrees | `ctx.tools` |
-| [`webworker-packer`](webworker-packer/README.md) | Builds the gzip-compressed VFS image consumed by the browser worker preview | library and CLI — no ctx key |
-| [`webworker-runtime`](webworker-runtime/README.md) | Runs the harness plugin tree inside a dedicated browser worker | library and worker entry — no ctx key |
-| [`worktree`](worktree/README.md) | Creates a named Git worktree and changes the calling Session directory | `ctx.worktrees` |
-| [`forge`](forge/README.md) | Code host provider registry with shared change request polling | `ctx.forge` |
-| [`forge-github`](forge-github/README.md) | GitHub provider that reads pull requests through the host GitHub CLI | registers a provider on `ctx.forge` |
-| [`forge-session`](forge-session/README.md) | Binds change requests to the Sessions that created, pushed, or tracked them | `ctx.forgeSession` |
-| [`client-ui-forge`](client-ui-forge/README.md) | GUI panel for a Session's Git checkout, worktrees, and bound pull requests | `ctx.forgePanel` |
-| [`forge-bundle`](forge-bundle/README.md) | Default-disabled pull request and worktree panel composition | — |
+| [`office-frame-forwarding-bundle`](office-frame-forwarding-bundle/README.md) | 可选 Desktop 原生 Office 只读预览 | — |
+| [`client-ui-office-frame-forwarding`](client-ui-office-frame-forwarding/README.md) | 授权的原生 Office 只读查看 | `ctx.officePreview` |
+| [`frame-forwarding`](frame-forwarding/README.md) | Host 插件经 Desktop 共享纹理的原生帧转发 | `ctx.frameForwarding` |
+| [`tool-session-query`](tool-session-query/README.md) | 按工作区授权的模型会话搜索、追踪与事件读取 | — |
+| [`session-search`](session-search/README.md) | 可选实验性全局会话搜索工具 | — |
+| [`deepseek-chat-import`](deepseek-chat-import/README.md) | 可选上传 DeepSeek 官网会话导出，存为所选工作区中的会话 | `ctx.deepseekChatImport` |
+| [`session-auto-resume`](session-auto-resume/README.md) | 可选继续被 Host 重启中断的会话，并提供 Web 恢复卡片 | `ctx.sessionAutoResume` |
+| [`ralph-bundle`](ralph-bundle/README.md) | 带隔离 workflow 引擎的可选重复委派 | — |
+| [`terminal-bundle`](terminal-bundle/README.md) | 可选全局持久终端工具 | — |
+| [`badge-skill-bundle`](badge-skill-bundle/README.md) | 可选 powered-by-dsh 徽章技能 | — |
+| [`session-titles-bundle`](session-titles-bundle/README.md) | 随对话中人类提示更新的可选标题 | — |
+| [`hook-protocol`](hook-protocol/README.md) | 钩子桥接的通信类型与持久事件 | — |
+| [`hooks-claude-code`](hooks-claude-code/README.md) | Claude Code 钩子桥接 | — |
+| [`hooks-codex`](hooks-codex/README.md) | Codex 钩子桥接 | — |
+| [`webhook`](webhook/README.md) | 已认证投递分发与 Workspace Session 创建 | `ctx.webhookRuntime` |
+| [`webhook-github`](webhook-github/README.md) | 带签名的 GitHub webhook 入口 | — |
+| [`session-title-all-prompts-llm`](session-title-all-prompts-llm/README.md) | 根据所有人类提示生成会话标题 | — |
+| [`llm-mock`](llm-mock/README.md) | 返回固定回复、无需密钥的模拟模型路由 | — |
+| [`tool-terminal`](tool-terminal/README.md) | 持久终端工具 | — |
+| [`terminal-panel`](terminal-panel/README.md) | Web 侧栏中的 Agent 终端与只读的用户终端工具 | — |
+| [`tool-ralph`](tool-ralph/README.md) | 有界重复委派任务 | — |
+| [`skill-badge`](skill-badge/README.md) | powered-by-dsh 徽章技能 | — |
+| [`translator`](translator/README.md) | 免登录 Google 与 Bing 文本翻译 | `ctx.translator` |
+| [`client-ui-cot-translation`](client-ui-cot-translation/README.md) | 展开的思考内容翻译与原文控件 | `ctx.cotTranslation` |
+| [`cot-translation-bundle`](cot-translation-bundle/README.md) | 默认禁用的思考内容翻译组合 | — |
+| [`speech-to-text`](speech-to-text/README.md) | 具名语音识别 Provider | `ctx.speechToText` |
+| [`speech-to-text-sensevoice`](speech-to-text-sensevoice/README.md) | 托管本地 SenseVoice 推理 | — |
+| [`api-speech-to-text`](api-speech-to-text/README.md) | 带认证的临时转写 Remote | `ctx.speechController` |
+| [`client-ui-voice-input`](client-ui-voice-input/README.md) | 麦克风录音与版本检查后的草稿插入 | — |
+| [`client-ui-connectors`](client-ui-connectors/README.md) | 默认禁用的插件页“连接器”标签页：列出、安装和打开官方连接器，并管理自定义 MCP 服务器 | — |
+| [`plugin-market-bundle`](plugin-market-bundle/README.md) | 默认禁用的可选自定义插件索引：索引服务和「发现」标签页 | — |
+| [`liveshare`](liveshare/README.md) | 可选 LiveShare host bundle：通过 Relay 以 `view` 或 `write` 档分享会话，派生与附件上传为独立开关 | 注入 `connection`；通过宿主 Web 资源提供查看页 |
+| [`liveshare-protocol`](liveshare-protocol/README.md) | owner bundle 与 Relay 共用的线路帧与身份契约 | 库与协议，不使用 ctx key |
+| [`voice-input-bundle`](voice-input-bundle/README.md) | 默认禁用的可选语音输入组合 | — |
+| [`text-to-speech`](text-to-speech/README.md) | 具名语音合成 Provider | `ctx.textToSpeech` |
+| [`text-to-speech-deepseek`](text-to-speech-deepseek/README.md) | DeepSeek 云端语音合成 | — |
+| [`read-aloud`](read-aloud/README.md) | 为助手回复规划分段并控速合成的 Remote | `ctx.readAloud` |
+| [`client-ui-read-aloud`](client-ui-read-aloud/README.md) | 消息操作栏中的朗读按钮 | — |
+| [`read-aloud-bundle`](read-aloud-bundle/README.md) | 默认禁用的可选朗读组合 | — |
+| [`client-ui-stats`](client-ui-stats/README.md) | Web 端按轮次与步骤展示上下文、耗时、缓存与工具成本 | — |
+| [`client-ui-sidechat`](client-ui-sidechat/README.md) | `/side` 把对话分出为右侧栏中的侧栏对话 | — |
+| [`auto-review`](auto-review/README.md) | 显式 Web 层，在每个原生或 PTC inner 工具调用前使用同一模型审查 | — |
+| [`subagent-oar`](subagent-oar/README.md) | 通过 OAR 执行外部编程智能体的独立任务 | `ctx.subagents` |
+| [`tool-subagent-oar`](tool-subagent-oar/README.md) | 为每项委派任务选择配置的外部代理 | `ctx.tools` |
+| [`claude-code-mods`](claude-code-mods/README.md) | 把 Claude Code 模组作为插件运行：钩子链落在 harness 扩展点上，并在提示框上方绘制横幅 | `ctx.claudeCodeMods` |
+| [`client-ui-claude-code-mods`](client-ui-claude-code-mods/README.md) | 在提示框上方绘制模组树并把按钮点击发回的 Web 横幅 | — |
+| [CUA](cua/README.md) | 应用与窗口对象、授权执行和权限控件。 | `ctx.cuaAccess` |
+| [macOS CUA](cua-macos/README.md) | Swift 原生执行与平台组件准备。 | `ctx.computerUse` |
+| [Windows CUA](cua-windows/README.md) | 通过 Windows UI Automation 操作应用与窗口。 | `ctx.computerUse` |
+| [`cua-bundle`](cua-bundle/README.md) | 面向 PTC 会话、默认关闭的 Computer Use 开关 | — |
+| [`cua-mcp`](cua-mcp/README.md) | 由 `cua-mcp` profile 向外部 agent harness 提供的 Computer Use MCP stdio 服务器 | — |
+| [`timeline`](timeline/README.md) | 当前会话的任务树、进度条与间隔报告 | `ctx.timeline` |
+| [`computer-use-cua-driver-mcp`](computer-use-cua-driver-mcp/README.md) | 通过 MCP 使用已安装的 Cua Driver | `ctx.computerUse` |
+| [`computer-use-cua-driver-native`](computer-use-cua-driver-native/README.md) | 嵌入 Cua Driver 原生 npm 运行时 | `ctx.computerUse` |
+| [`browser-use-playwright-mcp`](browser-use-playwright-mcp/README.md) | 通过 MCP 提供 Playwright 浏览器工具 | `ctx.browserUse` |
+| [`browser-use-chrome-devtools-mcp`](browser-use-chrome-devtools-mcp/README.md) | 通过 MCP 提供 Chrome DevTools 检查与浏览器控制 | `ctx.browserUse` |
+| [`browser-use-stagehand-native`](browser-use-stagehand-native/README.md) | Stagehand 浏览器操作与显式配置的原生模型 | `ctx.browserUse` |
+| [`browser-use-runtime`](browser-use-runtime/README.md) | 实验性提供方共享的 Session 浏览器资源 | — |
+| [`inspector`](inspector/README.md) | 用于 Host 调试、Client Runtime 检查、网络采集与 Cordis 树的跨 realm CDP hub | `ctx.inspector` |
+| [`session-inspector`](session-inspector/README.md) | 展示原始 Session 日志与 Chat 节点的 Sidebar 表格 | — |
+| [`inspector-profile`](inspector-profile/README.md) | 用于 Session 日志与 Chat 节点检查的可选 Web 组合包 | — |
+| [`im`](im/README.md) | IM 消息接纳、托管会话、共享默认会话与 `im_*` 工具 | `ctx.im` |
+| [`im-session-commands`](im-session-commands/README.md) | IM 聊天斜杠命令 | — |
+| [`im-telegram-store`](im-telegram-store/README.md) | Telegram IM 会话持久化 | — |
+| [`im-connector`](im-connector/README.md) | 运行时创建的 IM 机器人：平台注册、机器人密钥、适配器与接纳规则 | `ctx.imConnector` |
+| [`im-connector-lark`](im-connector-lark/README.md) | IM 接入的飞书/Lark 平台：扫码注册应用与就绪检查 | — |
+| [`im-connector-qq`](im-connector-qq/README.md) | IM 接入的 QQ 平台：扫码绑定机器人与凭据检查 | — |
+| [`client-ui-im-connector`](client-ui-im-connector/README.md) | IM Bundle 的机器人页面：扫码或凭据创建、编辑准入与调度会话、检查就绪 | `ctx.imConnectorController` |
+| [`im-bundle`](im-bundle/README.md) | 需显式安装的飞书/Lark 与 QQ IM 自动化层，机器人在运行时创建 | — |
+| [`tool-worktree`](tool-worktree/README.md) | 创建并进入工作树的可选 bundle 与模型工具 | `ctx.tools` |
+| [`webworker-packer`](webworker-packer/README.md) | 构建浏览器 worker 预览所消费的 gzip 压缩虚拟文件系统（VFS）镜像 | 库与 CLI（命令行界面），不使用 ctx key |
+| [`webworker-runtime`](webworker-runtime/README.md) | 在专用浏览器 worker 中运行 harness 插件树 | 库与 worker 入口，不使用 ctx key |
+| [`worktree`](worktree/README.md) | 创建具名 Git 工作树并改变调用 Session 的当前目录 | `ctx.worktrees` |
+| [`sandbox-policy-git`](sandbox-policy-git/README.md) | 为链接工作树中的 Session 授予仓库 Git 目录的写权限 | — |
+| [`environment-local`](environment-local/README.md) | 通过托管的 Node 进程提供本地执行环境 | 注册到 `ctx.environments` |
+| [`environment-ssh-config`](environment-ssh-config/README.md) | 根据 OpenSSH Host 别名提供执行环境 | 注册到 `ctx.environments` |
+| [`environment`](environment/README.md) | 在另一台机器上的守护进程中运行工具自有的函数，并支持回调 host 端处理函数 | `ctx.environments` |
+| [`environment-ssh`](environment-ssh/README.md) | 通过 OpenSSH 到达执行环境守护进程，并严格检查主机密钥 | 注册到 `ctx.environments` |
+| [`forge`](forge/README.md) | 代码托管提供方注册表，共享变更请求轮询 | `ctx.forge` |
+| [`forge-github`](forge-github/README.md) | 通过宿主 GitHub CLI 读取 pull request 的 GitHub 提供方 | 在 `ctx.forge` 上注册提供方 |
+| [`forge-gitlab`](forge-gitlab/README.md) | 通过宿主 GitLab CLI 读写合并请求的 GitLab 提供方 | 在 `ctx.forge` 上注册提供方 |
+| [`forge-session`](forge-session/README.md) | 把变更请求绑定到创建、推送或跟踪它们的 Session | `ctx.forgeSession` |
+| [`client-ui-forge`](client-ui-forge/README.md) | 展示 Session 的 Git 检出、worktree 与已绑定 pull request 的 GUI 面板 | `ctx.forgePanel` |
+| [`forge-bundle`](forge-bundle/README.md) | 默认禁用的 pull request 与 worktree 面板组合 | — |
 
 -----
 
 <a id="related-documentation"></a>
-## Related documentation
+## 相关文档
 
-- [Experimental publication reference](../../scripts/experimental-package-policy.ts) — public defaults and private exceptions.
-- [Worktrees](../../docs/subsystems/worktrees.md) — explicit branch and checkout creation.
-- [Forges](../../docs/subsystems/forge.md) — change request providers, status polling, Session bindings, and the panel.
-- [Computer use](../../docs/subsystems/computer-use.md) — desktop provider choices.
-- [Browser use](../../docs/subsystems/browser-use.md) — browser provider choices and Session ownership.
-- [Agent Teams subsystem](../../docs/subsystems/agent-team.md) — durable Team types and the `ctx.agentTeams` service API.
-- [Experimental subtree rules](AGENTS.md) — what experimental status does and does not relax.
+- [实验包发布说明](../../scripts/experimental-package-policy.ts)——默认公开与私有例外。
+- [工作树](../../docs/subsystems/worktrees.md)——显式创建分支与检出目录。
+- [Forges](../../docs/subsystems/forge.md)——变更请求提供方、状态轮询、Session 绑定与面板。
+- [计算机操作](../../docs/subsystems/computer-use.md)——桌面提供方选择。
+- [浏览器操作](../../docs/subsystems/browser-use.md)——浏览器提供方选择与 Session 所有权。
+- [Agent Teams 子系统](../../docs/subsystems/agent-team.md)——持久 Team 类型与 `ctx.agentTeams` 服务 API。
+- [实验子树规则](AGENTS.md)——实验状态放宽了什么、不放宽什么。
+- [执行环境子系统](../../docs/subsystems/environment.md)——在远程守护进程中运行工具函数，支持调用 host 端处理函数。
 
 -----
 
 <a id="dev-note"></a>
-## Dev Note
+## 开发备注
 
 <details>
-<summary>Working context for maintainers — click to expand</summary>
+<summary>维护者的工作上下文——点击展开</summary>
 
-None.
+无。
 
 </details>

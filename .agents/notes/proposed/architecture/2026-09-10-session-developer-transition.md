@@ -1,40 +1,39 @@
-# Agent Note: Session developer transition rules
+# Agent Note: Session 开发者迁移规则
 
 Status: proposed
 
-English | [中文](2026-09-10-session-developer-transition.zh.md)
 
 ## Problem
 
-The refactor spans several stages. The old system must remain usable, but new plugins are discouraged from continuing to depend on concrete `Session`, JSONL handles, or lifecycle events. Developers need rules that match the target branch state.
+重构跨多个阶段。旧系统必须持续可用，但不推荐新插件继续依赖具体 `Session`、JSONL handle 或生命周期事件。开发者需要按 branch 状态判断规范入口。
 
 ## Proposal
 
-Fix one mental model: **obtain `LogicalSession` through `SessionService`, use its members for the logical session, and let only providers and composition know the physical implementation.**
+固定一个心智模型：**通过 `SessionService` 获得 `LogicalSession`，通过其成员使用逻辑会话；只有 provider 和组合根知道物理实现。**
 
-| Stage | Development rule |
+| 阶段 | 开发规范 |
 |---|---|
-| Current master | Use the existing public API and do not present the unmerged stack as released. |
-| After Stage 1 | Use `LogicalSession` for new parameters, fields, callbacks, and test doubles. Existing external code may keep deprecated `Session` imports and constructors temporarily. |
-| After Stage 2 | `ctx.sessions` owns the live registry and storage attachment; Agent loop and plugins do not retain persistence handles. |
-| After Stage 3 | New storage implements `SessionStorageReader` / `Writer`; ordinary features still do not use storage as the session API. |
-| After Stages 4–5 | The logical session owns live writing and projection; repository code stops using compatibility aliases. |
-| Long term | Composition selects session/service/storage/query providers; feature packages do not change with providers. |
+| 当前 master | 仍按现有公开 API 开发，不假设未合并 stack 已发布。 |
+| 阶段 1 后 | 新参数、字段、回调和 test double 使用 `LogicalSession`。现有外部代码可暂时保留 deprecated `Session` 导入与构造器。 |
+| 阶段 2 后 | `ctx.sessions` 拥有 live registry 与 storage attachment；Agent loop 和插件不保存 persistence handle。 |
+| 阶段 3 后 | 新存储实现 `SessionStorageReader`／`Writer`；普通功能仍不把 storage 当作 session API。 |
+| 阶段 4–5 后 | 逻辑会话拥有实时写入与投影；仓库内代码不再使用兼容别名。 |
+| 长期 | 组合根选 session/service/storage/query provider；功能包不因 provider 更换而改变。 |
 
-### Maintenance rules
+### 维护规则
 
-- Use `SessionService` to create, restore, fork, list, or find live sessions. Do not maintain a second registry.
-- After obtaining a `LogicalSession`, use public members such as `header`, `id`, `seq`, `surface`, `append()`, `eventAt()`, and `snapshotEvents()`. Do not infer an event-array or in-memory Map.
-- Persistence providers own formats, migrations, leases, revisions, and physical I/O. Search, statistics, titles, frontend, and telemetry use logical protocols or their own Service Definitions.
-- New providers pass shared contract tests and register explicitly at composition. Core code does not branch on provider names or scan packages.
-- New code does not use `SessionPersistence`, `ctx.sessionPersistence`, or old handle/access/snapshot/revision names. Stage 5 removes them after old consumers reach zero.
-- Docs and tests label current, completed-stage, target, or compatibility behavior. They do not present draft PRs as released.
+- 创建、恢复、fork、列举或查找 live session 只调用 `SessionService`；不要维护第二份 registry。
+- 得到 `LogicalSession` 后只用 `header`、`id`、`seq`、`surface`、`append()`、`eventAt()`、`snapshotEvents()` 等公开成员；不要猜测事件数组或内存 Map。
+- 持久化 provider 拥有格式、迁移、租约、revision 和物理 I/O；搜索、统计、标题、前端与 telemetry 使用逻辑协议或自己的 Service Definition。
+- 新 provider 通过共享合约测试并由组合根显式注册。核心代码不得按 provider 名称分支或扫描包。
+- 新代码不得使用 `SessionPersistence`、`ctx.sessionPersistence` 与旧 handle/access/snapshot/revision 名称；阶段 5 在旧消费方归零后删除它们。
+- 文档和测试明确标注 current、completed stage、target 或 compatibility，不把草稿 PR 当作已发布行为。
 
-An ordinary plugin declares its Cordis dependency on `ctx.sessions`, accepts and passes `LogicalSession`, and uses its public members. Existing plugins may keep `Session`, `Session.create`, and `Session.fromRestore` while migrating, but new code uses the logical session type and detached factories. Only plugins implementing a backend touch storage/query protocols. They do not need to know which memory, persistence, or query-index implementation is selected.
+普通插件只声明对 `ctx.sessions` 的 Cordis 依赖，接受并传递 `LogicalSession`，并使用其公开成员。现有插件可在迁移期间保留 `Session`、`Session.create` 与 `Session.fromRestore`，但新代码使用逻辑会话类型与游离 factory。只有实现新后端的插件才接触 storage/query 协议；它无需知道默认实现使用哪种内存、持久化或查询索引。
 
-### Common operation migrations
+### 常见操作迁移
 
-These are target pseudocode. The declarations on the current stage decide which members are available.
+以下是目标伪代码；具体可用方法以所在阶段的类型声明为准。
 
 ```ts ignore-check
 // Types: Session -> LogicalSession
@@ -75,27 +74,27 @@ const child = await ctx.sessions.fork(session, boundary, childId)
 const durable = await ctx.sessions.flush(session)
 ```
 
-### How a new contributor starts
+### 新贡献者怎样上手
 
-1. Read the [overview](2026-09-06-logical-session-storage-rebuild.md) first. Understand the single objective: completely decouple logical Session from every physical implementation.
-2. Read [capability protocols](2026-09-10-session-capability-protocols.md) and current `docs/subsystems/session.md`. The first is the target; the second is current fact on the branch.
-3. Read progress in stage order: 1.1→1.2→1.3→1.4→1.5→2→3. Do not edit an earlier stage after reading only the final stage diff.
-4. Start with one migration that has an explicit caller: change its type and entry point, add contract coverage, and prove no new old-path use. Lifecycle, format, or failure-order changes remain separate stages.
-5. Before handoff, run target tests, typecheck, docs checks, and dependency checks. Record current, target, gap, next removal condition, and exact branch/commit.
+1. 先读[总览](2026-09-06-logical-session-storage-rebuild.md)，理解唯一目标：逻辑 Session 与所有物理实现完全解耦。
+2. 再读[能力协议](2026-09-10-session-capability-protocols.md)和当前 `docs/subsystems/session.md`；前者是目标，后者是所在 branch 的当前事实。
+3. 按阶段顺序阅读进度：1.1→1.2→1.3→1.4→1.5→2→3。不要只读最后阶段的 diff 后修改较早阶段。
+4. 从一个拥有明确调用方的迁移开始：改类型、改入口、补合约测试，并证明旧路径没有新增使用。生命周期、格式或失败顺序变化必须独立成阶段。
+5. 提交前运行目标测试、类型检查、文档检查和依赖检查；在 handoff 写明 current、target、gap、下一删除条件与准确 branch/commit。
 
 ## Alternatives considered
 
-**Wait for every stage to merge before migrating plugins.** Rejected because new concrete dependencies would enlarge the final cleanup.
+**等全部阶段合并后再迁移插件。** 拒绝，因为期间新增的具体依赖会扩大最终清理面。
 
-**Keep old names permanently.** Rejected because dual entry points would permanently split docs and types. The temporary entries have compatibility tests and require a separate removal decision after external migration evidence exists.
+**永久保留旧名。** 拒绝，因为双入口会让文档与类型永久分叉。临时入口具有兼容测试，只有在获得外部迁移证据后才能通过独立决策移除。
 
 ## Acceptance criteria
 
-- New code above Stage 1 treats `LogicalSession` as the recommended session object and obtains it from `SessionService`; deprecated `Session` entries remain compatible for existing external code.
-- Ordinary plugins do not import concrete providers; a dependency gate checks the rule.
-- Compatibility entries before Stage 5 have coverage, a named old consumer, and a removal condition.
-- A new contributor can locate one safe migration task from the overview, protocols, current subsystem docs, and stage order.
+- 阶段 1 以上的新代码以 `LogicalSession` 作为推荐会话对象并从 `SessionService` 获得它；deprecated `Session` 入口继续兼容现有外部代码。
+- 普通插件不导入具体 provider；依赖门检查该规则。
+- 阶段 5 前的兼容入口有覆盖、已命名旧消费方和删除条件。
+- 新贡献者能从总览、协议、当前子系统文档和阶段顺序定位一个安全迁移任务。
 
 ## Risks
 
-Different stack layers expose different APIs. Developers must target their branch and must not backport Stage 3 APIs into a lower stage. `LogicalSession` must also not absorb search, statistics, or I/O without natural ownership and become a new large object.
+不同 stack 层暴露不同 API。开发者必须以目标 branch 为准，不把阶段 3 的 API 回写到较低阶段。`LogicalSession` 也不能吸收没有自然归属的搜索、统计或 I/O，避免变成新的大对象。

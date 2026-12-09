@@ -49,7 +49,7 @@ node --import tsx/esm docs/agent-book/examples/02-cordis-services.ts
 
 Cordis 让 DSH 能把 LLM、工具、Loop 周边能力拆成可组合插件；部署可选择插件，扩展可增加 provider，配置也可替换特定实现。但“能装载”不等于“语义兼容”：替代者要满足消费者依赖的输入、结果、错误、生命周期和持久化要求。Cordis 不替你验证 Agent 语义正确。
 
-更完整的事件和配置规则见 [Cordis Primer](../cordis-primer.md)，操作型教程见 [Cordis tutorial](../cordis-tutorial/index.zh.md)。
+更完整的事件和配置规则见 [Cordis Primer](../cordis-primer.md)，操作型教程见 [Cordis tutorial](../cordis-tutorial/index.md)。
 
 ## 思考题
 

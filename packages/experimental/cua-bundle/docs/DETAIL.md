@@ -1,1 +1,1 @@
-![An instruction to add meeting notes, with the notes entered in the macOS Notes app](preview.svg)
+![在多窗口桌面中自动操作选定任务看板窗口的示意图](preview.zh.svg)

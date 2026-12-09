@@ -1,1 +1,1 @@
-![A session titled "Greeting" after "hi" is retitled "Fix login redirect loop" after later messages](preview.svg)
+![发送“你好”后标题为“问候”的会话，在后续消息后改为“修复登录重定向循环”](preview.zh.svg)

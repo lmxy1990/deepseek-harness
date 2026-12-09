@@ -43,7 +43,7 @@ flowchart LR
 
 ## 读完本书后的下一步
 
-从 [DSH 架构图](../architecture.md) 选择子系统，再读其包 README、服务类型、provider、consumer 和测试。Cordis 的 API 语义见 [Cordis Primer](../cordis-primer.md)，动手教程见 [Cordis tutorial](../cordis-tutorial/index.zh.md)。涉及外部产品的当前功能时，查对应厂商官方文档并注明检索日期；不要用产品宣传页推断未公开的内部实现。
+从 [DSH 架构图](../architecture.md) 选择子系统，再读其包 README、服务类型、provider、consumer 和测试。Cordis 的 API 语义见 [Cordis Primer](../cordis-primer.md)，动手教程见 [Cordis tutorial](../cordis-tutorial/index.md)。涉及外部产品的当前功能时，查对应厂商官方文档并注明检索日期；不要用产品宣传页推断未公开的内部实现。
 
 ## 思考题
 

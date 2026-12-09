@@ -1,17 +1,16 @@
 ---
 kind: upgrade-guide
-description: "Messages mock streams publish named SSE events for native SDK consumers."
+description: "Messages 模拟流为原生 SDK 消费方发布具名 SSE 事件。"
 ---
 
-# Read named events from the Messages mock server
+# 读取 Messages 模拟服务器的具名事件
 
-English | [中文](guide.zh.md)
 
-## Change
+## 变更
 
-The next release makes `@deepseek-ai/dsh-llm-mock-server` emit the Messages event name beside each structured SSE payload. Native SDKs require these names to process message and content-block events. Consumers that accept only unnamed SSE messages must update their event handling. Scripted payloads, ordering, request capture, and chunk counts are unchanged; the deliberately malformed JSON behavior still sends its invalid data directly.
+下一版本的 `@deepseek-ai/dsh-llm-mock-server` 在每个结构化 SSE 载荷旁发送 Messages 事件名。原生 SDK 需要这些名称才能处理消息与内容块事件。只接受无名 SSE 消息的消费方必须更新事件处理。脚本载荷、顺序、请求捕获与分片计数保持不变；刻意生成畸形 JSON 的行为仍直接发送无效数据。
 
-## Migration
+## 迁移
 
-1. Consume the named Messages events and parse their `data` fields. Do not filter the stream to unnamed events.
-2. Verify a complete text response, tool-call response, and the fault behaviors your test uses. The [mock server reference](../../../../packages/test-support/llm-mock-server/README.md) describes the available scripts.
+1. 消费具名 Messages 事件并解析其 `data` 字段。不要将流过滤为仅含无名事件。
+2. 验证完整文本响应、工具调用响应和测试使用的故障行为。[模拟服务器参考](../../../../packages/test-support/llm-mock-server/README.md)说明了可用脚本。

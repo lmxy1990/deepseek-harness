@@ -52,7 +52,7 @@ flowchart LR
 
 ## 建议
 
-第一次阅读按顺序完成前七章，避免先把“记忆”当成一个单一组件。之后可跳到当前任务对应的 DSH 章节。要编写实际 Cordis 插件，可并行阅读仓库的 [Cordis 实操教程](../cordis-tutorial/index.zh.md)；本书负责把插件机制放回 Agent 工程问题中解释。
+第一次阅读按顺序完成前七章，避免先把“记忆”当成一个单一组件。之后可跳到当前任务对应的 DSH 章节。要编写实际 Cordis 插件，可并行阅读仓库的 [Cordis 实操教程](../cordis-tutorial/index.md)；本书负责把插件机制放回 Agent 工程问题中解释。
 
 ## 可运行示例
 

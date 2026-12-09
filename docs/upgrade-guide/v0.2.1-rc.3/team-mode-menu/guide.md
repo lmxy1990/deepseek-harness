@@ -1,18 +1,17 @@
 ---
 kind: upgrade-guide
-description: "The Team mode slash command is removed; use the root conversation menu."
+description: "Team 模式斜杠命令已移除，请使用根会话菜单。"
 ---
 
-# Select Team mode from the conversation menu
+# 从会话菜单选择 Team 模式
 
-English | [中文](guide.zh.md)
 
-## Change
+## 变更
 
-`/team on` and `/team off` are no longer registered. The root conversation’s **Use Agent Teams** switch calls `remote.agentTeams.setEnabled` directly. Saved selections, task retention, and root-only authorization are unchanged.
+`/team on` 和 `/team off` 不再注册。根会话的**使用智能体团队**开关直接调用 `remote.agentTeams.setEnabled`。保存的选择、任务保留以及仅允许根会话修改的授权规则不变。
 
-## Migration
+## 迁移
 
-1. Enable or disable **Use Agent Teams** in the root conversation’s model and reasoning menu.
-2. Plugins that execute the command should call `ctx.agentTeams.setEnabled(rootAgent, enabled)` instead; browser clients call `remote.agentTeams.setEnabled(rootSessionId, enabled)`.
-3. Confirm the switch reflects the saved selection after reloading the Session.
+1. 在根会话的模型与推理等级菜单中打开或关闭**使用智能体团队**。
+2. 执行该命令的插件改为调用 `ctx.agentTeams.setEnabled(rootAgent, enabled)`；浏览器客户端调用 `remote.agentTeams.setEnabled(rootSessionId, enabled)`。
+3. 重新加载 Session，确认开关反映已保存的选择。

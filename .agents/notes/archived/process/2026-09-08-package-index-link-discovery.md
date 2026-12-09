@@ -1,24 +1,23 @@
-# Agent Note: Include package indexes in Markdown link discovery
+# Agent Note: 将包索引纳入 Markdown 链接发现范围
 
 Status: implemented
 Archived: 2026-09-30
 
-English | [中文](2026-09-08-package-index-link-discovery.zh.md)
 
-## Problem
+## 问题
 
-In `verify-md-links`, nested group and package globs cannot match `packages/README.md` or its Chinese counterpart. A broken link in either index escapes validation unless the check also discovers those sources.
+在 `verify-md-links` 中，嵌套的组级与包级 glob 无法匹配 `packages/README.md` 及其中文对应文件。除非检查器也发现这些源文件，否则两份索引中的死链都不会进入校验。
 
-## Decision
+## 决策
 
-[`verify-md-links`](../../../../scripts/verify-md-links.ts) includes `packages/*.md` in its existing source discovery. The command and its tests share that discovery function. Symlink deduplication and frozen Agent Note exclusion remain owned by [`repo-files`](../../../../scripts/repo-files.ts).
+[`verify-md-links`](../../../../scripts/verify-md-links.ts) 在现有源文件发现范围中加入 `packages/*.md`。命令与测试共用同一个发现函数。符号链接去重与冻结 Agent Note 的排除仍由 [`repo-files`](../../../../scripts/repo-files.ts) 负责。
 
-## Alternatives considered
+## 考虑过的替代方案
 
-**Repair individual links only.** This leaves the source-discovery omission in place, so a later broken index link can pass the same check.
+**仅修复个别链接。** 这会保留源文件发现遗漏，后续新增的索引死链仍可能通过同一检查。
 
-**Add a separate package-inventory checker.** Index completeness is a different requirement from link validity. It needs to support the current table formats and bilingual link targets; it does not replace checking links in every discovered source.
+**另加包清单检查器。** 索引完整性与链接有效性是不同要求。前者需要支持当前表格格式与双语链接目标，不能替代对每个已发现源文件的链接检查。
 
-## Consequences
+## 后果
 
-Broken relative links in both package indexes fail the existing documentation command. Discovery tests exercise those failures, preserve package-instruction and nested-document coverage, and exclude frozen notes. This check validates links; it does not require indexes to enumerate every package or define the source sets of other documentation checks.
+两份包索引中的相对死链会使现有文档命令失败。发现测试覆盖这些失败，保留包级指令文件与嵌套文档的检查范围，并排除冻结笔记。本检查验证链接，不要求索引枚举每个包，也不定义其他文档检查的源文件集合。

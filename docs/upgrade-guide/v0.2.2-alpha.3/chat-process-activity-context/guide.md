@@ -1,18 +1,17 @@
 ---
 kind: upgrade-guide
-description: "Chat ProcessActivity gains a context category, and the running activity uses RunningProcessActivity."
+description: "Chat 的 ProcessActivity 新增 context 类别，运行中活动改用 RunningProcessActivity。"
 ---
 
-# Chat `ProcessActivity` adds `context`
+# Chat `ProcessActivity` 新增 `context`
 
-English | [中文](guide.zh.md)
 
-## Change
+## 变更
 
-`ProcessActivity`, exported from `@deepseek-ai/dsh-client-ui-chat/client`, gains the member `context`. A closed process group whose members are all Context injections reports it as its only category. `ProcessActivitySummary.running` is now typed as the new exported `RunningProcessActivity`, which excludes `context`. This affects extensions that switch exhaustively over `ProcessActivity` or map every member to a label or icon.
+`@deepseek-ai/dsh-client-ui-chat/client` 导出的 `ProcessActivity` 新增成员 `context`。成员全部为上下文注入的已结束过程组以它作为唯一类别。`ProcessActivitySummary.running` 的类型改为新导出的 `RunningProcessActivity`，该类型不含 `context`。对 `ProcessActivity` 做穷尽 switch 或为每个成员映射文案、图标的扩展受影响。
 
-## Migration
+## 迁移
 
-1. Add a `context` branch wherever code handles every `ProcessActivity` member, for example in a `Record<ProcessActivity, …>` or a `switch` ending in `assertNever`.
-2. Type values read from `summary.running` as `RunningProcessActivity` when they need not cover `context`.
-3. Run the extension's typecheck and confirm it compiles without a missing-member error.
+1. 在处理全部 `ProcessActivity` 成员的位置补上 `context` 分支，例如 `Record<ProcessActivity, …>` 或以 `assertNever` 结尾的 `switch`。
+2. 读取 `summary.running` 且无需覆盖 `context` 的值，类型改为 `RunningProcessActivity`。
+3. 运行扩展的类型检查，确认没有缺少成员的编译错误。

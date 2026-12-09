@@ -29,7 +29,7 @@ export const COVERAGE_EXEMPT_ENV = 'DSH_COVERAGE_EXEMPT_HEAVY'
 export const coverageExemptHeavySuites: readonly CoverageExemptSuite[] = [
   // Typert src is threshold-excluded; compiler analysis runs uninstrumented.
   // The generator's tools-catalog registry and
-  // tool-cordis imports are fully covered by those packages' own tests.
+  // cordis-host-runner imports are fully covered by those packages' own tests.
   {
     filter: 'packages/typert/',
     exclude: 'packages/typert/*/tests/**',
@@ -45,7 +45,6 @@ export const coverageExemptHeavySuites: readonly CoverageExemptSuite[] = [
     exclude: 'packages/experimental/webworker-runtime/tests/**',
   },
   // Real child-process fixtures over scripts/ sources, which coverage never measures.
-  { filter: 'scripts/install-lefthook.spec.ts', exclude: 'scripts/install-lefthook.spec.ts' },
   { filter: 'scripts/oxlint-contract.spec.ts', exclude: 'scripts/oxlint-contract.spec.ts' },
   { filter: 'scripts/change-scope.spec.ts', exclude: 'scripts/change-scope.spec.ts' },
   // Repository compiler scans measure scripts/ sources only. The epoch-header

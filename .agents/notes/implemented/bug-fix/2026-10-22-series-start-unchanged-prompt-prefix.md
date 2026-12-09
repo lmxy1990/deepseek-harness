@@ -1,39 +1,34 @@
-# Agent Note: A series start with an unchanged prompt keeps the surviving system node
+# Agent Note: 系列开始时未变化的提示词保留存活系统节点
 
 Status: implemented
 
-English | [中文](2026-10-22-series-start-unchanged-prompt-prefix.zh.md)
 
-## Problem
+## 问题
 
-On an in-history route, a prompt change is appended as a later `system/message`, so node 0 stays stale while the latest surviving node carries the rendering. A surface replacement (compaction, tool-result prune, image offload) starts a new request series. Re-baselining node 0 at a series start while the rendering already matched that latest node emptied the later node and wrote the identical text into node 0. The wire request then differed at its first message, so the provider prefix cache missed from the first token although no prompt text changed.
+surface 替换可能只使对话历史靠后的部分失效。在该请求序列开始时将未变化的系统指令移回 node 0，会在没有改变指令的情况下从头破坏提供方前缀缓存。
 
-Real session `session-da55bbc9-…`, turn 710 step 2: `compaction/prune` replaced one tool result (seq 34669, 34670); the next request wrote 7,618 characters identical to the node it emptied (seq 34672, 34673), `request/header` logged reason `series` (seq 34674), and the step billed 722,332 uncached input tokens with 1,152 cache-read tokens (0.16% hit) against about 99.9% on the neighboring steps. A build update at turn 707 had appended the prompt node; nothing changed the rendering at turn 710.
+## 决策
 
-## Decision
+新请求序列开始时，将未变化的已准入系统节点保留在原位。系统提示词服务比较已提交的规范段文本，与请求序列标记独立。替换无关的用户或工具内容不需要重建指令。压缩是[延迟从当前来源重建](../architecture/2026-11-09-deferred-system-compaction.md)的独立触发条件，而非序列标记的结果。[分段准入决策](../architecture/2026-10-21-section-based-system-updates.md)负责增量更新、退役、完整覆盖和适配器表示。
 
-`SystemPromptProjection.project` re-baselines node 0 only when the effective text must move: an incapable route, an empty rendering, or a series start whose latest surviving non-empty node text differs from the rendering. When the route is in-history, the rendering is non-empty, and the latest surviving node already holds it, the projection returns no updates and the node stays where the cached history carried it. The loop still records the request series through `request/header` (`series`, or `change` with `startsSeries: true`) and rebuilds declarations as before; when the unchanged-rendering skip coincides with a tool-schema series start, the header records the declaration change without `startsSeries`.
+请求序列和工具声明处理保持独立。surface 替换仍会开始新序列，声明也仍可重建；两者本身都不会移动系统指令。不支持工具更新的路由会收到完整的活跃声明，即使未变化的系统指令不产生系统事件或额外的 `startsSeries` 标记。
 
-Retry recovery keeps its guarantee: when a retry compaction shadows the latest node, the effective text falls back to an older node, differs from the rendering, and the head is rewritten before users are admitted again. The projection never appends an update after already-admitted users.
+## 验证
 
-## Verification
+- [`admission.spec.ts`](../../../../packages/core/system-prompt/tests/admission.spec.ts) 验证未变文本不产生增量，而压缩独立地标记待执行完整重建。
+- [`system-prompt-admission.spec.ts`](../../../../packages/core/agent-loop/tests/system-prompt-admission.spec.ts) 验证显式序列开始、无关替换、工具变化和恢复期间的未变前缀，以及压缩移除系统节点后的重试恢复。
+- [`in-history-series-start`](../../../../snapshots/session/in-history-series-start/) 录制会话验证替换无关历史后保留两条系统消息，且不产生冗余系统事件。
 
-- [`system-prompt-projection.spec.ts`](../../../../packages/core/agent-loop/tests/system-prompt-projection.spec.ts) pins the no-operation decision for a capable series start whose surviving node already matches.
-- [`system-prompt-admission.spec.ts`](../../../../packages/core/agent-loop/tests/system-prompt-admission.spec.ts) pins the wire request: a compaction replacement with an unchanged rendering keeps both system messages, the previous request messages remain a prefix, and the neighboring steps regain the provider prefix.
-- The [`in-history-series-start`](../../../../snapshots/session/in-history-series-start/) recorded session replays the shipped headless profile through a prompt change and a later surface replacement, pinning the unchanged-rendering series start to two retained prompt versions and no `system/message` event.
+## 考虑过的替代方案
 
-## Alternatives considered
+**每次序列开始都归并。** 已拒绝，因为尾部替换不会使整个缓存前缀失效。
 
-**Always keep the appended node and never re-baseline.** Simpler, but a route that cannot append prompts, or a prompt that must clear, still needs a single current head, and a changed rendering at a series start must not append after users already admitted by a failed attempt. Rejected.
+**始终保留已准入节点。** 拒绝，因为压缩可能移除指令，并明确为下一次模型尝试采用当前活跃来源。完整重建也会清除保留的新增内容；旧头节点本身不是当前状态的权威来源。
 
-**Skip consolidation whenever the head differs.** A stale head is authoritative again on an incapable destination route, because that route ignores later system nodes; the route capability, not the head text, decides whether the later node is effective. Rejected.
+**不再将局部替换视为序列开始。** 已拒绝，因为压缩与图像卸载仍需要请求序列处理。提示词准入负责独立的指令决策。
 
-**Stop treating local surface replacements as series starts.** A prune changes one tool result, so the cache loss is local, but image-offload and compaction decisions still legitimately start a series; the projection must not depend on which replacement produced the boundary. Rejected: the projection owns the prompt decision.
+**比较重建的线上请求。** 已拒绝，因为这会重复请求重建，并将准入与适配器序列化耦合。规范 Session 记录已标识指令及其对话位置。
 
-**Compare reconstructed requests instead of surface text.** The loop derives requests from surface events, so comparing past wire messages would duplicate request reconstruction and still need the same effective-text comparison. Rejected.
+## 影响
 
-## Consequences
-
-- A capable route can retain earlier prompt versions in model history after a series start; they cost input tokens until a later consolidation or compaction shadows them.
-- A tool-schema series start on a route without tool updates no longer writes a `system/message` event, so its header records the declaration change without `startsSeries`. The request still carries the complete active declaration set through the unsupported-route projection (`projectToolUpdates`), while `Session.toolHistory()` keeps its incremental baseline instead of resetting.
-- Consolidation still applies when the rendering actually differs: route switches, prompt updates concurrent with compaction, and retries that shadow the latest node.
+保留的系统历史仍消耗输入 token。只有适配器表示也保留其位置时，保留位置才有助于前缀复用；这不保证缓存命中。重试复用已接受指令。压缩恢复会在再次模型尝试前根据同一批已捕获段重建指令，而不重复准入用户输入。

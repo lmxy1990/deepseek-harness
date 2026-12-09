@@ -1,7 +1,3 @@
-# AGENTS.md — Vendored Packages
+# 目录说明
 
-This directory contains source-vendored copies of the Cordis framework and its foundation libraries. See `vendor/README.md` for the manifest, local-modification log, and the upstream sync procedure.
-
-**Do NOT edit `vendor/*/src/` files casually.** Every local divergence from upstream must be logged exhaustively in `vendor/README.md` under "Local modifications." The `vendor/*/tsconfig.json` files are the exception — regenerated to fit the monorepo build, and they may be touched for type-checking policy changes (e.g., `noImplicitAny`).
-
-When changes are unavoidable, follow the sync procedure in `vendor/README.md`.
+本目录属于个人学习用源码副本。内容供阅读和本地实验，不要求遵循项目维护、双语文档、贡献审查或发布流程。

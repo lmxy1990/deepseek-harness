@@ -30,7 +30,7 @@ it('saves index sources without remounting, announces them, and restores them at
     writeFileSync(join(dir, 'cordis.yml'), '[]\n')
     const profile: ProfileContext = {
       name: 'test', startedBundles: ['test-bundle'], dir, patchPath: join(dir, 'cordis.patch.yml'),
-      installAnchor: join(home, 'package.json'), cwd: home, home, overlays: [], telemetryDisabledEnv: undefined,
+      installAnchor: join(home, 'package.json'), cwd: home, home, overlayPaths: [], telemetryDisabledEnv: undefined,
     }
     const start = () => boot('test', join(dir, 'cordis.yml'), readProfilePatches('test', profile), (root) => {
       root.provide('profileContext', profile)
@@ -43,14 +43,15 @@ it('saves index sources without remounting, announces them, and restores them at
     const fiber = entry.fiber
     let changes = 0
     ctx.on('plugin-market/changed', () => { changes++ })
-    await market.setIndexes(['https://second.example/index.json ', 'http://127.0.0.1:8080/index.json'])
-    expect(market.listIndexes().map(index => index.url)).toEqual(['https://second.example/index.json', 'http://127.0.0.1:8080/index.json'])
+    const sources = ['https://second.example/index.json', 'http://127.0.0.1:8080/index.json', 'git+ssh://git@git.example/plugins/market.git']
+    await market.setIndexes(['https://second.example/index.json ', ...sources.slice(1)])
+    expect(market.listIndexes().map(index => index.url)).toEqual(sources)
     expect(entry.fiber === fiber).toBe(true)
     expect(changes).toBe(1)
     expect(readFileSync(profile.patchPath, 'utf8')).toContain('https://second.example/index.json')
     await ctx.fiber.dispose()
     ctx = await start()
-    expect(ctx.get('pluginMarket')!.listIndexes().map(index => index.url)).toEqual(['https://second.example/index.json', 'http://127.0.0.1:8080/index.json'])
+    expect(ctx.get('pluginMarket')!.listIndexes().map(index => index.url)).toEqual(sources)
   } finally {
     try { await ctx?.fiber.dispose() } finally { rmSync(home, { recursive: true, force: true }) }
   }
@@ -78,9 +79,9 @@ it('reads a market entry detail document and serves its images through the compo
       name: 'from-git', versions: [{ version: '1.0.0', publishTimestamp: 1, source: { type: 'git', url: 'https://github.com/o/r', commit, path: 'pkg' }, engines: { dsh: '*' } }],
     }] }),
     [`${raw}/locale/en.json`]: JSON.stringify({ meta: { detail: 'guide/DETAIL.md' } }),
-    [`${raw}/locale/zh.json`]: JSON.stringify({ meta: { detail: 'guide/DETAIL.zh.md' } }),
+    [`${raw}/locale/zh.json`]: JSON.stringify({ meta: { detail: 'guide/DETAIL.md' } }),
     [`${raw}/guide/DETAIL.md`]: '# Test entry\n\n![diagram](img/diagram.svg)\n',
-    [`${raw}/guide/DETAIL.zh.md`]: '# 测试条目\n',
+    [`${raw}/guide/DETAIL.md`]: '# 测试条目\n',
     [`${raw}/guide/img/diagram.svg`]: '<svg xmlns="http://www.w3.org/2000/svg"/>',
     // The repository is public, so a file missing from the raw host is missing from the repository.
     'https://github.com/o/r.git/info/refs?service=git-upload-pack': 'refs',
@@ -98,7 +99,7 @@ it('reads a market entry detail document and serves its images through the compo
     writeFileSync(join(dir, 'cordis.yml'), '- name: cordis:connection\n')
     const profile: ProfileContext = {
       name: 'test', startedBundles: ['test-bundle'], dir, patchPath: join(dir, 'cordis.patch.yml'),
-      installAnchor: join(home, 'package.json'), cwd: home, home, overlays: [], telemetryDisabledEnv: undefined,
+      installAnchor: join(home, 'package.json'), cwd: home, home, overlayPaths: [], telemetryDisabledEnv: undefined,
     }
     ctx = await boot('test', join(dir, 'cordis.yml'), readProfilePatches('test', profile), (root) => {
       root.provide('profileContext', profile)
