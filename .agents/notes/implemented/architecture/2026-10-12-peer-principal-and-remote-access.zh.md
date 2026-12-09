@@ -235,13 +235,13 @@ export function RemoteScope<This extends object, Args extends unknown[], Result>
 | `workspace/follow` | `global` | 无资源 | 是：工作区与会话 |
 | `session/control` | `global` | 无资源 | 是：会话 |
 | `session/list` | `global`（`_request` 无 `sessionId`） | 无资源 | 是：会话行 |
-| `session/modelCatalog` | `global` | 无资源 | 否 |
-| `session/canOpenWorkspacePath` | `global` | 无资源 | 否 |
+| `models/catalog` | `global` | 无资源 | 否 |
+| `desktopFiles/canOpen` | `global` | 无资源 | 否 |
 | `llm/listConfigurableProviders` | `global` | 无资源 | 否 |
 | `llm/listProviders` | `global` | 无资源 | 否 |
 | `commands/list` | session：`args.agentId`（Agent lookup 的 wire 字段） | Agent lookup `resource: 'session'` | 否 |
 | `goals/get` | session：`args.agentId` | Agent lookup `resource: 'session'` | 否 |
-| `session/attachment` | session：`args.request.sessionId` | 默认 resolver | 否 |
+| `session/attachment` | session：`args.request.sessionId` | 默认 resolver | 否：一条 Session 上的授权允许读取整个附件存储 |
 | `skills/list` | session：`args.request.sessionId` | 默认 resolver | 否 |
 | `session/fork` | session：`args.request.sessionId` | 默认 resolver | 否 |
 | `session/prompt` | session：`args.request.sessionId` | 默认 resolver | 否 |
@@ -250,6 +250,8 @@ export function RemoteScope<This extends object, Args extends unknown[], Result>
 | `session/page` | session：Session 地址读 `args.request.address.sessionId`；subagent 地址读 `args.request.address.childSessionId` | 默认 resolver | 否 |
 | `session/follow` | 同上 | 默认 resolver | 否 |
 | `remoteAccess/follow` | `global` | 无资源；remote-access 对任何 principal 放行 | 否 |
+
+对于 `session/attachment`，`sessionId` 指定 Gateway 检查的资源，不限制可读取哪张图片。该检查放行后，图片可以属于其他 Session 或不属于任何 Session，处理函数也不检查请求中的 Session 是否存在。policy 作者必须把此 action 视为整个附件存储的读取权限，具体规则见[图片访问规则](2026-10-23-store-scoped-image-reads.zh.md)。
 
 subagent 地址读取的是子会话转录，因此其资源是子会话。Client 在重连后会重新读取已知会话的 projections，其中包括 subagent 会话的父会话；没有该父会话授权的读者，其 projection 读取被拒。父会话的授权是否覆盖其 subagent 子会话由 policy 决定，即是否为子会话给出 binding；通用层不推导父资源。
 
@@ -341,7 +343,7 @@ class RemoteAccessService {            // ctx.remoteAccess; Remote namespace rem
 以 liveshare 声明的 `share-viewer` principal 为例，说明业务状态到 binding 的推导留在业务包；示例中的 `shares` 代表业务包在内存中持有的分享状态：
 
 ```text
-const globalReader    = { name: 'share:global-reader',    resource: 'global',    actions: ['session/list', 'session/control', 'workspace/follow', 'session/modelCatalog', 'llm/listProviders', 'commands/list'] }
+const globalReader    = { name: 'share:global-reader',    resource: 'global',    actions: ['session/list', 'session/control', 'workspace/follow', 'models/catalog', 'llm/listProviders', 'commands/list'] }
 const sessionReader   = { name: 'share:session-reader',   resource: 'session',   actions: ['session/page', 'session/follow', 'session/list', 'session/control', 'workspace/follow', 'commands/list', 'event:api-session/status', 'event:api-session/added'] }
 const workspaceReader = { name: 'share:workspace-reader', resource: 'workspace', actions: ['workspace/follow'] }
 const forker          = { name: 'share:forker',           resource: 'session',   actions: ['session/fork'] }

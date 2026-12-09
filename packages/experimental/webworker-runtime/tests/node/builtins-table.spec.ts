@@ -72,6 +72,22 @@ describe('module identity through the loader', () => {
     }))
   })
 
+  it('resolves REPL imports for image loading and refuses unsupported evaluation', () => {
+    const require = loaderRequire()
+    const repl = require('node:repl') as typeof import('node:repl')
+    expect(require('repl')).toBe(repl)
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    expect(() => repl.start()).toThrow(expect.objectContaining({ code: 'ERR_FEATURE_UNAVAILABLE_ON_PLATFORM' }))
+  })
+
+  it('resolves V8 serialization imports for image loading and refuses serialization', () => {
+    const require = loaderRequire()
+    const v8 = require('node:v8') as typeof import('node:v8')
+    expect(require('v8')).toBe(v8)
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    expect(() => v8.serialize({})).toThrow(expect.objectContaining({ code: 'ERR_FEATURE_UNAVAILABLE_ON_PLATFORM' }))
+  })
+
   it('exposes async and synchronous resolution through the Cordis internal seam', async () => {
     const vfs = new MemoryVfs()
     vfs.seedDirectory('/dsh/node_modules/example')
