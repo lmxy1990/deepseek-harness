@@ -4,6 +4,15 @@
 
 理解 Agent 不是一种新的基础模型，而是把模型放进一个能读取输入、调用能力、观察结果并继续决策的软件运行时。
 
+## 本章源码映射
+
+| 本章概念 | DSH 对应 | 首要阅读位置 |
+|---|---|---|
+| 模型输出 | AgentLoop / LLM 服务 | `packages/core/agent-loop/`、`packages/llm/llm/` |
+| 外部动作 | Tools 与 executor | `packages/core/tools/` |
+| 运行事实 | Session | `packages/core/session/` |
+
+
 ## 从一次回答开始
 
 最简单的问答系统把用户文本交给模型，再把模型输出显示给用户。模型的输出是终点；它不能因为“说要查看文件”就真的读取文件。

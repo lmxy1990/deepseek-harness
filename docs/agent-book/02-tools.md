@@ -4,6 +4,15 @@
 
 理解工具调用是模型与程序之间的协议，不是模型直接获得操作系统权限。
 
+## 本章源码映射
+
+| 本章概念 | DSH 对应 | 首要阅读位置 |
+|---|---|---|
+| 工具注册 | ToolsService.register() | `packages/core/tools/src/index.ts` |
+| 工具解析 | ToolsService.resolve() | 同上 |
+| 工具执行 | ToolsService.execute() 与 executor | `packages/core/tool-executor-native/src/index.ts` |
+
+
 ## 工具调用分工
 
 工具通常包含可供模型理解的名称、用途和参数 schema，以及由宿主程序执行的实现。模型生成结构化调用意图；运行时校验并派发；工具结果再作为观察交还模型。

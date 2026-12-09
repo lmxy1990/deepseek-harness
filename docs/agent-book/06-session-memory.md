@@ -4,6 +4,15 @@
 
 避免把日志、上下文、摘要、状态和记忆混为一个概念。
 
+## 本章源码映射
+
+| 本章概念 | DSH 对应 | 首要阅读位置 |
+|---|---|---|
+| 事实记录 | Session events | `packages/core/session/src/` |
+| 请求历史 | deriveMessages() | `packages/core/session/src/index.ts` |
+| 长期用途 | 独立记忆/检索插件 | 按实际 profile 查配置 |
+
+
 ## 按生命周期区分
 
 ```mermaid

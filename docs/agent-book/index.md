@@ -64,5 +64,6 @@ flowchart LR
 | Cordis 服务 | `node --import tsx/esm docs/agent-book/examples/02-cordis-services.ts` | 注入、provider 卸载/替换和隔离 Context |
 | DSH 工具 | `node --import tsx/esm docs/agent-book/examples/03-dsh-tools.ts` | schema、提示词贡献、工具执行和 disposer |
 | DSH AgentLoop | `node --import tsx/esm docs/agent-book/examples/04-dsh-loop.ts` | mock adapter 驱动真实 DSH Loop 的工具往返 |
+| provider 替换 | `node --import tsx/esm docs/agent-book/examples/05-replace-llm-provider.ts` | 不修改 consumer，替换同一 provider 的 adapter |
 
-后三个 TypeScript 示例需要已安装仓库依赖。它们是源码学习实验，不代表独立应用启动方式；示例不访问真实模型服务。
+后四个 TypeScript 示例需要已安装仓库依赖。它们是源码学习实验，不代表独立应用启动方式；示例不访问真实模型服务。

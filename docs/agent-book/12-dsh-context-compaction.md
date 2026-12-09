@@ -4,6 +4,15 @@
 
 理解三件经常被混为一谈的事：SystemPrompt 装配静态和动态说明；runtime context 把当前事实注入请求；compaction 改变后续请求所见的历史表面。
 
+## 本章源码映射
+
+| 本章概念 | DSH 对应 | 首要阅读位置 |
+|---|---|---|
+| 静态提示词 | SystemPrompt.assemble() | `packages/core/system-prompt/src/index.ts` |
+| 动态资料 | SystemPrompt.refreshContext() / context providers | 同上 |
+| 压缩提交 | compactSurfaceRegion() | `packages/compaction/compaction-basic/src/region.ts` |
+
+
 ## 一次请求如何获得上下文
 
 ```mermaid

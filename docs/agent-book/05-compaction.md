@@ -4,6 +4,15 @@
 
 比较直接裁剪、选择性保留和摘要压缩，理解压缩是有损变换而非免费整理。
 
+## 本章源码映射
+
+| 本章概念 | DSH 对应 | 首要阅读位置 |
+|---|---|---|
+| 触发判断 | compactIfNeeded() / compactPressure() | `packages/compaction/compaction-basic/src/index.ts` |
+| 区间选择 | selectCompactableRange() | `packages/compaction/compaction-basic/src/region.ts` |
+| 摘要生成 | summarizeWithLlm() | `packages/compaction/compaction-basic/src/summarizer.ts` |
+
+
 ## 策略演进
 
 最简单的办法是只取最近 N 条消息；它实现简单，却可能切断工具调用与结果、丢失早期约束。更细的选择会按完整交互区间保留最近历史，并保留不可丢弃的消息。摘要则把较早内容转换成较短表示，再与最近原文共同使用。

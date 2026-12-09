@@ -4,6 +4,15 @@
 
 分清统一 LLM 接口、provider adapter、工具定义、step 工具集和 executor，跟踪一次模型提出工具调用后宿主如何执行并记录结果。
 
+## 本章源码映射
+
+| 本章概念 | DSH 对应 | 首要阅读位置 |
+|---|---|---|
+| provider 路由 | LlmRuntime.registerAdapter() | `packages/llm/llm/src/index.ts` |
+| 工具集合 | ToolsService.resolve() | `packages/core/tools/src/index.ts` |
+| 副作用执行 | ToolsService.execute() | Tools executor 插件 |
+
+
 ## 一次工具往返
 
 ```mermaid

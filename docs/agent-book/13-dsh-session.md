@@ -4,6 +4,15 @@
 
 沿着一条事件理解 DSH Session：事件如何追加，如何派生模型消息，压缩如何改变后续可见历史，以及恢复为何要依赖日志而不是内存对象。
 
+## 本章源码映射
+
+| 本章概念 | DSH 对应 | 首要阅读位置 |
+|---|---|---|
+| 追加事实 | Session.append() | `packages/core/session/src/index.ts` |
+| 持久检查点 | SessionStore.flush() | 同上；策略见 `packages/session/session-checkpoint-policy/` |
+| 模型投影 | deriveMessages() | `packages/core/session/src/index.ts` |
+
+
 ## 从运行事实到模型请求
 
 ```mermaid
@@ -44,6 +53,33 @@ flowchart LR
 ```
 
 “append-only”描述逻辑事件历史，不代表所有实现都在每次 append 时同步写磁盘。事件格式是持久数据协议的一部分；兼容性、schema 版本和迁移约束应按对应格式文档处理，不能只改 TypeScript 类型。
+
+## 一个工具往返的事件与消息投影
+
+一次简化的事件顺序可能是：
+
+```text
+user/message
+request/header
+assistant/message
+tool/call
+tool/result
+step/end
+assistant/message
+turn/end
+```
+
+它不等于直接把事件数组发送给模型。`deriveMessages()` 会把可见事件投影成类似下面的消息序列：
+
+```text
+system
+user
+assistant（包含 tool call）
+tool（对应 tool result）
+assistant
+```
+
+压缩后，原始事件仍是事实来源；新的压缩 checkpoint 或 surface 规则改变后续投影所见的表示。恢复时要验证事件能否重建同一请求前缀，而不是只检查 UI 是否还能显示文本。
 
 ## 恢复时要问的问题
 

@@ -4,6 +4,15 @@
 
 理解 Cordis 提供的是插件装载、服务依赖、事件通信和效果清理机制。它是 DSH 插件化的工程底座，不是 Agent 策略或模型上下文。
 
+## 本章源码映射
+
+| 本章概念 | DSH 对应 | 首要阅读位置 |
+|---|---|---|
+| 环境 | Cordis Context | `vendor/cordis/` 与 Cordis 教程 |
+| 能力提供 | Service provider | 各 DSH 包入口的 `apply()` |
+| 效果清理 | ctx.effect() / disposer | 插件注册实现与测试 |
+
+
 ## 最小关系
 
 ```mermaid

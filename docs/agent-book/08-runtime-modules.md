@@ -4,6 +4,15 @@
 
 把 Agent 从“一个循环”拆成可独立理解的工程职责，并用这些职责读 DSH 的包，而不是把目录名当架构。
 
+## 本章源码映射
+
+| 本章概念 | DSH 对应 | 首要阅读位置 |
+|---|---|---|
+| 模型协议 | LlmRuntime / adapter | `packages/llm/llm/src/index.ts` |
+| 行为控制 | AgentLoop | `packages/core/agent-loop/` |
+| 事实与投影 | Session / compaction | `packages/core/session/`、`packages/compaction/` |
+
+
 ## 模块图
 
 ```mermaid

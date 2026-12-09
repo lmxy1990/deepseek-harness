@@ -4,6 +4,15 @@
 
 区分上下文窗口与上下文工程，并看清模型请求是运行时按需构造的视图，不必等同于完整 Session。
 
+## 本章源码映射
+
+| 本章概念 | DSH 对应 | 首要阅读位置 |
+|---|---|---|
+| 系统说明 | SystemPrompt | `packages/core/system-prompt/src/index.ts` |
+| 历史投影 | Session.deriveMessages() | `packages/core/session/src/index.ts` |
+| 请求构造 | buildRequest() | `packages/core/agent-loop/src/agent.ts` |
+
+
 ## 有限输入预算
 
 模型只能处理有限长度的请求。每次请求可能包含系统指令、工具说明、历史消息、当前用户输入，以及检索或运行时注入的资料。内容过长会超过限制，也会增加成本、延迟和注意力稀释。
@@ -19,6 +28,21 @@ flowchart LR
 ```
 
 上下文管理回答的是：哪些信息在这一请求中可见、以什么顺序和形式出现、如何控制预算。它不只是删旧消息，也包括提示词组织、工具 schema、项目说明、检索结果和压缩策略。
+
+## 请求字段从哪里来
+
+```mermaid
+flowchart TD
+  A[SystemPrompt sections] --> R[请求前 assembled prompt]
+  B[动态 context providers] --> R
+  C[Resolved tools] --> R
+  D[Session deriveMessages] --> R
+  E[inbox 当前消息] --> R
+  R --> F[模型请求：messages + tools + 调用参数]
+  S[Session 事件] -.可重建来源.-> D
+```
+
+`sections` 和动态 context 负责说明当前环境，resolved tools 负责模型可提出的操作，`deriveMessages()` 负责历史消息投影，inbox 负责尚未进入历史投影的当前输入。它们都可能影响模型，但生命周期和持久化来源不同。
 
 ## 完整记录不等于完整提示
 

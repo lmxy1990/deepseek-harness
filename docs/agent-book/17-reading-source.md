@@ -4,6 +4,15 @@
 
 建立可以重复执行的阅读方法：从一个具体行为出发，沿配置、插件、服务、事件和数据记录走到测试，再用实验验证理解。
 
+## 本章源码映射
+
+| 本章概念 | DSH 对应 | 首要阅读位置 |
+|---|---|---|
+| 入口行为 | 用户输入 / profile | 启动配置与 AgentLoop |
+| 中间事实 | Session events | `packages/core/session/` |
+| 验证证据 | 测试与可运行示例 | `docs/agent-book/examples/` |
+
+
 ## 六步追踪法
 
 ```mermaid

@@ -4,6 +4,15 @@
 
 理解持续完成任务需要规划以外的任务边界、执行观察、停止条件和恢复依据。
 
+## 本章源码映射
+
+| 本章概念 | DSH 对应 | 首要阅读位置 |
+|---|---|---|
+| 继续驱动 | AgentLoop driver | `packages/core/agent-loop/src/agent.ts` |
+| 恢复事实 | Session repair / resume | `packages/core/session/src/repair.ts`、`resume` 测试 |
+| 未知工具结果 | ToolCallRecovery | `packages/core/session/src/repair.ts` |
+
+
 ## 从计划到闭环
 
 模型可以输出计划，但每一步仍要变成可观察的动作，并根据实际结果更新计划。任务可能跨越多个模型请求、工具调用甚至进程重启，因此需要区分“继续本轮循环”和“从持久 Session 恢复”。

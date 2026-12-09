@@ -4,6 +4,15 @@
 
 从 DSH 插件代码识别 Cordis 的 Context、服务定义、provider 和 consumer，并运行一个已有的工具注册实验。
 
+## 本章源码映射
+
+| 本章概念 | DSH 对应 | 首要阅读位置 |
+|---|---|---|
+| 服务消费 | ctx.systemPrompt / ctx.tools | 示例 `examples/greet-tool.ts` |
+| 工具注册 | register() | `packages/core/tools/src/index.ts` |
+| 插件卸载 | 插件 fiber / disposer | `examples/03-dsh-tools.ts` |
+
+
 ## 从 `ctx.xxx` 反查服务
 
 ```mermaid

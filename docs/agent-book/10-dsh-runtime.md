@@ -4,6 +4,15 @@
 
 从应用组合一路跟到一次工具往返，理解 AgentLoop、Cordis 服务、Session 和 provider adapter 之间真实的调用次序。
 
+## 本章源码映射
+
+| 本章概念 | DSH 对应 | 首要阅读位置 |
+|---|---|---|
+| 组合入口 | Profile / Cordis Loader | `profiles/`、bundle 配置与 Loader |
+| 循环实现 | ReactLoopAgent | `packages/core/agent-loop/src/agent.ts` |
+| 请求事实 | request/header 与 Session | `buildRequest()`、`packages/core/session/` |
+
+
 ## 从启动组合到请求闭环
 
 ```mermaid
@@ -32,6 +41,36 @@ flowchart TB
 4. `prepareRequest()` 发出 `agent/request` waterfall，调用 `llm.prepareCall()` 解析 adapter 与有效调用参数。模型选择要在 step 准备前完成；请求钩子不能悄悄更换已固定的 provider/model。
 5. `buildRequest()` 记录 canonical request header 和必要的工具变更事件，从 Session 的 surface 派生消息，构造冻结的请求。运行时并非每次都把整份事件日志直接发送给模型。
 6. `step()` 消费统一流。文本、工具调用和结束原因走不同处理路径；工具执行结果被记录后，后续 step 再从新 Session surface 构造请求。
+
+## 完整追踪一次请求
+
+```mermaid
+sequenceDiagram
+  participant I as inbox
+  participant A as AgentLoop
+  participant P as SystemPrompt / Tools
+  participant S as Session
+  participant L as LlmRuntime
+  participant X as Tool executor
+  I->>A: followup / claim 当前输入
+  A->>A: turn/start → preStep
+  A->>P: assemble prompt、resolve tools
+  A->>S: 追加 request/header 与 request/context
+  A->>L: prepareCall → stream
+  L-->>A: assistant 流与 tool call
+  A->>S: assistant/message、tool/call
+  A->>X: execute 已解析工具
+  X-->>A: tool/result
+  A->>S: 追加结果与 step/end
+  A->>A: 下一 step 重新派生请求
+  A->>S: turn/end
+```
+
+阅读这条链时，先问每个节点产生了什么事实，再问这些事实由哪个投影消费者读取。`request/header` 不是模型正文，`assistant/message` 也不是 provider 原始流；它们分别服务于恢复、审计和后续请求构造。可运行示例会打印实际事件顺序：
+
+```sh
+node --import tsx/esm docs/agent-book/examples/04-dsh-loop.ts
+```
 
 ## 调用链的三个时间尺度
 

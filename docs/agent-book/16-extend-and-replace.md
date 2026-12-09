@@ -4,6 +4,15 @@
 
 把“一切皆插件”转成实际决策：何时新增工具或 provider，何时替换现有实现，何时必须改变核心流程，以及如何验证组合结果。
 
+## 本章源码映射
+
+| 本章概念 | DSH 对应 | 首要阅读位置 |
+|---|---|---|
+| 新增能力 | 工具或独立插件 | `packages/core/tools/` 与 cookbook |
+| 替换模型实现 | LlmAdapter 注册 | `packages/llm/llm/src/index.ts` |
+| 组合验证 | profile、测试、生命周期 | 配置与对应测试 |
+
+
 ## 先找合适的扩展点
 
 ```mermaid
@@ -37,6 +46,29 @@ Cordis 允许插件组合，不自动保证任意两个插件组合都兼容。�
 先运行 `docs/agent-book/examples/03-dsh-tools.ts`，识别工具 provider、schema 消费者和执行器；再读 [添加工具教程](../cookbook/adding-a-tool.md)。然后阅读 [添加 LLM adapter 教程](../cookbook/adding-an-llm-adapter.md)，比较 adapter 与工具的责任：adapter 转换模型协议，Loop 决定是否执行工具，工具执行器负责外部动作。不要通过独立 package bin 或 demo 作为 DSH 应用启动入口；应用运行须经支持的 `dsh` profile。
 
 真正改动仓库功能时，还应查看 `docs/architecture.md`、对应包 README、升级指南和 Session 格式要求。这里的练习说明设计关系，不替代包的权威 API 文档。
+
+## 可运行实验：替换 provider 而不改 Loop
+
+```sh
+node --import tsx/esm docs/agent-book/examples/05-replace-llm-provider.ts
+```
+
+这个实验在同一个 Cordis `Context` 中先注册一个 `book-replace` adapter，完成一次 `ctx.llm.stream()`，再释放旧注册并让第二个 adapter 接管同一 provider。调用方只依赖 provider 名称和统一流接口，没有改变。真实应用中还要用 profile/bundle 组合和 AgentLoop 验证模型元数据、错误、取消、Session checkpoint 及切换期间的可用性；这个最小实验只证明 provider 注册与替换关系。
+
+```mermaid
+sequenceDiagram
+  participant C as Consumer
+  participant R as LlmRuntime
+  participant A as 第一 adapter
+  participant B as 替换 adapter
+  C->>R: stream(provider=book-replace)
+  R->>A: 转发请求
+  A-->>C: 第一实现
+  Note over R,A: 释放旧 registration
+  C->>R: 同样的 stream 请求
+  R->>B: 转发请求
+  B-->>C: 替换实现
+```
 
 ## 思考题
 

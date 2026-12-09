@@ -4,6 +4,15 @@
 
 建立最小运行时模型：消息 + 模型 + 工具 + 控制循环。并理解还必须补上停止、错误和状态记录。
 
+## 本章源码映射
+
+| 本章概念 | DSH 对应 | 首要阅读位置 |
+|---|---|---|
+| 一轮驱动 | kick() / turn() | `packages/core/agent-loop/src/agent.ts` |
+| 请求前准备 | preStep() / prepareRequest() | 同上 |
+| 工具往返 | step() 与工具结果提交 | 同上 |
+
+
 ## 最小循环
 
 ```mermaid
@@ -42,6 +51,23 @@ flowchart TB
   S2 --> C2[继续或最终回答]
   C2 --> E[Turn 结束原因]
 ```
+
+## DSH Loop 的层次
+
+```mermaid
+flowchart TD
+  K[kick：驱动器] --> T[turn：一次用户目标]
+  T --> P[preStep：claim 输入、固定模型、解析工具、组装提示词]
+  P --> R[prepareRequest：准备 adapter 调用]
+  R --> B[buildRequest：记录请求头并派生消息]
+  B --> S[step：消费模型流]
+  S --> Q{工具调用?}
+  Q -->|是| X[执行并追加 tool/result]
+  X --> P
+  Q -->|否| E[turn/end]
+```
+
+`turn` 是工作范围，`step` 是一次模型响应阶段，`request` 是一次 provider 调用。工具调用通常结束当前 step，却不结束当前 turn；压缩摘要或重试请求也不能直接等同于用户可见的普通 step。
 
 ## DSH 的阅读方法
 
