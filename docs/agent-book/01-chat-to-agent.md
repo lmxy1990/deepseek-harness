@@ -1,7 +1,5 @@
 # 从 AI 问答到 Agent
 
-# 从 AI 问答到 Agent
-
 ## 本章目标
 
 理解 Agent 不是一种新的基础模型，而是把模型放进一个能读取输入、调用能力、观察结果并继续决策的软件运行时。
@@ -45,7 +43,43 @@ flowchart LR
 
 在 DSH 中，模型循环由 `packages/core/agent-loop` 实现，Session 由 `packages/core/session` 提供，工具和 LLM 则由各自服务及插件提供。整体架构见 [DSH 运行时总图](10-dsh-runtime.md)。
 
-## 理解问题
+## 从“会生成文本”到“能完成任务”
+
+把能力放进 Agent 之前，先区分三种输出：文本输出、结构化决策和外部副作用。文本输出可以直接展示；结构化决策需要被程序解释；副作用必须由程序执行并确认。这个区分能避免把模型的自我描述当成事实。
+
+```mermaid
+flowchart TD
+  M[模型生成] --> T[文本]
+  M --> D[结构化动作]
+  D --> V[程序校验]
+  V --> X[外部执行]
+  X --> F[可观察事实]
+  F --> M
+```
+
+## 第一个最小实现
+
+学习 Agent 时可以先写一个内存版本：`messages` 保存消息，`model()` 返回最终文本或工具调用，`tools` 是名称到函数的映射，`while` 循环负责继续。这个版本故意没有 Session、压缩和并发，用来观察四个核心元素的关系。
+
+伪代码如下：
+
+```ts
+while (true) {
+  const response = await model({ messages, tools })
+  messages.push(response.message)
+  if (response.kind === 'final') return response.text
+  const result = await tools[response.call.name](response.call.args)
+  messages.push(result.message)
+}
+```
+
+它不能直接用于生产，因为没有参数校验、权限、取消、重试、持久化和上下文预算。但它是很好的认知起点：后续所有复杂模块，都是在补足这些缺口。
+
+## 本章小结
+
+Agent 的核心不是“模型变成了人”，而是模型成为一个受控决策节点。模型给出下一步候选，运行时负责把候选变成可验证的动作，并把结果重新提供给模型。
+
+## 思考题
 
 1. 模型输出“我已经读取了文件”，和运行时实际调用文件工具有什么区别？
 2. 哪些职责必须由运行时而不能只靠提示词保证？

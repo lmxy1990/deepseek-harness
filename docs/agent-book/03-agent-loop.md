@@ -1,7 +1,5 @@
 # Agent Loop：消息、模型、工具与循环
 
-# Agent Loop：消息、模型、工具与循环
-
 ## 本章目标
 
 建立最小运行时模型：消息 + 模型 + 工具 + 控制循环。并理解还必须补上停止、错误和状态记录。
@@ -32,8 +30,35 @@ stateDiagram-v2
 
 `packages/core/agent-loop/src/index.ts` 提供 AgentLoop 服务；`agent.ts` 中的 `ReactLoopAgent` 组织 kick、turn、step、请求构造和工具处理。应结合该包 README 与 `tests/loop.spec.ts`、`tests/tool-calls.spec.ts` 阅读。具体符号可能随源码演进，以当前定义为准。
 
-## 理解问题
+## Turn、Step 与请求序列
 
-1. 工具结果为什么必须回到模型，而不能由运行时直接猜测用户需要什么？
-2. 取消信号发生在模型请求期间和工具执行期间时，运行时分别要做什么？
-3. 哪些运行状态适合写入持久 Session，哪些只应存在于当前调用栈？
+工程实现通常不会只有一个 `while`。一个 turn 代表一次用户目标的处理过程；一个 step 通常对应一次模型请求及其工具处理；一次请求序列还可能包含 admission、重试和压缩。命名这些层次，是为了让取消、状态显示、Session 事件和恢复都有明确位置。
+
+```mermaid
+flowchart TB
+  T[Turn] --> S1[Step 1: 请求模型]
+  S1 --> C1[工具调用/结果]
+  C1 --> S2[Step 2: 请求模型]
+  S2 --> C2[继续或最终回答]
+  C2 --> E[Turn 结束原因]
+```
+
+## DSH 的阅读方法
+
+先从 `ReactLoopAgent.kick()` 看驱动如何启动，再进入 `turn()` 和 `step()`，不要一开始就钻进 provider。接着看 `prepareRequest()` 与 `buildRequest()`，它们连接了 AgentLoop、SystemPrompt、Session 和 LLM。最后追工具批处理、`agent/*` 事件和 turn 结束原因。
+
+`send()`、`followup()`、`steer()`、`inject()` 表达不同的输入时机；这比一个简单的 `messages.push()` 更精确。阅读时要问：消息进入哪个队列、何时被 claim、是否会唤醒 driver、取消后是否进入下一 turn。
+
+## 停止条件清单
+
+实现循环前列出停止条件：最终答案、用户取消、父级取消、达到步数或 token 限制、不可恢复错误、工具拒绝、Session 被释放。停止条件应写入可观察状态或事件，否则 UI 只能看到“突然没有反应”。
+
+## 练习
+
+画出一个 turn 中两次工具调用的事件顺序，并标出每一步的模型请求、Session append、工具执行和可能的取消点。再对照 `packages/core/agent-loop/tests/` 中的测试名称，找出哪些行为已经被验证。
+
+## 思考题
+
+1. `messages + model + tools + loop` 哪些属于模型协议，哪些属于运行时策略？
+2. 在常见的工具往返中，为什么工具执行后通常还要再请求模型？什么情况下可以不再请求？
+3. Turn、step 和单个 provider 请求之间是什么关系？

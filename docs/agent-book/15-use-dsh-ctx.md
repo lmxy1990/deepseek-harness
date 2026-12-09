@@ -1,38 +1,53 @@
 # 在 DSH 中使用内置 ctx
 
-# 在 DSH 中使用内置 ctx
-
 ## 本章目标
 
-学会从已有 DSH 插件反向理解内置 `ctx`：它暴露哪些服务、插件如何注入，以及如何把贡献挂入运行时。
+从 DSH 插件代码识别 Cordis 的 Context、服务定义、provider 和 consumer，并运行一个已有的工具注册实验。
 
-## 阅读一个插件
+## 从 `ctx.xxx` 反查服务
 
 ```mermaid
 flowchart LR
-  Y[cordis.yml 插件行] --> P[插件入口]
-  P --> I[inject 声明依赖]
-  I --> C[ctx 上的服务]
-  P --> R[register / on 注册贡献]
-  R --> U[Agent、工具或 UI 消费]
+  Y[Profile / bundle 配置] --> P[插件 apply]
+  P --> I[inject 服务名]
+  I --> D[服务定义与类型]
+  D --> V[Provider 注册实现]
+  V --> C[Consumer 调用 ctx.xxx]
+  C --> R[Agent / 请求 / Session 行为]
 ```
 
-第一步从插件入口和包 README 找出 `apply`、`inject`、配置 schema；第二步追 `ctx.xxx` 对应的服务定义及 provider；第三步查注册返回的 disposer 和插件卸载行为；最后定位 consumer 与测试。不要仅凭服务名猜实现。
+TypeScript 里出现 `ctx.tools`，只能说明 consumer 使用了 `tools` 服务。要理解能力，必须分别找出服务类型、谁挂载 provider、哪个配置启用了它、谁调用它，以及测试覆盖了什么。
 
-## 常见贡献点
+## 用工具插件走一遍
 
-模型 adapter 注册到 `ctx.llm`；模型可调用工具注册到 `ctx.tools`；提示词内容由 SystemPrompt 能力组织；Agent 生命周期可通过类型化事件扩展；持久 Session 行为必须遵循事件日志规则。具体 API 以各包 README、类型和示例为准，推荐先看 [扩展指南](../architecture.md#where-new-behavior-goes) 与 [工具教程](../cordis-tutorial/07-into-the-harness.md)。
+本书提供一个复用 DSH 内置服务的最小实验：
 
-## 实操检查清单
+```sh
+node --import tsx/esm docs/agent-book/examples/03-dsh-tools.ts
+```
 
-1. 找到服务定义、服务提供者和消费者三个角色。
-2. 确认插件是否在目标 profile/bundle 中加载。
-3. 确认贡献通过 Cordis 生命周期管理，且卸载时清理。
-4. 为模型可见的新输入设计持久事件和恢复路径。
-5. 运行与该贡献对应的测试，不把临时 demo 当作受支持应用入口。
+它加载 SystemPrompt、Tools、Native Executor 和示例工具，检查注册工具的 schema 可被解析、提示词能装配、执行结果可读，并在插件卸载后检查工具和提示词贡献已清理。`greet-tool.ts` 的 `apply()` 调用 `ctx.tools.register()` 和 `ctx.systemPrompt.section()`；这两个注册效果归 Cordis 插件作用域管理。阅读 `examples/greet-tool.ts`，再对照 `packages/core/tools/src/index.ts` 的 `register()`、`resolve()`、`execute()`，以及 `packages/core/tool-executor-native/src/index.ts` 的 executor provider。
 
-## 理解问题
+这段实验只验证服务层，不启动受支持的 DSH 应用，也不访问真实模型。实际应用入口由 profile/bundle 配置决定；不要由实验能运行推断工具已经进入某个产品 profile。
 
-1. 为什么只在插件中调用 `ctx.tools.register()` 仍不足以证明用户能用到工具？
-2. 如何判断服务由哪个插件提供、哪个插件消费？
-3. 扩展提示词时，怎样维持 Session 可重建性？
+## 贡献点的选择
+
+- 增加模型可调用能力：追 `ctx.tools` 与对应 executor。
+- 增加提示词资料：追 SystemPrompt 的 section/context provider，并确认模型可见数据如何记录和重建。
+- 接入模型协议：追 `ctx.llm` 的 adapter 注册和 provider 配置。
+- 观察或扩展 Agent 生命周期：先查类型化事件及其 dispatch mode；waterfall 需遵守 `next()` 语义。
+- 改变 Session 或恢复行为：从事件格式、投影、store 和测试整体阅读，不把持久化逻辑藏进临时插件状态。
+
+## 实际阅读步骤
+
+1. 从目标 profile 或 bundle 找到插件配置行，确认是否启用及覆盖了什么配置。
+2. 在插件入口看 `inject`、`apply` 和配置类型。
+3. 搜索服务声明和 provider 的挂载位置。
+4. 找 consumer 的调用点以及它处理的错误、取消和卸载情况。
+5. 找测试验证正常路径、失败路径和生命周期清理。
+
+## 思考题
+
+1. 怎样证明一个插件不仅存在于源码，而且在目标运行配置中生效？
+2. 为什么工具 schema 可见不等于工具已具备执行能力？
+3. 插件注入的动态上下文若会影响模型决策，如何在 Session 恢复时重建？

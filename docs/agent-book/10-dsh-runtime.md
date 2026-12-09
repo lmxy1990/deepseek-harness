@@ -1,39 +1,62 @@
 # DSH 的运行时总图
 
-# DSH 的运行时总图
-
 ## 本章目标
 
-从产品启动到一次模型工具往返，建立 DSH 的端到端阅读路线。
+从应用组合一路跟到一次工具往返，理解 AgentLoop、Cordis 服务、Session 和 provider adapter 之间真实的调用次序。
 
-## 启动与请求
+## 从启动组合到请求闭环
 
 ```mermaid
 flowchart TB
-  L[dsh profile 启动] --> C[Cordis 加载插件树]
-  C --> S[服务注册与依赖注入]
-  S --> A[Agent / Session]
-  A --> P[SystemPrompt 与上下文投影]
-  P --> M[LLM Runtime]
-  M -->|工具调用| T[Tools 与执行环境]
-  T --> E[Session 事件]
-  E --> A
-  M -->|最终响应| E
+  Profile[dsh profile / bundle] --> Loader[Cordis Loader]
+  Loader --> Plugins[插件依赖与服务 provider]
+  Plugins --> Factory[AgentLoop create / resume]
+  Factory --> Agent[ReactLoopAgent]
+  Agent --> Pre[preStep: 选模型 / 工具 / prompt]
+  Pre --> Request[prepareRequest + buildRequest]
+  Request --> LLM[ctx.llm adapter stream]
+  LLM --> Decision{最终文本还是工具调用?}
+  Decision -->|工具调用| Execute[ctx.tools.execute]
+  Execute --> Events[assistant / tool Session events]
+  Events --> Pre
+  Decision -->|最终文本| End[turn 结束 / 状态通知]
 ```
 
-DSH 的架构原则是通过 profile 与插件配置组成应用，不把一个固定的大循环写死为唯一扩展方式。启动组合决定哪些实现存在；服务依赖让消费者使用能力；事件和 effect 管理生命周期。模型可见信息需要能从 Session 日志重建，这是检查扩展是否完整的重要问题。
+图中的插件组合决定有哪些实现可用；一次 Agent 实例再持有自己的 Session、输入队列和当前活动阶段。Profile 是否启用某插件，要看实际 Loader 配置，不能从 package 存在推断。
 
-## 建议源码顺序
+## 从 API 到单次 step
 
-1. 先读 [架构文档](../architecture.md)，理解 profile、bundle 和插件。
-2. 读 `packages/core/agent-loop/src/index.ts` 与 `agent.ts`，定位 create/resume 和 turn/step。
-3. 追踪 `ctx.llm`、`ctx.tools`、`ctx.session` 的消费。
-4. 再读对应测试：loop、tool calls、request reconstruction、resume。
+1. [AgentLoop 服务](../../packages/core/agent-loop/src/index.ts) 的 `create()` 建立 Agent 与 Session；`resume()` 从持久化会话恢复所需状态并创建运行实例。两者不是简单构造同一个空对象。
+2. [ReactLoopAgent](../../packages/core/agent-loop/src/agent.ts) 的 `kick()` 持有 driver，反复调用 `turn()`，直到没有待继续工作或发生终止。
+3. `turn()` 建立 turn 生命周期并调用 `preStep()`。`preStep()` claim 输入、固定当前模型选择、调用 `tools.resolve()`、`systemPrompt.assemble()`，再通过 `agent/pre-step` waterfall 允许 admission、checkpoint、compaction 等插件参与。
+4. `prepareRequest()` 发出 `agent/request` waterfall，调用 `llm.prepareCall()` 解析 adapter 与有效调用参数。模型选择要在 step 准备前完成；请求钩子不能悄悄更换已固定的 provider/model。
+5. `buildRequest()` 记录 canonical request header 和必要的工具变更事件，从 Session 的 surface 派生消息，构造冻结的请求。运行时并非每次都把整份事件日志直接发送给模型。
+6. `step()` 消费统一流。文本、工具调用和结束原因走不同处理路径；工具执行结果被记录后，后续 step 再从新 Session surface 构造请求。
 
-具体 profile 是运行配置事实，阅读时可用仓库文档说明的 `dsh --dump-config` 入口检查当前组装结果；不要从单个包推断所有 profile 都加载相同插件。
+## 调用链的三个时间尺度
 
-## 理解问题
+| 单位 | 含义 | 典型事件/实现 |
+|---|---|---|
+| turn | 一段被 Agent 驱动器作为整体管理的工作 | `turn/start`、`turn/end`，`turn()` |
+| step | 一次模型响应及其工具处理阶段 | `step/start`，`preStep()`、`step()` |
+| request | 一次实际 provider 调用；某些准备/重试路径还会影响请求系列 | `prepareRequest()`、`buildRequest()`、`llm/stream` |
 
-1. profile 与 AgentLoop 分别决定什么？
-2. 如何从一次工具调用追踪到 Session 记录？
-3. 为什么只看 package 目录不足以知道某功能是否在某 profile 启用？
+因此一个 turn 可以包含多个 step；一个 step 通常有一次模型请求，但压缩摘要等独立 LLM 用途不应混淆成普通用户响应。工具调用本身不是模型执行动作，而是响应中由宿主解释并派发的结构化请求。
+
+## 建议源码顺序与验证
+
+先读 `agent-loop/src/index.ts` 的 create/resume，再按 `agent.ts` 中 `kick()` → `turn()` → `preStep()` → `prepareRequest()` → `buildRequest()` → `step()` 跟读。之后对照 `loop.spec.ts`、`tool-calls.spec.ts`、`request-reconstruction.spec.ts` 与 `resume.spec.ts`，确认测试分别覆盖什么，而不把一个通过结果泛化成所有 profile 行为。
+
+运行完整 mock 往返：
+
+```sh
+node --import tsx/esm docs/agent-book/examples/04-dsh-loop.ts
+```
+
+该实验启动真实 DSH AgentLoop 服务，但模型 adapter 是固定响应，不联网。它验证一 turn、两 step、工具结果进入下一请求，以及 Session 事件序列；不验证真实 provider、权限弹窗或完整应用 profile。
+
+## 思考题
+
+1. Profile、Cordis Loader 和 AgentLoop 分别决定什么？
+2. `preStep()` 与 `buildRequest()` 各自处理哪些输入？
+3. 一个工具调用往返中，哪些事实必须在下一次请求前能从 Session 重建？

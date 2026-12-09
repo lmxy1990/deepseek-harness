@@ -53,3 +53,16 @@ flowchart LR
 ## 建议
 
 第一次阅读按顺序完成前七章，避免先把“记忆”当成一个单一组件。之后可跳到当前任务对应的 DSH 章节。要编写实际 Cordis 插件，可并行阅读仓库的 [Cordis 实操教程](../cordis-tutorial/index.zh.md)；本书负责把插件机制放回 Agent 工程问题中解释。
+
+## 可运行示例
+
+示例按学习顺序放在 `examples/`，均从仓库根目录执行：
+
+| 示例 | 运行命令 | 验证内容 |
+|---|---|---|
+| 最小工具循环 | `node docs/agent-book/examples/01-minimal-loop.mjs` | 消息、模型决策、工具执行和结果回填 |
+| Cordis 服务 | `node --import tsx/esm docs/agent-book/examples/02-cordis-services.ts` | 注入、provider 卸载/替换和隔离 Context |
+| DSH 工具 | `node --import tsx/esm docs/agent-book/examples/03-dsh-tools.ts` | schema、提示词贡献、工具执行和 disposer |
+| DSH AgentLoop | `node --import tsx/esm docs/agent-book/examples/04-dsh-loop.ts` | mock adapter 驱动真实 DSH Loop 的工具往返 |
+
+后三个 TypeScript 示例需要已安装仓库依赖。它们是源码学习实验，不代表独立应用启动方式；示例不访问真实模型服务。
