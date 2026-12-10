@@ -1,37 +1,36 @@
 ---
-description: "The model-facing bash tool for users and maintainers choosing, configuring, or debugging one-shot command execution, background jobs, and sandbox escalation."
+description: "面向模型的 bash 工具，供选择、配置或排查一次性命令执行、后台任务与沙箱升权的使用者与维护者阅读。"
 kind: "package-reference"
 ---
 
 # @deepseek-ai/dsh-tool-bash
 
-English | [中文](README.zh.md)
 
-## Summary
+## 概述
 
-`dsh-tool-bash` runs Bash commands and returns stdout, stderr, and exit markers. Each call uses a fresh shell; cwd, variables, and functions do not persist. With a job registry composed, every command is a job from its start: `run_in_background` returns the id at once, a foreground command that outlives its timeout returns the same id, and `job_output`/`job_kill` collect and stop it. Commands receive the managed `DSH_*` environment; sandbox denials can be retried once with wider `sandbox_permissions`, a `justification`, and user approval. Nonzero exits are results for the agent to interpret. Mount an executor such as `dsh-bash-local` or `dsh-bash-sandbox` with `dsh-shell-env`.
+`dsh-tool-bash` 运行 Bash 命令并返回 stdout、stderr 与退出标记。每次调用使用全新 shell；cwd、变量和函数不会保留。组合中有 job 注册表时，每条命令从启动起就是一个 job：`run_in_background` 立即返回 id，超过超时仍在运行的前台命令返回同一个 id，`job_output`/`job_kill` 收集并停止它。命令获得受管 `DSH_*` 环境；沙箱拒绝可携带更宽的 `sandbox_permissions`、一句 `justification` 与用户批准重试一次。非零退出是供 agent（智能体）解读的结果。请将 `dsh-bash-local` 或 `dsh-bash-sandbox` 等执行器与 `dsh-shell-env` 一起挂载。
 
-## Table of Contents
+## 目录
 
-- [Use this package](#use-this-package)
-- [Understand the implementation](#understand-the-implementation)
-- [Further Exploration](#further-exploration)
-- [Model Experience](#model-experience)
-- [Known Limitations and Deferred Work](#known-limitations-and-deferred-work)
-- [Dev Note](#dev-note)
+- [使用本包](#use-this-package)
+- [理解实现](#understand-the-implementation)
+- [进一步探索](#further-exploration)
+- [模型体验](#model-experience)
+- [已知限制与延期工作](#known-limitations-and-deferred-work)
+- [开发备注](#dev-note)
 
 -----
 
 <a id="use-this-package"></a>
-## Use this package
+## 使用本包
 
-New commands start in the Session's current working directory. Relative `workdir` values resolve from that directory; per-call overrides and background jobs do not change it.
+新命令从 Session 的当前工作目录启动。相对 `workdir` 从该目录解析；单次调用的覆盖值与后台任务不会改变该目录。
 
-Load this plugin in any composition where the agent should run bash commands: it registers the `bash` tool once an executor provider and the `dsh-shell-env` registry are mounted, and stays pending until the `tools`, `shell`, `systemPrompt`, and `shellEnv` services exist.
+在 agent 需要运行 bash 命令的任何组合中加载本插件：一旦挂载执行器提供方与 `dsh-shell-env` 注册表，它就注册 `bash` 工具，并在 `tools`、`shell`、`systemPrompt` 与 `shellEnv` 服务就绪之前保持等待。
 
-### Minimal configuration
+### 最小配置
 
-The common path is an executor provider, the environment registry, and this tool; add the job runtime when the agent may run commands in the background.
+常用路径是执行器提供方、环境注册表与本工具；当 agent 需要后台运行命令时，再添加任务运行时。
 
 ```yaml
 - name: '@deepseek-ai/dsh-bash-local'
@@ -43,222 +42,222 @@ The common path is an executor provider, the environment registry, and this tool
 - name: '@deepseek-ai/dsh-tool-jobs'
 ```
 
-The config fields govern the background surface.
+配置字段决定后台能力面。
 
-| Field | Default | Meaning |
+| 字段 | 默认值 | 含义 |
 |---|---|---|
-| `enableRunInBackground` | `true` | Expose `run_in_background` while a job registry is composed; when `false`, forced background calls are rejected |
-| `promoteOnTimeout` | `true` | Keep a foreground command that reaches its timeout running as its background job instead of killing it |
+| `enableRunInBackground` | `true` | 组合中有 job 注册表时暴露 `run_in_background`；为 `false` 时拒绝强制后台调用 |
+| `promoteOnTimeout` | `true` | 到达超时的前台命令继续作为它的后台任务运行，而不是杀掉它 |
 
-The generated [configuration catalog](../../../docs/config-catalog.md#deepseek-aidsh-tool-bash) is the exhaustive source for every accepted field and its JSDoc; the generated [tool catalog](../../../docs/tool-catalog.md#deepseek-aidsh-tool-bash) carries the full argument schema.
+生成的[配置目录](../../../docs/config-catalog.md#deepseek-aidsh-tool-bash)是每个受支持字段及其 JSDoc 的穷尽式真源；生成的[工具目录](../../../docs/tool-catalog.md#deepseek-aidsh-tool-bash)携带完整参数 schema。
 
-### Running a command
+### 运行命令
 
-The tool executes `bash -c <command>` and returns the combined output. Commands run in a fresh shell every call, so state never persists — pass `workdir` instead of `cd`. A non-zero exit is reported as `[exit code: N]` for the agent to interpret, not surfaced as a tool error. A `description` in active voice (5–10 words) labels the call in the UI; the schema lists it before `command` and asks the model to emit it first, without enforcing JSON member order. `timeoutMs` overrides the executor's default and cap. Output beyond the executor's stream caps is truncated to its tail, with the full output saved to a spill file whose path is reported. The description tells the agent to verify the resolved absolute target path before any delete or move and to guard variables in such paths with `${VAR:?}`.
+工具执行 `bash -c <command>` 并返回合并后的输出。命令每次调用都运行在全新 shell 中，因此状态从不保留——请传 `workdir` 而不是 `cd`。非零退出以 `[exit code: N]` 报告给 agent 解读，而不是作为工具错误抛出。主动语态的 `description`（5–10 个词）在 UI 中标注该调用；schema 将它列在 `command` 前并要求模型先输出它，但不强制 JSON 成员顺序。`timeoutMs` 覆盖执行器的默认值与上限。超出执行器流上限的输出会被截断为尾部，完整输出保存到 spill 文件并报告其路径。工具描述要求 agent 在任何删除或移动前校验解析后的绝对目标路径，并用 `${VAR:?}` 保护此类路径中的变量。
 
 <a id="running-long-commands-in-the-background"></a>
-### Running long commands in the background
+### 后台运行长时间命令
 
-Passing `run_in_background: true` admits a job and returns its id immediately; confinement preparation may still be pending, and no background execution timeout applies. Output is empty until the process is available. Job cancellation aborts preparation and stops any process that arrives afterward; startup failure settles the admitted job as failed. The agent reads its output with `job_output` (non-blocking unless `wait: true`), lists jobs with `job_list`, and stops it with `job_kill`; a finished job notifies the owning agent in-session. Background support needs the generic job runtime (`dsh-jobs-local`) and its control tools (`dsh-tool-jobs`) mounted. The background job hands the run's non-consuming `observed` readers to the job registry as pull sources; the registry pumps them into the job's output ring at its own cadence (`pumpPollMs` on `dsh-jobs-local`), so the Web client streams live output and the model's `job_output` reads consume the same bytes through a separate cursor. A reader that throws is logged once and its stream stops; the job runs on to its own settlement. The ring is a best-effort live preview: stdout and stderr are copied per poll round, so writes the two streams made inside one poll window appear stdout first rather than in write order.
+传入 `run_in_background: true` 会准入任务并立即返回 job id；限制准备可能仍在进行，且不设后台执行超时。进程可用前输出为空。任务取消会中止准备并停止随后返回的进程；启动失败使已准入任务以失败状态结算。agent 用 `job_output` 读取输出（除非 `wait: true`，否则非阻塞）、用 `job_list` 列出任务、用 `job_kill` 停止任务；完成的任务会在会话内通知拥有它的 agent。后台支持需要挂载通用任务运行时（`dsh-jobs-local`）及其控制工具（`dsh-tool-jobs`）。后台 job 把运行的非消费 `observed` 读取器交给 job 注册表作为拉式源；注册表按自己的节奏（`dsh-jobs-local` 的 `pumpPollMs`）把它们泵入 job 的输出环，Web 客户端由此流式看到实时输出，模型的 `job_output` 读取则经另一个游标消费同一份字节。读取器抛错只记录一次，该流就此停止，job 继续跑到自己的结算。输出环是尽力而为的实时预览：stdout 与 stderr 按轮询轮次复制，同一个轮询窗口内两条流的写入会先 stdout 后 stderr 出现，而不是按写入顺序。
 
-### Foreground commands as jobs
+### 前台命令即任务
 
-With a job registry composed, a foreground command is registered with `ctx.jobs` at its start and the call waits on that job: the command is listed, streams through `job.list` and `job.follow`, and can be stopped from the Web task list for as long as it runs. A command that finishes within the timeout returns the ordinary foreground result and its job record leaves the registry with it, so the model never sees an id. A command that outlives the timeout keeps running as the job it already was, and the call returns `[still running after <timeoutMs>ms; moved to background job <id>]`, seeded with one consuming read of the output so far — `job_output` continues exactly after it. A kill from outside the call (the human stopping the job) settles the foreground result with `[stopped: <reason>]` ahead of the signal marker, so the model reads the reason instead of a command failure; cancelling the call itself kills the job. Registration is best-effort: `promoteOnTimeout: false`, a missing job registry, or a registry that refuses the job at its start (the owner's job limit, no controller) run the command under the executor's deadline kill instead, and the `timeoutMs` parameter description advertises the hand-over only when it holds.
+组合中有 job 注册表时，前台命令一启动就登记到 `ctx.jobs`，调用等待该任务：命令在运行期间始终被列出、经 `job.list` 与 `job.follow` 流式观看，并可从 Web 任务列表停止。在超时内完成的命令返回普通前台结果，其任务记录随结果一起离开注册表，模型从不看到 id。超过超时仍在运行的命令继续作为它本来就是的那个任务运行，调用返回 `[still running after <timeoutMs>ms; moved to background job <id>]`，并以一次消费式读取带上目前为止的输出——`job_output` 恰好从此处接续。来自调用之外的杀停（人在界面上停止任务）会让前台结果在信号标记之前带上 `[stopped: <reason>]`，模型读到的是原因而不是命令失败；取消调用本身则杀掉任务。登记是尽力而为的：`promoteOnTimeout: false`、缺少 job 注册表，或注册表在启动时拒绝该任务（持有者的任务上限、没有控制器）都会改为在执行器的 deadline 杀下运行命令，`timeoutMs` 参数描述也只在交接语义成立时才宣传它。
 
-### Sandboxed execution and escalation
+### 沙箱执行与升权
 
-When the mounted executor confines commands (for example `dsh-bash-sandbox`), a blocked file operation is reported as `[sandbox: file access denied under <mode> mode]` — a policy denial, not a command failure. The model may then retry the exact same command once in the same turn with `sandbox_permissions` (the narrowest wider mode that suffices) and a one-sentence `justification`; the approval prompt raised by that retry is how the user consents. Request wider access only after a real denial; a rejected escalation is final for that command. Requesting the current mode or a weaker one is a no-op: the command runs at the current mode without approval, because the sandbox never narrows a call. Without `sandbox_permissions`, `justification` may be omitted, empty, or whitespace-only; a non-empty reason without a mode is rejected. Repeating the effective mode also permits an omitted or blank reason. A different requested mode requires a non-empty reason; widening still requires approval.
+当已挂载的执行器约束命令（例如 `dsh-bash-sandbox`）时，被阻止的文件操作会报告为 `[sandbox: file access denied under <mode> mode]`——这是策略拒绝，不是命令失败。模型随后可以在同一轮次中用 `sandbox_permissions`（满足需要的最窄更宽模式）与一句 `justification` 重试完全相同的命令一次；该重试引发的审批提示就是用户同意的方式。只有发生真实拒绝后才请求更宽权限；被拒绝的升权对该命令即为最终结果。请求当前模式或更弱的模式是空操作：命令无需审批即以当前模式执行，因为沙箱永远不会收窄一次调用。未提供 `sandbox_permissions` 时，`justification` 可以省略、为空字符串或仅含空白；未指定模式却提供非空理由会被拒绝。重复当前生效模式时也可省略理由或提供空白理由。请求不同模式时必须提供非空理由；升权仍需审批。
 
 <a id="running-in-a-remote-execution-environment"></a>
-### Running in a remote execution environment
+### 在远程执行环境中运行
 
-`bash` declares `environment: 'bound'`, so a call whose `exec.environment` names a non-local environment, such as one selected with `change_host`, runs there through `@deepseek-ai/dsh-environment` (a development dependency imported only for types; compositions that offer remote environments load it). One remote function run executes `/usr/bin/env bash -c <command>` with the null device as stdin. The working directory is `workdir` resolved against the target's `cwd`, or the daemon's working directory when the target has none; a missing directory fails as `invalid arguments: workdir "<path>" is not a directory in environment "<id>"`. The command inherits the daemon's environment variables; managed `DSH_*` variables describe the local harness and are not set. The executor's resolved `timeoutMs` and `maxOutputBytes` still apply: the command runs until it exits however much it prints, each stream keeps its last `maxOutputBytes` bytes, further bounded so the result fits the environment's `maxMessageBytes`, and the truncation notice reports `(unavailable)` because no spill file exists. A foreground call's result value and text are the same `foreground` result as a local run, including the `sandbox` facts a sandboxing composition reports. Remote calls have these limits:
+`bash` 声明 `environment: 'bound'`，因此当调用的 `exec.environment` 指向非本地环境（例如用 `change_host` 选中的环境）时，调用经 `@deepseek-ai/dsh-environment`（仅以类型导入的开发依赖，由提供远程环境的组合加载）在该环境中运行。一次远程函数运行以空设备作为 stdin 执行 `/usr/bin/env bash -c <command>`。工作目录是相对目标 `cwd` 解析的 `workdir`；目标没有 `cwd` 时使用 daemon 的工作目录；目录不存在时以 `invalid arguments: workdir "<path>" is not a directory in environment "<id>"` 失败。命令继承 daemon 的环境变量；受管 `DSH_*` 变量描述本地 harness，不会设置。执行器解析出的 `timeoutMs` 与 `maxOutputBytes` 仍然生效：无论命令输出多少，它都会运行到退出；每条流保留最后 `maxOutputBytes` 字节，并进一步受限以使结果放进环境的 `maxMessageBytes`；由于没有 spill 文件，截断通知报告 `(unavailable)`。前台调用的结果值与文本和本地运行相同，都是 `foreground` 结果；挂载了沙箱策略的组合还会带上同样的 `sandbox` 事实。远程调用有以下限制：
 
-- **No streaming or partial output.** Output arrives only after the command exits. A foreground command that reaches its timeout is killed, and the result is `[output truncated; full output: (unavailable)]`, `[timed out after <timeoutMs>ms]`, and `[exit code: null]`; a timeout never moves the command to a job.
-- **Only the output tails return.** Output beyond the retained tails is discarded, not saved; redirect output you need in full to a file and read parts of it.
-- **No PTY, POSIX only.** Commands run without a terminal; a Windows daemon fails as `REMOTE_SHELL_UNSUPPORTED`.
+- **没有流式或部分输出。** 输出只在命令退出后到达。到达超时的前台命令会被杀掉，结果为 `[output truncated; full output: (unavailable)]`、`[timed out after <timeoutMs>ms]` 与 `[exit code: null]`；超时从不把命令转为任务。
+- **只返回输出的尾部。** 超出所保留尾部的输出会被丢弃，不会保存；需要完整输出时，请把输出重定向到文件并分段读取。
+- **没有 PTY，仅支持 POSIX。** 命令在没有终端的情况下运行；Windows daemon 以 `REMOTE_SHELL_UNSUPPORTED` 失败。
 
 <a id="remote-background-commands"></a>
-### Remote background commands
+### 远程后台命令
 
-With a job registry composed, `run_in_background: true` on a remote call registers a job and returns `started background job <jobId>` at once; the result value's `cwd` is `workdir` joined to the target's directory. Without a registry the call fails with `background jobs unavailable: load @deepseek-ai/dsh-jobs and @deepseek-ai/dsh-tool-jobs`, as a local call does. The job runs in the environment and directory the starting call targeted, so a later host switch, such as one made with `change_host`, does not move it. As for a local background job, no timeout applies.
+组合了任务注册表时，远程调用传入 `run_in_background: true` 会注册一个任务并立即返回 `started background job <jobId>`；结果值的 `cwd` 是拼接到目标目录上的 `workdir`。没有注册表时，调用与本地调用一样以 `background jobs unavailable: load @deepseek-ai/dsh-jobs and @deepseek-ai/dsh-tool-jobs` 失败。任务在发起调用所指向的环境与目录中运行，因此之后切换主机（例如用 `change_host`）不会移动它。与本地后台任务一样，它没有超时。
 
-The job has no output until the command exits: `job_output` reports `[status: running]` until then, and afterwards the stdout and stderr tails and `exit code: <N>`, with the dropped-output notice when a stream exceeded `maxOutputBytes` or the environment's retained tail. A signal that ends the command there settles the job `killed` with `signal: <signal>`. A failure that a foreground call reports as an error — a missing `workdir`, a Windows environment, an unreachable environment, a target that cannot confine the command — settles the job `failed` with the same message.
+命令退出前任务没有输出：在此之前 `job_output` 报告 `[status: running]`，之后报告 stdout 与 stderr 的尾部以及 `exit code: <N>`；某条流超过 `maxOutputBytes` 或环境保留的尾部时还带有输出被丢弃的通知。命令在那边被信号结束时，任务以 `killed` 结束，详情为 `signal: <signal>`。前台调用会作为错误报告的失败——`workdir` 不存在、Windows 环境、环境不可达、目标无法约束该命令——会让任务以 `failed` 结束，消息相同。
 
-`job_kill` cancels the run in that environment. The job stays `stopping` until the environment confirms that every process the command started has ended, then settles `killed` with `stopped in environment "<id>"` and the kill reason. If the connection ends before that confirmation, the job settles `failed` with `the connection to environment "<id>" ended before it confirmed that the command stopped, so whether the command still runs there is unknown: <reason>`. A connection that ends while the command runs settles the job `failed` with the same detail, which then says the connection `ended before the command finished`. An environment daemon that cannot confirm a stop fails the job with its `ENVIRONMENT_PROTOCOL_UNSUPPORTED` message before the command starts.
+`job_kill` 取消该环境中的这次运行。任务保持 `stopping`，直到环境确认命令启动的每个进程都已结束，然后以 `killed` 结束，详情为 `stopped in environment "<id>"` 加上终止原因。若连接在确认之前断开，任务以 `failed` 结束，详情为 `the connection to environment "<id>" ended before it confirmed that the command stopped, so whether the command still runs there is unknown: <reason>`。命令运行期间连接断开时，任务同样以 `failed` 结束，详情相同，只是改为说明连接 `ended before the command finished`。无法确认停止的环境 daemon 会在命令启动之前，以它的 `ENVIRONMENT_PROTOCOL_UNSUPPORTED` 消息使任务失败。
 
 <a id="remote-confinement"></a>
-### Remote confinement
+### 远程约束
 
-The sandbox policy `ctx.sandboxPolicy` resolves for this call travels with it as the run's `sandbox` option, so the target machine enforces the same file effects a local run under that policy would leave to this host — with `bwrap` on Linux in this version. Only the mode and a workspace root are sent. The root is the call's directory on that machine (`exec.environment.cwd`, else the environment's default directory), never this host's Session directory, because a confined mode compares the root against paths on the machine that enforces it. Explicit `additionalWritableRoots` are not sent: they are directories this host granted, and a path of the same name on the other machine is a different directory. `danger-full-access` reaches the target as a policy too, and a composition that mounts no sandbox policy sends none, which already means the access `danger-full-access` grants.
+`ctx.sandboxPolicy` 为这次调用解析出的沙箱策略随调用一起送到目标机器，作为该次运行的 `sandbox` 选项，因此目标机器执行的文件效果与本地同策略运行交给本机执行的一致——本版本在 Linux 上由 `bwrap` 施加。发送的只有模式与工作区根。根是调用在那台机器上的目录（`exec.environment.cwd`，否则是环境的默认目录），绝不是本机 Session 目录，因为受限模式是拿根与施加约束那台机器上的路径比较的。显式的 `additionalWritableRoots` 不会发送：它们是本机授予的目录，另一台机器上的同名路径是另一个目录。`danger-full-access` 同样作为策略送到目标机器；没有挂载沙箱策略的组合则不发送任何策略，此时“没有策略”本来就等于 `danger-full-access` 所授予的访问。
 
-A target that cannot confine a command under a confined policy fails the call with `SANDBOX_UNAVAILABLE` before the command runs there; this tool never retries the command unconfined. When the composition advertises escalation, the failure keeps its class and code and ends with `[sandbox: no confined mode can run commands in this environment — retry this exact command once with sandbox_permissions: danger-full-access + justification; the approval prompt asks the user]`, because every confined mode needs the runner that is missing or failing there. The result reports the sandbox facts the target observed — `mode`, `enforcement`, and `denied` — rather than facts recomputed here, and marks them `remote: true`. A denial means the command ran and was blocked, and renders the same `[sandbox: file access denied under <mode> mode]` marker and escalation hint a local run produces. A call that times out before the target answers reports the mode it sent and no denial.
+目标机器无法在受限策略下约束命令时，调用在命令于那边运行之前以 `SANDBOX_UNAVAILABLE` 失败；本工具绝不会改为不加约束地重试该命令。组合声明升权时，该失败保留其类与 code，并以 `[sandbox: no confined mode can run commands in this environment — retry this exact command once with sandbox_permissions: danger-full-access + justification; the approval prompt asks the user]` 结尾，因为每种受限模式都需要那边缺失或出错的 runner。结果报告的是目标机器观察到的事实——`mode`、`enforcement` 与 `denied`——而不是在本机重算的结果，并标有 `remote: true`。拒绝意味着命令确实运行并被拦下，渲染出与本地运行相同的 `[sandbox: file access denied under <mode> mode]` 标记与升权提示。目标机器在应答前超时的调用报告它发送的模式，并报告没有拒绝。
 
-A remote call escalates as a local one does: `sandbox_permissions` and `justification` ask through `ctx.approval` on this host before the call runs there, and only the call that asked runs under the granted mode there. The prompt names the environment and the directory the call runs in — `Allow this operation on <environment> in <directory> with <mode> permissions: <justification>` — and the logged approval reason reads `escalate sandbox to <mode> on <environment> in <directory>: <justification>`. Granting `danger-full-access` is the way to run a command on a target with no usable sandbox runner.
+远程调用的升权方式与本地调用相同：`sandbox_permissions` 与 `justification` 在该调用于那边运行之前经本机的 `ctx.approval` 请求审批，并且只有发起请求的那次调用在那边以获批的模式运行。审批提示指明环境以及调用运行所在的目录——`Allow this operation on <environment> in <directory> with <mode> permissions: <justification>`——写入日志的审批原因为 `escalate sandbox to <mode> on <environment> in <directory>: <justification>`。要在没有可用沙箱 runner 的目标机器上运行命令，需授予 `danger-full-access`。
 
-`dsh-tool-bash-persistent`, `dsh-tool-pwsh`, and `dsh-tool-pwsh-persistent` stay local-only: their calls in a non-local environment fail as `ENVIRONMENT_UNSUPPORTED` before policy. Persistent shells keep a local process between calls, and PowerShell executors run local programs.
+`dsh-tool-bash-persistent`、`dsh-tool-pwsh` 与 `dsh-tool-pwsh-persistent` 只在本地运行：它们在非本地环境中的调用会在策略之前以 `ENVIRONMENT_UNSUPPORTED` 失败。持久 shell 在调用之间保留本地进程，PowerShell 执行器运行本地程序。
 
-### What can go wrong
+### 可能出什么问题
 
-A composition with no executor provider never activates the tool. Background calls without the job runtime fail with `background jobs unavailable: load @deepseek-ai/dsh-jobs and @deepseek-ai/dsh-tool-jobs`, and `sandbox_permissions` or `justification` without a sandboxing executor fails with `invalid arguments: sandbox_permissions and justification are not available in this composition (no sandboxing executor to escalate)`. `enableRunInBackground: false` removes the parameter and rejects a forced background call at execution time.
+没有执行器提供方的组合永远不会激活该工具。没有任务运行时的后台调用会以 `background jobs unavailable: load @deepseek-ai/dsh-jobs and @deepseek-ai/dsh-tool-jobs` 失败；没有沙箱执行器时传入 `sandbox_permissions` 或 `justification` 会以 `invalid arguments: sandbox_permissions and justification are not available in this composition (no sandboxing executor to escalate)` 失败。`enableRunInBackground: false` 会移除该参数，并在执行时拒绝强制后台调用。
 
 -----
 
 <a id="understand-the-implementation"></a>
-## Understand the implementation
+## 理解实现
 
 <details>
-<summary>Implementation internals — click to expand</summary>
+<summary>实现细节——点击展开</summary>
 
-Structured foreground and background results expose `cwd`, the executor-resolved launch directory. Persisted presentation metadata carries the same value so settled cards retain the directory used by that call. A command’s own `cd` does not change this launch value; native result text remains stdout, stderr, and status markers.
+前台与后台的结构化结果均包含 `cwd`，即执行器解析后的启动目录。持久化展示元数据携带同一值，使已结束的调用卡片保留该次调用使用的目录。命令内部的 `cd` 不会改变这个启动值；原生结果文本仍由 stdout、stderr 与状态标记组成。
 
-This section explains the design decisions behind the tool and points at the code that realizes them; the observable behavior is fully covered in [Use this package](#use-this-package).
+本节解释工具背后的设计决策，并指出实现它们的代码位置；可观察行为已在[使用本包](#use-this-package)中完整说明。
 
-### Design philosophy
+### 设计理念
 
-- **Model-facing consumer of the shell seam.** The tool is the Consumer role of the bash capability: it registers the `bash` schema, renders results, and resolves per-call policy, while the executor seam owns process mechanics.
-- **Request from named args only.** The tool never exposes `stdin`, `env`, or `stdoutMaxBytes`; it builds each request from command/workdir/timeout/signal fields plus the registry-collected `dshEnv`, so model-supplied keys cannot replace managed values.
-- **Non-zero exits are reported, not errored.** Only infrastructure failures (spawn errors, aborts) surface as tool errors; the model interprets exit codes and markers.
-- **Every local command belongs to the job runtime when one is composed.** A call registers its process handle with `ctx.jobs` as it starts, whether the model asked for the background or the tool waits on it; ids, ownership, completion notices, and disposal are the runtime's, and this tool only maps bash exit and sandbox facts into job output. A remote call joins the runtime only with `run_in_background`. Without a registry the tool is foreground-only, and it swaps between the two registrations as the registry comes and goes.
+- **shell seam 的模型侧消费方。** 本工具是 bash 能力的消费方角色：它注册 `bash` schema、渲染结果并解析每次调用的策略，进程机制归执行器 seam 所有。
+- **请求只来自命名参数。** 工具从不暴露 `stdin`、`env` 或 `stdoutMaxBytes`；它只用命令／workdir／超时／信号字段加上注册表收集的 `dshEnv` 构建每个请求，因此模型提供的键无法替换受管值。
+- **非零退出只报告、不失败。** 只有基础设施故障（spawn 错误、中止）才会作为工具错误暴露；模型解读退出码与标记。
+- **组合了任务运行时，每条本地命令都归它。** 调用一启动就把进程句柄注册到 `ctx.jobs`，无论是模型要求后台还是工具在等待它；job id、所有权、完成通知与释放都是运行时的职责，本工具只把 bash 退出与沙箱事实映射为任务输出。远程调用只有带 `run_in_background` 时才加入运行时。没有注册表时工具只做前台，并随注册表的出现与消失在两种注册之间切换。
 
-### Source map
+### 源码地图
 
-| File | Role |
+| 文件 | 职责 |
 |---|---|
-| [`src/index.ts`](src/index.ts) | Plugin entry: tool registration, prompt section, arg validation, escalation, request assembly |
-| [`src/background.ts`](src/background.ts) | Own asynchronous shell preparation, map process settlement onto job outcomes, and render a ring read as a process read |
-| [`src/render.ts`](src/render.ts) | Model-facing result text: streams, markers, truncation notices |
-| [`src/environment.ts`](src/environment.ts) | Calls that target a non-local execution environment: the policy the run carries, the remote function, timeout, outcome mapping, and the background job producer |
+| [`src/index.ts`](src/index.ts) | 插件入口：工具注册、提示词区段、参数校验、升权、请求组装 |
+| [`src/background.ts`](src/background.ts) | 管理异步 shell 准备、将进程结算映射为任务结果，并把输出环读取渲染为进程读取 |
+| [`src/render.ts`](src/render.ts) | 模型侧结果文本：流、标记、截断通知 |
+| [`src/environment.ts`](src/environment.ts) | 指向非本地执行环境的调用：运行携带的策略、远程函数、超时、结果映射与后台任务生产方 |
 
-### Request resolution
+### 请求解析
 
-The tool resolves the workdir before `ctx.shell.resolve()` runs: an explicit relative `workdir` is resolved against the Session's current directory, independently of the sandbox permission root. Sandbox policy resolves per call through `ctx.sandboxPolicy`; an escalation request goes through `ctx.approval` before anything executes, and the tool fails at load if the executor confines but no policy service is mounted. A remote call reuses that same resolution rather than deriving a mode of its own: the mode it resolves is the mode its target host enforces.
+工具在 `ctx.shell.resolve()` 运行前解析 workdir：显式的相对 `workdir` 相对 Session 当前目录解析，与沙箱权限根目录独立。沙箱策略通过 `ctx.sandboxPolicy` 按调用解析；升权请求在任何执行前经由 `ctx.approval`，若执行器会约束命令却没有挂载策略服务，工具在加载时失败。远程调用复用同一套解析，而不自行推导模式：解析出的模式就是目标机器执行的模式。
 
-### Rendering story
+### 渲染故事
 
-The result text is stdout, then a marked `[stderr]` section, then conditional markers: truncation notice, sandbox denial (plus the same-turn escalation hint when the composition advertises escalation), timeout, signal, and exit code — each on its own line. The exit marker doubles as the UI card's exit-status pill: the shared `parseExitStatus` from `dsh-shell` consumes it from the output body, so replay shows the pill without duplicating the marker.
+结果文本为 stdout，然后是带标记的 `[stderr]` 区段，再是条件标记：截断通知、沙箱拒绝（组合声明升权时附带同轮次升权提示）、超时、信号与退出码——每个占一行。退出标记同时充当 UI 卡片的退出状态 pill：`dsh-shell` 共享的 `parseExitStatus` 会从输出体中消费它，因此回放显示 pill 而不重复标记。
 
 </details>
 
 -----
 
 <a id="further-exploration"></a>
-## Further Exploration
+## 进一步探索
 
-Read these pages when the package-level contract is not enough. They move from the shell family to the executor seam, the job runtime, and the decision notes behind the behavior.
+当包级约定不够用时阅读以下页面。它们从 shell 家族逐步进入执行器 seam、任务运行时，以及行为背后的决策笔记。
 
-- [shell package map](../README.md) — the bash capability family and its roles.
-- [Bash executor subsystem](../../../docs/subsystems/shell.md) — request/spec vocabulary, results, and background processes.
-- [shell-env](../shell-env/README.md) — the managed `DSH_*` environment every call receives.
-- [tool-jobs](../../jobs/tool-jobs/README.md) — `job_output`, `job_list`, and `job_kill` controls for background runs.
-- [historical sandbox Agent Note](../../../.agents/notes/archived/feature/2026-07-06-sandbox.md) — escalation and mode-switching rationale.
-- [Generated tool catalog](../../../docs/tool-catalog.md#deepseek-aidsh-tool-bash) — the exact `bash` argument schema.
-- [Generated configuration catalog](../../../docs/config-catalog.md#deepseek-aidsh-tool-bash) — every accepted config field and its source declaration.
+- [shell 包映射](../README.md)——bash 能力家族及其角色。
+- [Bash 执行器子系统](../../../docs/subsystems/shell.md)——请求／spec 词汇、结果与后台进程。
+- [shell-env](../shell-env/README.md)——每次调用都会收到的受管 `DSH_*` 环境。
+- [tool-jobs](../../jobs/tool-jobs/README.md)——后台运行的 `job_output`、`job_list` 与 `job_kill` 控制。
+- [历史沙箱 Agent Note](../../../.agents/notes/archived/feature/2026-07-06-sandbox.md)——升权与模式切换的理由。
+- [生成的工具目录](../../../docs/tool-catalog.md#deepseek-aidsh-tool-bash)——`bash` 参数 schema 的确切内容。
+- [生成的配置目录](../../../docs/config-catalog.md#deepseek-aidsh-tool-bash)——每个受支持配置字段及其源声明。
 
 -----
 
 <a id="model-experience"></a>
-## Model Experience
+## 模型体验
 
-### System prompt
+### 系统提示词
 
-#### What the model sees
+#### 模型看到什么
 
-Every request in this plugin's registration scope contains the bash guidance below at first-party order 1000. The policy owner contributes current sandbox state through its cache-safe runtime context rather than changing this section. Scoped tool restrictions can hide the schema without removing this independently registered section.
+以下 bash 指引会以第一方顺序值 1000 出现在该插件注册作用域内的每次请求中。策略归属方通过其缓存安全的运行时上下文贡献当前沙箱状态，而不修改本区段。按作用域实施的工具限制可以隐藏 schema，却不会移除这个独立注册的区段。
 
-##### Bash guidance
+##### Bash 指引
 
 ```markdown
 Check the [exit code: N] marker on every bash result; investigate failures before moving on.
 ```
 
-#### Token effect
+#### Token 影响
 
-Small fixed input cost per request while the plugin is active, unchanged by sandbox mode or mode switches.
+插件激活期间，每次请求都会产生少量固定的输入 token 开销，不随沙箱模式或模式切换而变。
 
-#### KV Cache effect
+#### KV Cache 影响
 
-Prefix-stable while the registration scope and prompt text are unchanged. Plugin activation or disposal may invalidate reuse from this prompt section; sandbox mode switches do not.
+只要注册作用域与提示词文本不变，前缀就保持稳定。插件激活或释放可能使从该提示词区段起的复用失效；沙箱模式切换不会。
 
-### Tool schemas
+### 工具 schema
 
-#### What the model sees
+#### 模型看到什么
 
-The model sees the generated [`bash` schema](../../../docs/tool-catalog.md#deepseek-aidsh-tool-bash). `run_in_background` appears only when this producer enables it and a job registry is composed; `sandbox_permissions` and `justification` appear only when the mounted executor advertises sandboxing; the justification asks the model to use the language of the current user request. Agent-scoped tool restrictions can remove the definition for that agent.
+模型会看到生成的 [`bash` schema](../../../docs/tool-catalog.md#deepseek-aidsh-tool-bash)。仅当本生产方启用 `run_in_background` 且组合中有 job 注册表时，该字段才会出现；仅当已挂载执行器声明支持沙箱时，`sandbox_permissions` 和 `justification` 才会出现；理由字段提示模型使用用户当前提问的语言。按 agent 作用域限制工具可以移除该 agent 的定义。
 
-#### Token effect
+#### Token 影响
 
-Fixed schema cost on every request where the tools are visible; sandbox support adds the escalation fields and its conditional description paragraph.
+工具可见的每个请求都会产生固定 schema 开销；沙箱支持会增加升权字段及其条件说明段落。
 
-#### KV Cache effect
+#### KV Cache 影响
 
-Prefix-stable while visibility, background support, and executor sandbox capabilities are unchanged. A restriction, config change, or executor change may invalidate reuse from the first changed tool definition.
+只要可见性、后台支持与执行器沙箱能力不变，前缀就保持稳定。限制、配置或执行器发生变化时，可能从首个变化的工具定义开始使复用失效。
 
-### Foreground result
+### 前台结果
 
-#### What the model sees
+#### 模型看到什么
 
-The renderer emits the data-dependent stdout tail, then optional `[stderr]` and the stderr tail. With no output it emits exactly `(no output)`. Conditional lines are exactly `[output truncated; full output: <path-or-(unavailable)>]`, `[sandbox: file access denied under <mode> mode]`, `[timed out after <timeoutMs>ms]`, `[stopped: <reason>]`, `[killed by signal: <signal>]`, and `[exit code: <exitCode>]`; the sandbox escalation and runner-failure lines are quoted in [`dsh-bash-sandbox`](../bash-sandbox/README.md). The structured `sandbox` field carries `mode`, `denied`, `enforcement`, `runnerFailed`, and — for a call that ran in an execution environment — `remote: true`, which marks facts that target machine reported. A confined remote call renders the same denial marker and escalation hint.
+renderer 输出依数据而定的 stdout 尾部，再输出可选的 `[stderr]` 和 stderr 尾部。没有输出时，它精确输出 `(no output)`。条件行精确为 `[output truncated; full output: <path-or-(unavailable)>]`、`[sandbox: file access denied under <mode> mode]`、`[timed out after <timeoutMs>ms]`、`[stopped: <reason>]`、`[killed by signal: <signal>]` 与 `[exit code: <exitCode>]`；沙箱升权与 runner 故障行原文列于 [`dsh-bash-sandbox`](../bash-sandbox/README.md)。结构化的 `sandbox` 字段带有 `mode`、`denied`、`enforcement`、`runnerFailed`，以及在执行环境中运行的调用所带的 `remote: true`——它标记这些事实由目标机器报告。受限的远程调用渲染同样的拒绝标记与升权提示。
 
-#### Token effect
+#### Token 影响
 
-Zero result tokens before a call. Output is bounded per stream, while each emitted line remains in history until compaction.
+调用前的结果 token 为零。每条流的输出有界，每个已输出行则会保留在历史中，直至压缩（compaction）。
 
-#### KV Cache effect
+#### KV Cache 影响
 
-Append-only; newly visible content follows the reusable request prefix and does not invalidate existing KV-cache entries.
+仅追加；新可见内容位于可复用请求前缀之后，不会使现有 KV-cache 条目失效。
 
-### Background job context and results
+### 后台任务上下文与结果
 
-#### What the model sees
+#### 模型看到什么
 
-Start returns exactly `started background job <jobId>`. This producer supplies incremental process output, optional `[some output was dropped from memory; full output: <paths-or-(unavailable)>]`, sandbox facts, and terminal detail such as `exit code: <exitCode>` or `signal: <signal>` to the generic job runtime. A remote job supplies its output once the command exits, and its stop and lost-connection details are quoted under Remote background commands. [`dsh-tool-jobs`](../../jobs/tool-jobs/README.md) owns the visible status line, completion notice, listing, and cancellation response.
+启动会精确返回 `started background job <jobId>`。本生产方会向通用任务运行时提供增量进程输出、可选的 `[some output was dropped from memory; full output: <paths-or-(unavailable)>]`、沙箱事实，以及 `exit code: <exitCode>` 或 `signal: <signal>` 等终止详情。远程任务在命令退出后才提供输出，其停止与连接丢失的详情原文见“远程后台命令”一节。[`dsh-tool-jobs`](../../jobs/tool-jobs/README.md) 负责模型可见的状态行、完成通知、列表和取消响应。
 
-#### Token effect
+#### Token 影响
 
-The start acknowledgement is small and retained; collected output is data-dependent and bounded by the executor's stream buffers. Consuming reads do not repeat prior output.
+启动确认很短且会保留；收集到的输出依数据而定，并受执行器流缓冲区限制。消费式读取不会重复先前输出。
 
-#### KV Cache effect
+#### KV Cache 影响
 
-Append-only; newly visible content follows the reusable request prefix and does not invalidate existing KV-cache entries.
+仅追加；新可见内容位于可复用请求前缀之后，不会使现有 KV-cache 条目失效。
 
-### Tool errors
+### 工具错误
 
-#### What the model sees
+#### 模型看到什么
 
-Validation and policy failures are normalized as `Error: <message>`. This package's stable messages are `invalid arguments: invalid command: expected a non-empty string`, `invalid arguments: invalid description: expected a non-empty string`, `invalid arguments: invalid timeoutMs: expected a positive number, got <value>`, the escalation pairing failures, `invalid arguments: run_in_background is disabled for this deployment (enableRunInBackground: false)`, `background jobs unavailable: load @deepseek-ai/dsh-jobs and @deepseek-ai/dsh-tool-jobs`, `invalid arguments: sandbox_permissions and justification are not available in this composition (no sandboxing executor to escalate)`, the approval availability/rejection/cancellation variants, the remote-environment messages listed under Running in a remote execution environment, `environment "<id>" is unavailable: no execution environment registry is loaded`, and `tool call aborted`. Each failure also records `error.name` and `error.code` on `tool/result`: argument violations, including `sandbox_permissions`, `justification`, or `run_in_background` when the schema does not advertise them, are `ToolArgsError` (`INVALID_ARGS`, message prefix `invalid arguments: `), escalation failures are `SandboxEscalationError` (`SANDBOX_ESCALATION_INVALID_ARGUMENT`, `_UNAVAILABLE`, `_REJECTED`, `_CANCELLED`), a missing job runtime is `ToolContextUnavailableError` (`TOOL_CONTEXT_UNAVAILABLE`), a remote call without an environment registry is `EnvironmentUnavailableError` (`ENVIRONMENT_UNAVAILABLE`), a remote call on a Windows environment is `HarnessError` (`REMOTE_SHELL_UNSUPPORTED`), and an environment that cannot enforce the resolved policy fails the call with its own `SANDBOX_UNAVAILABLE`, environment failures such as `ENVIRONMENT_UNREACHABLE` or `ENVIRONMENT_OUTCOME_UNKNOWN` pass through unchanged, and cancellation is `AbortError` (`ABORTED`). A launch or preparation failure keeps the class and code it was thrown with, such as `SandboxUnavailableError` or `SandboxPreparationError`, whether the call waited on a job or not; a platform spawn error, recognized by its errno `code`, becomes `SubprocessError` (`SUBPROCESS_SPAWN_NOT_FOUND` for `ENOENT`, otherwise `SUBPROCESS_SPAWN_FAILED`), even when it settles after the call was cancelled.
+验证与策略失败统一为 `Error: <message>`。本包的稳定消息包括 `invalid arguments: invalid command: expected a non-empty string`、`invalid arguments: invalid description: expected a non-empty string`、`invalid arguments: invalid timeoutMs: expected a positive number, got <value>`、升权配对失败、`invalid arguments: run_in_background is disabled for this deployment (enableRunInBackground: false)`、`background jobs unavailable: load @deepseek-ai/dsh-jobs and @deepseek-ai/dsh-tool-jobs`、`invalid arguments: sandbox_permissions and justification are not available in this composition (no sandboxing executor to escalate)`、审批不可用／拒绝／取消变体、“在远程执行环境中运行”一节列出的远程环境消息、`environment "<id>" is unavailable: no execution environment registry is loaded`，以及 `tool call aborted`。每个失败还会在 `tool/result` 上记录 `error.name` 与 `error.code`：参数违规（包括 schema 未公开时传入的 `sandbox_permissions`、`justification` 或 `run_in_background`）为 `ToolArgsError`（`INVALID_ARGS`，消息前缀为 `invalid arguments: `），升权失败为 `SandboxEscalationError`（`SANDBOX_ESCALATION_INVALID_ARGUMENT`、`_UNAVAILABLE`、`_REJECTED`、`_CANCELLED`），缺少任务运行时为 `ToolContextUnavailableError`（`TOOL_CONTEXT_UNAVAILABLE`），没有环境注册表的远程调用为 `EnvironmentUnavailableError`（`ENVIRONMENT_UNAVAILABLE`），处于 Windows 环境的远程调用为 `HarnessError`（`REMOTE_SHELL_UNSUPPORTED`），无法施加已解析策略的环境则以它自己的 `SANDBOX_UNAVAILABLE` 使调用失败，`ENVIRONMENT_UNREACHABLE` 或 `ENVIRONMENT_OUTCOME_UNKNOWN` 等环境失败原样传递，取消为 `AbortError`（`ABORTED`）。启动或准备阶段的失败保留其抛出时的类与 code（例如 `SandboxUnavailableError` 或 `SandboxPreparationError`），无论调用是否在 job 上等待；按 errno `code` 识别的平台 spawn 错误转为 `SubprocessError`（`ENOENT` 为 `SUBPROCESS_SPAWN_NOT_FOUND`，其余为 `SUBPROCESS_SPAWN_FAILED`），在调用取消后才出现时也是如此。
 
-#### Token effect
+#### Token 影响
 
-Only the failing call adds these retained tokens; a rejected escalation does not add command output because the command does not run.
+只有失败调用会增加这些保留 token；升权被拒时命令不会运行，因此不会添加命令输出。
 
-#### KV Cache effect
+#### KV Cache 影响
 
-Append-only; newly visible content follows the reusable request prefix and does not invalidate existing KV-cache entries.
+仅追加；新可见内容位于可复用请求前缀之后，不会使现有 KV-cache 条目失效。
 
-## Known Limitations and Deferred Work
+## 已知限制与延期工作
 
 <a id="known-limitations-and-deferred-work"></a>
 
 
-These limits define when the tool is a poor fit or needs special care. They are current package constraints, not a task backlog.
+这些限制说明工具何时不合适或需要特别小心。它们是当前包约束，不是任务积压。
 
-- **Replay exit pills parse from result text** — output whose final line happens to be exactly `[exit code: N]` / `[killed by signal: …]` shows a wrong pill on session replay and loses that line from the card body, because the parse treats it as the marker it consumes; a display-only known residual.
-- **The `bash` tool opts out of `timeout-policy` budgets** — it keeps the executor-owned `BASH_TIMEOUT` path, per [the tool-call timeout-policy Agent Note](../../../.agents/notes/implemented/architecture/2026-07-07-tool-call-timeout-policy.md).
-- **Background processes have no executor timeout** — callers must use `job_kill`, or rely on owner/service disposal, when work no longer matters; a foreground command registered as a job has none either, since its timeout bounds only the wait.
-- **Remote commands return output only after they exit** — the environment's `exec` has no output stream, so a remote background job shows no output until its command exits, and a remote foreground call reports no output from a timed-out command and never moves it to a job; see [Running in a remote execution environment](#running-in-a-remote-execution-environment).
-- **A remote job's stop needs its connection** — `killed` is reported only once the environment confirms that the command's processes ended; a connection lost first settles the job `failed` with its state unknown, and nothing on this host retries the stop or checks that host again.
-- **Remote confinement is the target machine's job** — this tool sends the policy and reports what the target observed; the mechanisms that enforce it there are the environment daemon's (bubblewrap on Linux in this version). A target that cannot enforce a confined mode fails the call with `SANDBOX_UNAVAILABLE`, so no mode is ever applied as a weaker one.
-- **Remote confinement grants the remote workspace only** — explicit `additionalWritableRoots` are not sent with a remote call: they are directories this host granted, and the machine that enforces the policy has no such directory. A remote `workspace-write` call writes under its target directory and the target's own temp areas only.
-- **A timed-out remote call reports no denial** — the target returns output only when the command exits, so a killed call reports the mode it sent with `denied: false` rather than the effects the command may have attempted.
-- **The job list shows every foreground command while it runs** — a settled one leaves with its result, but the Web task list does not yet mark which running rows a tool call is still waiting on.
+- **回放的退出 pill 从结果文本解析**——输出最后一行恰好是 `[exit code: N]` / `[killed by signal: …]` 时，会话回放会显示错误的 pill 并从卡片正文丢失该行，因为解析把它当作要消费的标记；这是仅影响显示的已知残留。
+- **`bash` 工具不参与 `timeout-policy` 预算**——它保留执行器自有的 `BASH_TIMEOUT` 路径，见[工具调用超时策略 Agent Note](../../../.agents/notes/implemented/architecture/2026-07-07-tool-call-timeout-policy.md)。
+- **后台进程没有执行器超时**——工作不再需要时，调用方必须使用 `job_kill`，或依赖持有者／服务的释放；登记为任务的前台命令同样没有，它的超时只限定等待时长。
+- **远程约束由目标机器负责**——本工具只发送策略并报告目标机器观察到的事实；在那台机器上施加约束的机制属于环境 daemon（本版本在 Linux 上是 bubblewrap）。无法施加受限模式的目标机器以 `SANDBOX_UNAVAILABLE` 使调用失败，因此任何模式都不会以更弱的形态被执行。
+- **远程约束只授予远程工作区**——远程调用不会携带显式的 `additionalWritableRoots`：它们是本机授予的目录，施加策略的那台机器没有对应目录。远程 `workspace-write` 调用只能写目标目录与目标机器自己的临时区域。
+- **超时的远程调用不报告拒绝**——目标机器只在命令退出后返回输出，因此被杀掉的调用报告它发送的模式与 `denied: false`，而不报告命令可能尝试过的文件效果。
+- **远程命令只在退出后返回输出**——环境的 `exec` 没有输出流，因此远程后台任务在命令退出前没有输出，远程前台调用也不报告超时命令的输出，且从不把它转为任务；见[在远程执行环境中运行](#running-in-a-remote-execution-environment)。
+- **远程任务的停止依赖它的连接**——只有环境确认命令的进程都已结束后才报告 `killed`；连接先断开时，任务以 `failed` 结束且其状态未知，本机不会重试停止，也不会再去检查那台主机。
+- **任务列表会显示每条运行中的前台命令**——完成的命令随结果离开，但 Web 任务列表尚未标出哪些运行中的行仍有工具调用在等待。
 
 <a id="dev-note"></a>
-### Dev Note
+### 开发备注
 
 <details>
-<summary>Working context for maintainers — click to expand</summary>
+<summary>维护者的工作上下文——点击展开</summary>
 
-None.
+无。
 
 </details>

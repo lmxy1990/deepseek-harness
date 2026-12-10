@@ -1,37 +1,36 @@
 ---
-description: "Bubblewrap (bwrap) arguments and stderr diagnostics that confine a Linux command's file writes under a read-only or workspace-write sandbox policy; used by dsh-sandbox-local and the dsh-environment daemon."
+description: "Bubblewrap（bwrap）参数与 stderr 诊断，在 read-only 或 workspace-write 沙箱策略下限制 Linux 命令的文件写入；由 dsh-sandbox-local 与 dsh-environment 守护进程使用。"
 kind: "package-library"
 ---
 
 # @deepseek-ai/dsh-util-bwrap
 
-English | [中文](README.zh.md)
 
-## Summary
+## 概述
 
-Use `dsh-util-bwrap` to run a Linux command under Bubblewrap (`bwrap`) so that it writes only where a sandbox policy allows. `bwrapRunnerArgv` returns the `bwrap` program and profile arguments that precede `--` and the command; `bwrapProfileArgs` returns the profile arguments alone. `BWRAP_DENIAL_SIGNATURES` and `BWRAP_RUNNER_FAILURE_RULES` let a caller tell a write the profile denied from a Bubblewrap failure that stopped the command from running. [`dsh-sandbox-local`](../../sandbox/sandbox-local/README.md) imports this library for its Linux `bwrap` runner, and the daemon of [`dsh-environment`](../../experimental/environment/README.md) imports it for the commands of a confined run; the library registers no service.
+使用 `dsh-util-bwrap` 在 Bubblewrap（`bwrap`）下运行 Linux 命令，使其只能写入沙箱策略允许的位置。`bwrapRunnerArgv` 返回位于 `--` 与命令之前的 `bwrap` 程序和 profile 参数；`bwrapProfileArgs` 只返回 profile 参数。`BWRAP_DENIAL_SIGNATURES` 与 `BWRAP_RUNNER_FAILURE_RULES` 让调用方区分被 profile 拒绝的写入与导致命令未能运行的 Bubblewrap 失败。[`dsh-sandbox-local`](../../sandbox/sandbox-local/README.md) 为其 Linux `bwrap` runner 导入本库，[`dsh-environment`](../../experimental/environment/README.md) 的守护进程为受限运行的命令导入本库；本库不注册任何服务。
 
-## Table of Contents
+## 目录
 
-- [Use this package](#use-this-package)
-- [Understand the implementation](#understand-the-implementation)
-- [Further Exploration](#further-exploration)
-- [Model Experience](#model-experience)
-- [Known Limitations and Deferred Work](#known-limitations-and-deferred-work)
-- [Dev Note](#dev-note)
+- [使用本包](#use-this-package)
+- [理解实现](#understand-the-implementation)
+- [进一步探索](#further-exploration)
+- [模型体验](#model-experience)
+- [已知限制与延期工作](#known-limitations-and-deferred-work)
+- [开发备注](#dev-note)
 
 -----
 
 <a id="use-this-package"></a>
-## Use this package
+## 使用本包
 
-Import the builders when you construct a Bubblewrap invocation yourself. Mount [`dsh-sandbox-local`](../../sandbox/sandbox-local/README.md) instead when a command needs a runner chosen for the current platform, a functional probe, and fail-closed behavior.
+自行构造 Bubblewrap 调用时导入这些构建函数。若命令需要按当前平台选择 runner、功能探测与失败即关闭（fail-closed）行为，请改为挂载 [`dsh-sandbox-local`](../../sandbox/sandbox-local/README.md)。
 
-### When to use it
+### 何时使用
 
-`dsh-sandbox-local` uses this library at three call sites: the `bwrap` rung of its Linux runner chain, the probe that decides whether that rung is usable, and the profile arguments it appends to an operator-configured `runnerCommand`. The `dsh-environment` daemon uses it at two: the wrap of each command of a confined run, which carries both diagnostic constants, and the probe behind the runners its handshake reports. The Bubblewrap end-to-end suites run the same read-only profile to decide whether the host can run `bwrap`.
+`dsh-sandbox-local` 在三处调用本库：其 Linux runner 链中的 `bwrap` 档、判断该档是否可用的探测，以及追加到操作方配置的 `runnerCommand` 之后的 profile 参数。`dsh-environment` 守护进程在两处调用本库：受限运行中每条命令的包装（携带两个诊断常量），以及其握手所报告 runner 背后的探测。Bubblewrap 端到端测试套件运行同一个只读 profile，以判断主机能否运行 `bwrap`。
 
-### Entry point
+### 入口
 
 ```ts
 import { spawnSync } from 'node:child_process'
@@ -44,80 +43,80 @@ const result = spawnSync('bwrap', [...bwrapProfileArgs(policy), '--', ...command
 const denied = matchesSignature(result.status, result.stderr, BWRAP_DENIAL_SIGNATURES)
 ```
 
-The command can read the whole host tree, but the write fails with `Read-only file system`, so `denied` is `true`. Under `workspace-write`, the same command can write inside the workspace root, inside each explicit extra directory, and in a private `/tmp`. `bwrapRunnerArgv(policy)` returns the same invocation as one array, `['bwrap', ...bwrapProfileArgs(policy)]`.
+命令可以读取整个主机目录树，但写入会以 `Read-only file system` 失败，因此 `denied` 为 `true`。在 `workspace-write` 下，同一命令可以写入工作区根目录、每个显式额外目录以及私有的 `/tmp`。`bwrapRunnerArgv(policy)` 以单个数组返回同一调用，即 `['bwrap', ...bwrapProfileArgs(policy)]`。
 
-### Failures
+### 失败
 
-Under `workspace-write`, an extra directory that is missing, is not a directory, or is reached through a symlink makes the builder throw `SandboxInvalidRootError` (`SANDBOX_INVALID_ROOT`) before any process starts. `read-only` ignores extra directories. When Bubblewrap cannot set up the sandbox, for example because the host does not allow unprivileged user namespaces, it prints a line that starts with `bwrap: ` on stderr and the command does not run; `BWRAP_RUNNER_FAILURE_RULES` matches that line on any nonzero exit.
+在 `workspace-write` 下，若某个额外目录不存在、不是目录或经由符号链接访问，构建函数会在任何进程启动前抛出 `SandboxInvalidRootError`（`SANDBOX_INVALID_ROOT`）。`read-only` 忽略额外目录。当 Bubblewrap 无法建立沙箱时（例如主机不允许非特权用户命名空间），它会在 stderr 上打印一行以 `bwrap: ` 开头的内容，且命令不会运行；`BWRAP_RUNNER_FAILURE_RULES` 在任意非零退出时匹配该行。
 
 -----
 
 <a id="understand-the-implementation"></a>
-## Understand the implementation
+## 理解实现
 
 <details>
-<summary>Implementation internals — click to expand</summary>
+<summary>实现细节——点击展开</summary>
 
-The profile restricts file writes and process visibility; the rest of the host file tree stays readable.
+profile 限制文件写入与进程可见性；主机文件树的其余部分仍可读取。
 
-### Profile arguments
+### profile 参数
 
-`--ro-bind / /` makes the host tree readable and read-only. `--dev /dev` mounts a fresh `/dev`. `--unshare-pid` with `--proc /proc` gives the command a private PID namespace: the command manages its own descendants but cannot see host processes, so procfs links such as `/proc/1/root` cannot bypass the read-only mounts. `--die-with-parent` kills the sandboxed processes when the process that started `bwrap` dies. The [historical private-PID note](../../../.agents/notes/archived/bug-fix/2026-08-06-bwrap-private-pid-namespace.md) records why the PID namespace is private.
+`--ro-bind / /` 使主机目录树可读且只读。`--dev /dev` 挂载全新的 `/dev`。`--unshare-pid` 配合 `--proc /proc` 为命令提供私有 PID 命名空间：命令可以管理自己的后代进程，但看不到主机进程，因此 `/proc/1/root` 等 procfs 链接无法绕过只读挂载。`--die-with-parent` 在启动 `bwrap` 的进程终止时杀死沙箱内的进程。[历史私有 PID 笔记](../../../.agents/notes/archived/bug-fix/2026-08-06-bwrap-private-pid-namespace.md)记录了 PID 命名空间为何私有。
 
-Under `workspace-write`, `--tmpfs /tmp` replaces `/tmp` with an empty file system that disappears when the command exits, and one `--bind` per root makes the workspace root and each explicit extra directory writable. `workspaceWritableRoots` from [`dsh-sandbox`](../../sandbox/sandbox/README.md) supplies those roots canonical and deduplicated, and raises `SandboxInvalidRootError` for an unusable extra directory.
+在 `workspace-write` 下，`--tmpfs /tmp` 把 `/tmp` 替换为命令退出时即消失的空文件系统，每个根目录各一个 `--bind`，使工作区根目录与每个显式额外目录可写。[`dsh-sandbox`](../../sandbox/sandbox/README.md) 的 `workspaceWritableRoots` 提供经过规范化与去重的这些根目录，并对不可用的额外目录抛出 `SandboxInvalidRootError`。
 
-### Diagnostics
+### 诊断
 
-`BWRAP_DENIAL_SIGNATURES` holds the `EROFS` text that a write to a read-only bind produces. `BWRAP_RUNNER_FAILURE_RULES` matches Bubblewrap's `bwrap: ` diagnostic prefix without an exit-code gate, because Bubblewrap does not reserve an exit status for its own failures. The `RunnerFailureRule` JSDoc in [`dsh-sandbox`](../../sandbox/sandbox/src/index.ts) defines how a consumer applies a rule.
+`BWRAP_DENIAL_SIGNATURES` 保存写入只读绑定挂载时产生的 `EROFS` 文本。`BWRAP_RUNNER_FAILURE_RULES` 匹配 Bubblewrap 的 `bwrap: ` 诊断前缀，不设退出码限制，因为 Bubblewrap 没有为自身失败保留退出状态。[`dsh-sandbox`](../../sandbox/sandbox/src/index.ts) 中 `RunnerFailureRule` 的 JSDoc 定义了消费方如何应用规则。
 
-### Source map
+### 源码地图
 
-| File | Role |
+| 文件 | 职责 |
 |---|---|
-| [`src/index.ts`](src/index.ts) | `bwrapProfileArgs`, `bwrapRunnerArgv`, `BWRAP_DENIAL_SIGNATURES`, and `BWRAP_RUNNER_FAILURE_RULES` |
+| [`src/index.ts`](src/index.ts) | `bwrapProfileArgs`、`bwrapRunnerArgv`、`BWRAP_DENIAL_SIGNATURES` 与 `BWRAP_RUNNER_FAILURE_RULES` |
 
 </details>
 
 -----
 
 <a id="further-exploration"></a>
-## Further Exploration
+## 进一步探索
 
-Read the provider first, then the sandbox contract it implements.
+先读提供方，再读它实现的沙箱约定。
 
-- [Local sandbox provider](../../sandbox/sandbox-local/README.md) — selects and probes the `bwrap` runner and carries these diagnostics on each wrapped command.
-- [Execution environments](../../experimental/environment/README.md) — the daemon that wraps each command of a confined run with `bwrapRunnerArgv` on another machine.
-- [Sandbox seam package](../../sandbox/sandbox/README.md) — `SandboxPolicy`, `RunnerFailureRule`, and the writable-root derivation.
-- [Process sandbox subsystem](../../../docs/subsystems/sandbox.md) — modes, per-call policy, and denial and runner-failure classification.
+- [本地沙箱提供方](../../sandbox/sandbox-local/README.md)——选择并探测 `bwrap` runner，并在每条被包装的命令上携带这些诊断。
+- [执行环境](../../experimental/environment/README.md)——在另一台机器上用 `bwrapRunnerArgv` 包装受限运行的每条命令的守护进程。
+- [沙箱 seam 包](../../sandbox/sandbox/README.md)——`SandboxPolicy`、`RunnerFailureRule` 与可写根目录的推导。
+- [进程沙箱子系统](../../../docs/subsystems/sandbox.md)——模式、逐调用策略，以及拒绝与 runner 失败的分类。
 
 -----
 
 <a id="model-experience"></a>
-## Model Experience
+## 模型体验
 
-Indirectly, through [`dsh-sandbox-local`](../../sandbox/sandbox-local/README.md), which carries these denial and runner-failure signatures on each wrapped command, and [`dsh-bash-sandbox`](../../shell/bash-sandbox/README.md), which renders the resulting facts; the profile arguments stay outside context.
+通过 [`dsh-sandbox-local`](../../sandbox/sandbox-local/README.md) 和 [`dsh-bash-sandbox`](../../shell/bash-sandbox/README.md) 间接影响；前者在每条被包装的命令上携带这些拒绝与 runner 失败签名，后者渲染由此得出的事实；profile 参数不进入上下文。
 
-#### KV Cache effect
+#### KV Cache 影响
 
-No direct invalidation; the named consumers own any request-prefix changes.
+不会直接导致失效；请求前缀的任何变更由上述消费方负责。
 
-## Known Limitations and Deferred Work
+## 已知限制与延期工作
 
 <a id="known-limitations-and-deferred-work"></a>
 
 
-These limits describe what the profile and its diagnostics do not cover. They are current package constraints, not a task backlog.
+这些限制说明 profile 及其诊断不覆盖什么。它们是当前包约束，不是任务积压。
 
-- **No availability check** — The builders assume that `bwrap` is on `PATH` and that the host allows the namespaces Bubblewrap needs. `dsh-sandbox-local` probes the host before it selects the `bwrap` runner.
-- **Reads and network are unconfined** — The profile confines file writes and hides host processes; it leaves file reads, network access, and other host resources unconfined.
-- **Signature-only runner-failure rule** — The rule has no exit-code gate, so a wrapped command that exits nonzero and prints a stderr line containing `bwrap: `, such as a failed nested `bwrap`, is classified as a Bubblewrap failure.
+- **不检查可用性**——构建函数假定 `bwrap` 位于 `PATH` 上，且主机允许 Bubblewrap 所需的命名空间。`dsh-sandbox-local` 会在选择 `bwrap` runner 之前探测主机。
+- **读取与网络不受限**——profile 限制文件写入并隐藏主机进程；文件读取、网络访问与其他主机资源不受限。
+- **runner 失败规则只依赖签名**——该规则不设退出码限制，因此以非零状态退出、且 stderr 某行包含 `bwrap: ` 的被包装命令（例如失败的嵌套 `bwrap`）会被归类为 Bubblewrap 失败。
 
 <a id="dev-note"></a>
-### Dev Note
+### 开发备注
 
 <details>
-<summary>Working context for maintainers — click to expand</summary>
+<summary>维护者的工作上下文——点击展开</summary>
 
-None.
+无。
 
 </details>

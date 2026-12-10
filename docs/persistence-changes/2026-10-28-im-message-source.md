@@ -1,25 +1,24 @@
 ---
-description: "Records a persistence type transition and its compatibility acknowledgement."
+description: "记录持久化类型更改及其兼容性确认。"
 kind: persistence-change
 ---
 
 # 2026-10-28-im-message-source
 
-English | [中文](2026-10-28-im-message-source.zh.md)
 
-## Summary
+## 概述
 
-Adds the attribution-only `im` message source that `@deepseek-ai/dsh-im` writes on the user messages it delivers into a hosted session, so readers can tell external IM input apart from owner input.
+新增仅用于归属的 `im` 消息来源：`@deepseek-ai/dsh-im` 在投递到托管会话的用户消息上写入该来源，使读取方能够区分外部 IM 输入与所有者输入。
 
-## Table of Contents
+## 目录
 
-- [Declaration](#declaration)
-- [Compatibility](#compatibility)
-- [Verification](#verification)
-- [Dev Note](#dev-note)
+- [声明](#declaration)
+- [兼容性](#compatibility)
+- [验证](#verification)
+- [开发备注](#dev-note)
 
 <a id="declaration"></a>
-## Declaration
+## 声明
 
 ```yaml persistence-change
 schemaVersion: 1
@@ -45,16 +44,16 @@ changes:
 ```
 
 <a id="compatibility"></a>
-## Compatibility
+## 兼容性
 
-The source carries only its `kind` and the `relay` context form. New readers admit a durable message source by its non-empty producer-owned `kind`, and Session replay derives the message without loading the IM producer. Old readers preserve an unknown producer source kind with its JSON metadata. No reader infers authority from the source: access decisions remain in the live IM service, and logs without IM input are unchanged.
+该来源只携带 `kind` 与 `relay` 上下文形式。新读取方按非空、由生产方拥有的 `kind` 接纳持久化消息来源，会话重放无需加载 IM 生产方即可派生消息。旧读取方保留未知生产方来源类型及其 JSON 元数据。任何读取方都不得从该来源推断权限：访问决策仍由运行中的 IM 服务负责，不含 IM 输入的日志不受影响。
 
 <a id="verification"></a>
-## Verification
+## 验证
 
-pnpm exec vitest run scripts/im-persistence.spec.ts: 2 tests passed. They encode and strictly decode released V4 rows, restore them through the current catalog, and derive messages without loading the IM producer, once with an `{kind: 'im', form: 'relay'}` source and once without any IM source.
+pnpm exec vitest run scripts/im-persistence.spec.ts：2 个测试通过。测试对已发布 V4 行进行编码与严格解码，通过当前目录恢复，并在不加载 IM 生产方的情况下派生消息；一次带 `{kind: 'im', form: 'relay'}` 来源，一次不带任何 IM 来源。
 
 <a id="dev-note"></a>
-## Dev Note
+## 开发备注
 
-None.
+无。

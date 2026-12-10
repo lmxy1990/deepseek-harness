@@ -1,90 +1,89 @@
 ---
-description: "Open local DOCX, XLSX, and PPTX files in Desktop with native read-only preview and format-specific fallback."
+description: "在 Desktop 中使用原生只读预览打开本地 DOCX、XLSX 和 PPTX 文件，并提供按格式选择的回退。"
 kind: "package-reference"
 ---
 
 # @deepseek-ai/dsh-client-ui-office-frame-forwarding
 
-English | [中文](README.zh.md)
 
-## Summary
+## 概述
 
-The optional Office read-only preview bundle activates this package when the user enables it in Plugins. Native viewing includes selection, zoom, paging, sheet navigation, and slideshow playback. In read-only mode, dragging from inside an existing selection starts a new range; Shift retains native range extension. Preview reuses the document header for the file path and reload action; PowerPoint playback appears beside reload. Ordinary Web and headless profiles keep their existing behavior.
+可选的“Office 只读预览”bundle 在用户于插件页面启用后激活此包。原生查看支持选择、缩放、分页、工作表导航和演示播放。只读模式下，从已有选区内部拖动会开始新选区；Shift 保留原生扩选行为。预览复用文档顶部工具栏中的文件路径和刷新操作，PowerPoint 播放按钮位于刷新按钮旁。普通 Web 和 headless 配置保持现有行为。
 
-## Table of Contents
+## 目录
 
-- [Use this package](#use-this-package)
-- [Understand the implementation](#understand-the-implementation)
-- [Model Experience](#model-experience)
-- [Known Limitations and Deferred Work](#known-limitations-and-deferred-work)
-- [Dev Note](#dev-note)
+- [使用此包](#use-this-package)
+- [实现说明](#understand-the-implementation)
+- [模型体验](#model-experience)
+- [已知限制和后续工作](#known-limitations-and-deferred-work)
+- [开发备注](#dev-note)
 
 -----
 
 <a id="use-this-package"></a>
-## Use this package
+## 使用此包
 
-Open a local DOCX, XLSX, or PPTX file in Desktop. Read-only preview uses FrameForwarding, with the shared Web spinner and font, engine, document, and first-frame loading stages. The sidebar owns format routing and renders the fallback: the browser spreadsheet viewer for XLSX/XLS and PDF for Word/PowerPoint. It renders the fallback for other formats or when FrameForwarding is unsupported; when native opening fails, the engine crashes, rendering fails, native frames become unavailable, the video backend fails (including repeated presentation failures without a successful video track write and a rejected slideshow playback), or the engine or channel event stream from the Host ends with an unrecoverable error, this plugin calls the slot owner's `onNativeUnavailable` once and the sidebar switches to the fallback. A lost channel reconnects automatically within its configured limit, including when a slideshow is waiting for its first viewport. Only reaching that limit keeps the Reconnect action. CSV and TSV keep the spreadsheet viewer's own entry. XLSX and XLS have no renderer selector. Selection overlays become visible after the first document frame is submitted to the video track. Media playback can briefly lag behind its coordinates during scrolling or zooming. An open tab automatically reopens an expired document once. If reopening fails, it uses the format fallback. Manual reload or a source change starts a new attempt.
+在 Desktop 中打开本地 DOCX、XLSX 或 PPTX 文件。只读预览使用 FrameForwarding，加载时复用 Web 旋转动画，并显示字体、引擎、文档和首帧四阶段提示。侧栏负责格式路由并渲染回退：XLSX/XLS 使用浏览器表格视图，Word/PowerPoint 使用 PDF。其他格式或 FrameForwarding 不支持时由侧栏直接渲染回退；原生打开失败、引擎崩溃、渲染失败、原生帧不可用、video 后端失败（包括连续呈现失败且期间没有成功写入视频轨道，以及放映播放被拒绝），或来自 Host 的引擎、通道事件流因不可恢复的错误结束时，本插件调用一次 slot owner 的 `onNativeUnavailable`，侧栏随即切换到回退。通道丢失后在配置的额度内自动重连，放映正在等待首个视口时同样可以恢复。只有达到上限时才保留“重新连接”操作。CSV 和 TSV 保留表格视图自身的入口。XLSX 和 XLS 不提供渲染器选择框。首个文档帧提交至视频轨道后显示选区。滚动或缩放时，视频播放可能短暂落后于选区坐标。租约到期时，仍打开的标签会自动重开文档一次；重开失败时显示对应格式的回退预览。手动刷新或源文件变化会开始新的尝试。
 
-Switching tabs preserves the open document, selection, scroll position, zoom, and static page previews. Hidden mounts send an invisible viewport so the engine trims idle surfaces; returning repaints the current window. Closing the tab or switching to the fallback releases its native session. Unloading the plugin waits for these releases before withdrawing the Office Remote. Reload and source changes open a separate native document, so releasing the previous view cannot close the current preview.
+切换标签会保留已打开的文档、选区、滚动位置、缩放和静态分页预览。隐藏的 mount 发送不可见 viewport，让引擎回收空闲 surface；返回时重绘当前窗口。关闭标签或切换到回退时释放原生会话。卸载插件时，先等各视图释放文档，再撤销 Office Remote。刷新和源文件变化会打开独立的原生文档，释放旧视图不会关闭当前预览。
 
-Several documents render at once, for example in floating windows, and each waits only for its own work. When graphics memory is unavailable, a view keeps its last image, fills uncovered content with page previews or its theme-owned underlay, and shows a waiting notice. Texture-credit timeouts retry with capped exponential backoff; after `creditRetryLimit` consecutive timeouts, an acknowledged invisible viewport reclaims idle surfaces before rendering resumes. Pausing or hiding a view clears its waiting notice and retry timer; visible, enabled views resume the latest demand. Frame forwarding must allow at least three frames per channel (`maxFrames >= 3`).
+多个文档可以同时渲染，例如在多个浮窗中，每个文档只等待自己的工作。图形内存不足时，视图保留最后一张图像，在未覆盖区域显示分页预览或主题底色，并显示等待提示。纹理 credit 超时按有上限的指数退避重试；连续超时达到 `creditRetryLimit` 后，先等待不可见 viewport 确认、回收空闲 surface，再恢复渲染。暂停或隐藏视图会清除等待提示和重试定时器；视图恢复可见并启用后继续处理最新需求。帧转发每通道必须允许至少三帧（`maxFrames >= 3`）。
 
-PowerPoint playback shows the document view fullscreen in place as a modal layer, so it covers the screen, including sidebar controls; the play button requests fullscreen before the slideshow starts, and a refused request starts none. Tab stays within the slideshow controls and Escape exits from either the slide or its controls, also when the document leaves fullscreen on Escape itself. Hiding the slideshow's tab leaves fullscreen. While another element is fullscreen, for example another view's slideshow, a covered view sends an invisible viewport, so its engine stops rendering and returns its idle surfaces until fullscreen ends. Exiting returns the same document view to its preview panel on the last displayed slide. Preview drawing resumes only after the native document selects that slide; a failed selection exits fullscreen and switches to PDF.
+PowerPoint 放映把文档视图原地全屏显示为模态层，因此覆盖整个屏幕，包括侧边栏控件；播放按钮先请求全屏再开始放映，请求被拒绝时不开始放映。Tab 在放映控件内循环，焦点位于幻灯片或播放控件时都可按 Escape 退出，文档自己因 Escape 退出全屏时同样如此。隐藏放映所在的标签会退出全屏。另一个元素全屏期间（例如另一视图的放映），被遮挡的视图发送不可见的 viewport，其引擎随之停止渲染并归还空闲 surface，直到全屏结束。退出后，同一个文档视图返回预览面板，并显示放映中的最后一页。原生文档成功切换到该页后才恢复预览绘制；切页失败会退出全屏并切换到 PDF。
 
-On touchscreens, drag with one finger to scroll and pinch with two fingers to zoom the document between 25% and 400%. Pinching keeps the document point under the fingers and does not zoom the application. Word also starts a new range when a drag begins in the left indent of a selected line. Mouse dragging selects content; trackpad pinch and the zoom controls remain available.
+使用触屏时，单指拖动滚动文档，双指捏合在 25%–400% 之间缩放文档。捏合时保持手指下的文档位置，不缩放整个应用。鼠标拖动用于选择内容；触控板捏合及缩放控件保持可用。Word 中，从已选行的左缩进处起拖也会建立新选区。
 
-In read-only Word, PowerPoint, and Excel previews, hold one finger for 450 ms with at most 8 CSS pixels of movement, then drag to select native content. Word and PowerPoint use their native text and object selection; Excel selects cell ranges. Moving before the hold completes scrolls normally. A second finger ends selection and starts pinch zoom; releasing, cancelling, hiding the tab, or the window losing focus releases the native press. Long-press selection suppresses the touchscreen context menu.
+在只读 Word、PowerPoint 和 Excel 预览中，单指按住 450 ms，期间移动不超过 8 CSS 像素，然后拖动即可选择原生内容。Word 和 PowerPoint 使用各自的原生文字及对象选区，Excel 选择单元格范围。长按成立前移动会正常滚动。第二根手指加入时结束选区拖动并开始捏合缩放；松手、取消触屏操作、隐藏标签或窗口失去焦点时会释放原生按下状态。长按选区会抑制触屏右键菜单。
 
 -----
 
 <a id="understand-the-implementation"></a>
-## Understand the implementation
+## 实现说明
 
 <details>
-<summary>Implementation details</summary>
+<summary>实现细节</summary>
 
-Native previews reuse the shared UI primitives’ zoom controls; Office supplies fit width for Word and fit page for PowerPoint. The package name carries no `experimental` prefix, so the bundle patch and profiles that name it keep their reference when it leaves the experimental group; the experimental classification still governs its dependency isolation and promotion.
+原生预览复用共享 UI primitives 的缩放控件；Office 为 Word 提供适应宽度，为 PowerPoint 提供适应页面。包名不带 `experimental` 前缀，因此它移出实验分组时，引用它的 bundle patch 和 profile 保持有效；依赖隔离和晋升仍由实验性分类约束。
 
-The Host `officePreview` service owns document processes and exposes typed Remote operations; each document runs operations in arrival order, while different documents run concurrently. Loading stages and engine events arrive as Remote streams. Each open tab holds a document lease through `retain(documentId, clientId, signal)`, including while hidden. On reattachment the same renderer receives the last slide and whether playback ended. A new renderer stops any active slideshow on that document. Refreshing during slideshow startup or playback stops the show and detaches the old display before releasing its document. The Client registers native preview only when Host availability reports local rendering and retains each Office body until its tab occurrence aborts. Each document mounts one video element in its tab, including when the tab floats, and drives mount visibility explicitly from tab visibility, document fullscreen occlusion, and surface trimming. PowerPoint playback uses the document's standard Fullscreen API (`requestFullscreen`, `exitFullscreen`, and `fullscreenchange`) directly inside the Office view. View coordinates update independently of paint success, including while a channel waits for reconnection. Pointer coordinates and DOM selection scale use that same content view, including centered documents.
+Host 的 `officePreview` 服务拥有文档进程并提供类型化 Remote 操作；每个文档按操作到达顺序执行，不同文档并发执行。加载阶段和引擎事件通过 Remote 流送达。每个打开的标签通过 `retain(documentId, clientId, signal)` 持有文档租约，隐藏时也继续持有。同一渲染进程重新取得租约时会收到最后播放的页码和放映结束状态。新渲染进程接管时，Host 会停止该文档中仍在播放的放映。在放映启动或播放期间刷新时，会先停止放映、卸载旧画面，再释放文档。Client 仅在 Host 可用性报告支持本地渲染时注册原生预览，并保留每个 Office 页面直到所属标签实例取消。每个文档在标签页中挂载一个 video，浮窗也使用同一呈现方式，并基于标签可见性、文档全屏遮挡与显存回收显式控制 mount 可见性。PowerPoint 放映在 Office 视图内直接使用标准文档 Fullscreen API（`requestFullscreen`、`exitFullscreen` 与 `fullscreenchange`）。视图坐标更新独立于绘制成功与否，通道等待重连期间也会更新。指针坐标和 DOM 选区比例使用同一个 content view，并涵盖文档居中偏移。
 
-Frame forwarding belongs to the [frame-forwarding package](../frame-forwarding/README.md); Office carries no native code. The Host probes capabilities and opens native documents through the shared `officeKit` service (`discoverRuntime()` and `openDocument()`), which owns Kit loading, engine package resolution outside `app.asar`, and the deployment's font and archive settings. Each document owns one channel and passes its producer credential through `attachSurfaceTransport`; `channelConnectTimeoutMs` must be shorter than `operationTimeoutMs`. Office paint requests carry only an acknowledged generation; the Host supplies the correlation identifier required by Kit. The Host maps transient Kit frame failures to structured `office/frame-retry` reasons (`stale` or `credit-timeout`); Client retry decisions do not parse diagnostic text. A slideshow uses a single stream identifier. Its stream controls and resizes belong to its receive channel. Stopping a slideshow or document mount cancels its viewport waits, including producer acknowledgements during credit recovery. A document mount waits for any paint already sent to the engine. Channel replacement detaches the old video immediately and discards its queued controls. When a channel is lost during a slideshow, the Host stops playback and selects the last shown slide in the running engine before reconnecting. Preview and native input resume on that slide. Automatic reconnects remain bounded by `automaticReconnects` and `automaticReconnectWindowMs`; exhausted reconnects show Reconnect, while native unavailability selects the format fallback. `renderBackend` accepts only `ganesh` (default) and `graphite`; Kit must report a GPU backend or opening fails. Engine failure closes its channel; the failed record remains readable through `info` until release, and reattachment closes it and rejects opening.
+帧转发归[帧转发包](../frame-forwarding/README.md)所有；Office 不携带原生代码。Host 通过共享的 `officeKit` 服务（`discoverRuntime()` 与 `openDocument()`）探测能力并打开原生文档，由该服务负责 Kit 加载、`app.asar` 外的引擎包解析以及部署级字体和归档配置。每个文档拥有一个通道，通过 `attachSurfaceTransport` 传递 producer 凭据；`channelConnectTimeoutMs` 必须短于 `operationTimeoutMs`。Office paint 请求只携带已确认的 generation，Kit 所需的关联标识由 Host 提供。Host 将 Kit 的瞬时帧错误映射为结构化的 `office/frame-retry` 原因（`stale` 或 `credit-timeout`）；Client 不解析诊断文本来决定是否重试。每次放映使用一个流标识，开关流和调整画面尺寸的请求都属于当前接收通道。停止放映或卸载文档会取消视口等待，包括回收帧额度时等待生产端确认。卸载文档会等已经发给引擎的绘制请求完成。更换通道时会立即卸载旧视频，并丢弃仍在排队的旧放映请求。放映时丢失通道，Host 会在重连前停止放映，并在原生引擎中选中最后播放的幻灯片。预览和鼠标操作都从这一页恢复。自动重连仍受 `automaticReconnects` 和 `automaticReconnectWindowMs` 限制；重连额度耗尽时显示“重新连接”，原生不可用时选择按格式回退。`renderBackend` 只接受 `ganesh`（默认值）和 `graphite`；Kit 必须报告 GPU 后端，否则打开失败。引擎失败会关闭其通道；失败记录保留到 release，期间可通过 `info` 读取，重新附着则关闭记录并拒绝打开。
 
-Static page previews use `officePreview.pagePreview`: the Host queues Kit `render()` with the document's other operations and returns owned straight-alpha RGBA bytes through a unary Remote binary field, independently of frame forwarding. Each pixel edge is at most 4096; both requested and returned bytes must fit `maxPagePreviewBytes`. Closed or failed documents reject the request. For document painting, `generation` is the acknowledged viewport version returned by `setContentWindow`; a stale-viewport rejection leaves the engine usable and the Client retries after the latest viewport is acknowledged, with at least 1 ms of delay even when `zoomSettleMs` is zero. `OfficeViewport.pixelSize / twipSize` expresses the render window's physical-pixel/twip ratio, including render DPR, rather than CSS pixels alone.
+静态分页预览使用 `officePreview.pagePreview`：Host 将 Kit `render()` 与该文档的其他操作一同排队，通过一元 Remote 的二进制字段返回独立拥有的直通 alpha RGBA 字节，不经过帧转发。像素单边不超过 4096；请求和返回的字节都必须符合 `maxPagePreviewBytes`。已关闭或已失败的文档拒绝请求。文档绘制的 `generation` 是 `setContentWindow` 返回的已确认 viewport 版本；viewport 过期拒绝不会使引擎失效，Client 在最新 viewport 确认后重试；即使 `zoomSettleMs` 为零，重试也至少延迟 1 ms。`OfficeViewport.pixelSize / twipSize` 表示包含渲染 DPR 的渲染窗口物理像素/twip 比例，而不只是 CSS 像素比例。
 
-The Host sends `overscanViewports` (default 0.5), `reanchorHysteresis` (0.25), `zoomSettleMs` (120), and `creditRetryLimit` (3) to each document view. The first two are fractions from 0 to 1; the delay is nonnegative milliseconds, and the retry limit is a positive integer. The margin is measured in visible viewports on each side; hysteresis reserves a fraction of that margin before reanchoring. The Client owns zoom settling and texture-credit retry scheduling. Desktop presentation errors invalidate the latest render window and repaint it without replacing the mount. `maxDocumentBytes` limits source bytes. `maxPagePreviewBytes` sets the editor output limit and bounds each static preview response and the per-document preview cache. The Client shrinks overscan to satisfy Kit’s 4096-pixel edge limit, then lowers render DPR if the visible area itself exceeds that limit. Scrolling inside the usable margin updates only `setContentView`; reanchoring waits for the preceding paint to settle, awaits `setContentWindow`, and paints its returned generation. Mount-originated viewport changes and stale-viewport replies schedule the latest demand. Page-preview canvases reveal only the submitted video window intersecting the visible area, using content state events rather than per-frame acknowledgements. A frame error from the current slideshow connection exits fullscreen and opens the format fallback. Slideshow entry detaches the document mount and mounts video in a letterboxed rectangle; exit restores document mounting. Sheet and slide changes detach the old mount before creating a new generation. A fitted slide uses its native frame directly. A partial native window or a texture-credit wait requests a static preview of the current slide. Cached previews stay with the document and can display immediately when revisiting a slide.
+Host 向每个文档视图下发 `overscanViewports`（默认 0.5）、`reanchorHysteresis`（0.25）、`zoomSettleMs`（120）和 `creditRetryLimit`（3）。前两者是 0–1 的比例，延迟是非负毫秒数，重试次数是正整数。每侧余量以可见视口为单位；滞回值表示重锚前预留的余量比例。Client 负责缩放稳定等待和纹理 credit 重试调度。Desktop 展示错误会使最新渲染窗口失效并重绘，不替换 mount。`maxDocumentBytes` 限制源文件字节数。`maxPagePreviewBytes` 设置编辑器输出上限，同时限制每次静态预览响应和单个文档的预览缓存。 Client 缩小余量以满足 Kit 单边 4096 像素的限制；可见区域本身仍超限时再降低渲染 DPR。在可用余量内滚动只更新 `setContentView`；重锚先等待上一次 paint 结束，再等待 `setContentWindow` 确认，用其返回的 generation 绘制。mount 自身的 viewport 更新和 viewport 过期回复会调度最新需求。分页预览 canvas 根据内容状态事件，仅为已提交的视频窗口与可见区域的交集挖洞，不使用逐帧回执。当前放映连接报告帧错误时，预览退出全屏并打开对应格式的回退视图。进入放映时卸载文档 mount，并在保留宽高比、留黑边的矩形中挂载 video；退出后恢复文档 mount。切换工作表或幻灯片时先卸载旧 mount，再创建新 generation。适应页面的幻灯片直接显示原生帧。原生窗口仅覆盖页面一部分或等待纹理 credit 时，才请求当前幻灯片的静态预览。预览随文档缓存，切回时即可显示。
 
-Each opened document also receives `rendering.operationTimeoutMs` from the existing Host configuration. Client operations use that deadline and a fixed safety cap of 128 pending requests. Initial open uses the Host’s own open deadline before those settings arrive.
+每个已打开的文档还会收到来自现有 Host 配置的 `rendering.operationTimeoutMs`。Client 操作采用此超时，并受 128 个待处理请求的固定安全上限约束。设置到达前，首次打开由 Host 自身的打开截止时间约束。
 
-The Client parses each session file address and sends explicit `sessionId` and `path` fields when opening a document. The Host resolves that path from the Session workspace and applies its filesystem permissions. `address` identifies the view; it does not select a Host file. The Host binds the Session and resolved file to the address and stable tab `owner`. The separate `revision` field is a nonnegative safe integer. Opening the same revision reattaches its engine. Opening a different revision, including after a renderer restart, closes the previous engine and channel before loading the file again. Other tabs keep their own engines. The Host releases an engine and its channel after `orphanRetentionMs` without a lease (default 60,000 ms), including when the initial open never acquires one. Closing a tab releases its document immediately.
+Client 解析 Session 文件地址，并在打开文档时显式发送 `sessionId` 和 `path`。Host 根据该 Session 的工作区解析路径，并执行文件系统权限检查。`address` 用于标识视图，不用于选择 Host 文件。Host 将 Session 和解析后的文件绑定到地址及稳定的标签标识 `owner`，单独的 `revision` 字段为非负安全整数。打开同一修订时会重新连接原有引擎。打开不同修订时，即使渲染进程刚刚重启，也会先关闭旧引擎和通道，再重新加载文件。其他标签保留各自的引擎。文档连续 `orphanRetentionMs`（默认 60,000 毫秒）没有租约时，Host 会回收引擎和通道，包括打开后从未取得租约的文档。关闭标签会立即释放文档。
 
 </details>
 
 -----
 
 <a id="model-experience"></a>
-## Model Experience
+## 模型体验
 
-None, as Office interactions do not add model context or submit agent turns.
+无，Office 交互不添加模型上下文或提交 Agent 回合。
 
 #### KV Cache effect
 
-None.
+无。
 
-## Known Limitations and Deferred Work
+## 已知限制和后续工作
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- Requires Desktop, a local filesystem, the matching LibreOffice Kit, and a usable GPU backend. Format, animation, and clipboard fidelity follow LibreOffice support.
-- Native preview hides comment text, markers, and popups.
-- Oversized viewports can render at reduced DPR. Native/DOM alignment during scroll, same-size sheet/slide transitions, and platform memory reclamation require real Desktop validation; jsdom mount tests do not establish compositor timing.
+- 需要 Desktop、本地文件系统、匹配的 LibreOffice Kit 和可用的 GPU 后端。格式、动画和剪贴板保真度取决于 LibreOffice。
+- 原生预览隐藏批注正文、标记和弹窗。
+- 超大视口可能降低渲染 DPR。滚动中的原生内容与 DOM 对齐、同尺寸工作表/幻灯片切换及平台内存回收，需要真实 Desktop 验证；jsdom mount 测试不能证明合成器时序。
 
 <a id="dev-note"></a>
-### Dev Note
+### 开发备注
 
 <details>
-<summary>Working context for maintainers</summary>
+<summary>维护者工作上下文</summary>
 
-Desktop acceptance scenario: open Word, select text, float the tab, fit width, dock it back into a narrower sidebar, then terminate its engine. The tab must switch to PDF without remaining blank. Repeat during PowerPoint fullscreen playback and with a hidden tab: fullscreen must exit and the fallback must appear when the tab returns. Excel must switch to the browser spreadsheet viewer. Reload must attempt native rendering again. Also switch between equal-sized sheets/slides while delaying the next frame: the previous part must disappear before the new generation displays, without exposing content behind the view. Verify video in docked views, floating views, and slideshow playback on macOS and Windows.
+Desktop 验收场景：打开 Word 并选择文本，将标签拖为浮窗，适应宽度，再收回较窄侧栏，然后终止引擎。标签必须切换到 PDF，不能停留在空白状态。在 PowerPoint 全屏放映期间和隐藏标签中重复操作：必须退出全屏，标签恢复显示时呈现回退视图。Excel 必须切换到浏览器表格。刷新后必须重新尝试原生渲染。另在延迟下一帧的情况下切换同尺寸工作表/幻灯片：旧 part 必须先消失，再显示新 generation，不能露出视图背后的内容。在 macOS 和 Windows 上确认停靠、浮窗和放映均使用 video。
 
 </details>

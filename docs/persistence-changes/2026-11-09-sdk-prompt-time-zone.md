@@ -1,25 +1,24 @@
 ---
-description: "Records a persistence type transition and its compatibility acknowledgement."
+description: "记录持久化类型更改及其兼容性确认。"
 kind: persistence-change
 ---
 
 # 2026-11-09-sdk-prompt-time-zone
 
-English | [中文](2026-11-09-sdk-prompt-time-zone.zh.md)
 
-## Summary
+## 概述
 
-Adds the sdk-user message source: SDK prompts record an optional canonical clientTimeZone on a user source without rpcId.
+新增 sdk-user 消息来源：SDK prompt 在不带 rpcId 的 user 来源上记录可选的规范化 clientTimeZone。
 
-## Table of Contents
+## 目录
 
-- [Declaration](#declaration)
-- [Compatibility](#compatibility)
-- [Verification](#verification)
-- [Dev Note](#dev-note)
+- [声明](#declaration)
+- [兼容性](#compatibility)
+- [验证](#verification)
+- [开发备注](#dev-note)
 
 <a id="declaration"></a>
-## Declaration
+## 声明
 
 ```yaml persistence-change
 schemaVersion: 1
@@ -45,16 +44,16 @@ changes:
 ```
 
 <a id="compatibility"></a>
-## Compatibility
+## 兼容性
 
-The kind stays 'user' and the field is optional, so every existing Session log is unchanged; an SDK prompt without a usable zone writes the same { kind: 'user' } source as before. The writer canonicalizes the zone before commit, and request preparation still refuses a noncanonical value. A current reader of an older log finds no clientTimeZone on SDK prompts and reports the zone as unavailable, as before. A reader that predates this change ignores a clientTimeZone without rpcId and also reports the zone as unavailable; the model-visible time context of recorded requests is replayed from its own logged events, not recomputed from the source. The field is not part of any model request: provider adapters read only the model-visible message content. SESSION_FORMAT_VERSION does not change.
+kind 仍为 'user'，字段可选，因此所有既有 Session 日志都不变；没有可用时区的 SDK prompt 仍写入与之前相同的 { kind: 'user' } 来源。写入方在提交前规范化时区，请求准备阶段仍拒绝非规范值。当前读取方读取旧日志时，SDK prompt 上没有 clientTimeZone，与之前一样报告时区不可用。早于本更改的读取方忽略不带 rpcId 的 clientTimeZone，同样报告时区不可用；已记录请求的模型可见时间上下文从其自身记录的事件回放，不从来源重新计算。该字段不进入任何模型请求：provider 适配器只读取模型可见的消息内容。SESSION_FORMAT_VERSION 不变。
 
 <a id="verification"></a>
-## Verification
+## 验证
 
-pnpm exec vitest run packages/sdk/server/tests/time-zone.spec.ts packages/context/time-context/tests: SDK prompts persist the canonical explicit or sampled zone, omit it when the sampled zone is unusable, native commands record none, and an rpcId-free user source contributes its zone to the time context; all tests passed.
+pnpm exec vitest run packages/sdk/server/tests/time-zone.spec.ts packages/context/time-context/tests：SDK prompt 持久化规范化后的显式或采样时区，采样时区不可用时不写该字段，原生命令不记录时区，不带 rpcId 的 user 来源向时间上下文提供其时区；全部测试通过。
 
 <a id="dev-note"></a>
-## Dev Note
+## 开发备注
 
-None.
+无。

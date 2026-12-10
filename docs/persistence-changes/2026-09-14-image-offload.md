@@ -1,25 +1,24 @@
 ---
-description: "Records a persistence type transition and its compatibility acknowledgement."
+description: "记录持久化类型更改及其兼容性确认。"
 kind: persistence-change
 ---
 
 # 2026-09-14-image-offload
 
-English | [中文](2026-09-14-image-offload.zh.md)
 
-## Summary
+## 概述
 
-Record selected image occurrences with the image/offload event and derive their offloaded marks through the owning plugin's message projection.
+用 image/offload 事件记录选中的图片出现位置，通过所属插件的消息投影派生 offloaded 标记。
 
-## Table of Contents
+## 目录
 
-- [Declaration](#declaration)
-- [Compatibility](#compatibility)
-- [Verification](#verification)
-- [Dev Note](#dev-note)
+- [声明](#declaration)
+- [兼容性](#compatibility)
+- [验证](#verification)
+- [开发备注](#dev-note)
 
 <a id="declaration"></a>
-## Declaration
+## 声明
 
 ```yaml persistence-change
 schemaVersion: 1
@@ -81,16 +80,16 @@ changes:
 ```
 
 <a id="compatibility"></a>
-## Compatibility
+## 兼容性
 
-Existing logs remain readable. The optional offloaded image field leaves unmarked occurrences retained. The new event is required on read: older builds that do not recognize image/offload refuse those logs, and current readers require its message projection. Event envelopes and structural Session format versions are unchanged.
+现有日志仍可读取。可选的图片字段 offloaded 使未标记的出现位置保持保留状态。新事件在读取时必须被识别：不认识 image/offload 的旧版本拒绝读取这些日志，当前读取器需要对应的消息投影。事件信封和结构性的 Session 格式版本不变。
 
 <a id="verification"></a>
-## Verification
+## 验证
 
-Session and image-offload tests cover event validation, immutable message projection, missing interpreters, restore, and retry. The focused 1,144-test run and two TypeScript image snapshots pass. The Python advanced SDK recording was refreshed through the built dsh profile and includes the standalone image/offload event.
+Session 和图片省略测试覆盖事件校验、不可变消息投影、缺少处理器、恢复和重试。所选的 1,144 项测试和两项 TypeScript 图片快照通过。Python advanced SDK 录制已通过构建后的 dsh profile 刷新，包含独立的 image/offload 事件。
 
 <a id="dev-note"></a>
-## Dev Note
+## 开发备注
 
-None.
+无。

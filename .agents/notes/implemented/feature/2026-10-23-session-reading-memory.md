@@ -1,58 +1,57 @@
-# Agent Note: Host-memory Session reading state
+# Agent Note: 宿主内存中的会话阅读状态
 
 Status: implemented
 
-English | [中文](2026-10-23-session-reading-memory.zh.md)
 
-## Problem
+## 问题
 
-Clients connected to the same Host need consistent reading reminders, including completions that end while every Client is offline. Automatic acknowledgements must not clear unseen completions or manual unread marks. Reading activity must not change model history. The reminders appear in the Client Session status table that [`@deepseek-ai/dsh-client-ui-session-status`](../../../../packages/client/ui-session-status/README.md) owns, so the reading records, their Client follower, and the table that consumes them need one owner whose Client face may follow a Host Remote stream.
+连接同一宿主的前端需要一致的阅读提醒，包括所有前端都离线时结束的轮次。自动阅读确认不能清除尚未看到的完成提醒或手动未读标记。阅读行为不能改变模型历史。这些提醒显示在 [`@deepseek-ai/dsh-client-ui-session-status`](../../../../packages/client/ui-session-status/README.md) 拥有的前端会话状态表中，因此阅读记录、它的前端订阅方和使用它的状态表需要同一个归属方，而且其前端面能够订阅宿主 Remote 流。
 
-## Decision
+## 决策
 
-### Package structure
+### 包结构
 
-`@deepseek-ai/dsh-client-ui-session-status` owns the feature on both faces, following the Host-and-Client package precedent of ui-trajectory:
+`@deepseek-ai/dsh-client-ui-session-status` 在两个面上拥有该功能，沿用 ui-trajectory 同时提供宿主面和前端面的先例：
 
-| Face | Service | Responsibility |
+| 面 | 服务 | 职责 |
 |---|---|---|
-| Host (`.`) | `ctx.sessionStatus` (`SessionStatusService`) | Keeps one reading record per Session in an in-memory Map; the `sessionStatus` Remote namespace serves `mark` and `follow`; failures use `session-status/not-found` and `session-status/unavailable` |
-| Client (`./client`) | `ctx.uiSession.sessionStatus` (service name `uiSession.sessionStatus`) | Follows the Host reading stream, builds the status table with `completionUnread` and `completionFailed`, exposes `mark` and `readingReady`, and acknowledges main-view reading |
+| 宿主（`.`） | `ctx.sessionStatus`（`SessionStatusService`） | 在内存 Map 中为每个会话保存一条阅读记录；Remote 命名空间 `sessionStatus` 提供 `mark` 和 `follow`；失败使用 `session-status/not-found` 和 `session-status/unavailable` |
+| 前端（`./client`） | `ctx.uiSession.sessionStatus`（服务名 `uiSession.sessionStatus`） | 订阅宿主阅读流，构建含 `completionUnread` 和 `completionFailed` 的状态表，提供 `mark` 和 `readingReady`，并确认主视图已读 |
 
-The Client copy of the reading records is a package-internal module: it exports no value or type and provides no Client service of its own, so consumers such as ui-workspace and ui-conversation depend only on `ctx.uiSession.sessionStatus` and the exported status types. The Web bundle's single `ui-session-status` row loads both faces, api/remotes mounts the package's `/remote` descriptor, and the Web client lists the package among its required boot entries. ui-session, pending-interaction registration, and `ctx.uiSession.pendingInteractions` stay unchanged.
+前端的阅读记录副本是包内部模块：它不导出任何值或类型，也不提供自己的前端服务，因此 ui-workspace、ui-conversation 等使用方只依赖 `ctx.uiSession.sessionStatus` 和导出的状态类型。Web bundle 中唯一的 `ui-session-status` 行加载两个面，api/remotes 挂载本包的 `/remote` 描述，Web 前端把本包列为启动必需入口。ui-session、待交互登记和 `ctx.uiSession.pendingInteractions` 保持不变。
 
-### Client dependency rules
+### 前端依赖规则
 
-Following the Host stream needs the Gateway's `RemoteSnapshotStream` at runtime. `verify-client-packages` lets a `packages/client` feature package request rows under `packages/api/` through `dsh.client.external`, while still rejecting requests for another feature plugin's row; the Remote API group is infrastructure, not a feature plugin. The package requests only `@deepseek-ai/dsh-api-gateway/client`. The stream runs only while `ctx.remoteAccess` allows `sessionStatus/follow`; that endpoint is owner-only for LiveShare, so a viewer page opens no stream, keeps `readingReady` false, and reports no synchronization failure.
+订阅宿主流在运行时需要 Gateway 的 `RemoteSnapshotStream`。`verify-client-packages` 允许 `packages/client` 下的功能包通过 `dsh.client.external` 请求 `packages/api/` 下的行，但仍拒绝请求另一个功能插件的行；Remote API 组是基础设施，不是功能插件。本包只请求 `@deepseek-ai/dsh-api-gateway/client`。只有 `ctx.remoteAccess` 允许 `sessionStatus/follow` 时才运行该流；该端点在 LiveShare 中仅限所有者，因此查看者页面不打开该流，`readingReady` 保持 false，也不报告同步失败。
 
-`RemoteStream` decides reconnection by the stable error code `gateway/carrier-lost` rather than by `instanceof RemoteStreamCarrierError`. The class carries that code, so existing callers keep their behavior, and the package's `ended` callback returns a plain `Error` with the code, typed by the exported `RemoteStreamCarrierFailure` type, without importing the class. The code is produced only inside the Client process: a `RemoteError` returned by the Host terminates the stream even when it carries the same code.
+`RemoteStream` 按稳定的 error code `gateway/carrier-lost` 判断是否重连，而不是按 `instanceof RemoteStreamCarrierError`。该 class 自带这个 code，现有调用方行为不变；本包的 `ended` 回调返回带该 code 的普通 `Error`，用导出的 `RemoteStreamCarrierFailure` 类型描述，而不导入该 class。该 code 只在前端进程内产生：宿主返回的 `RemoteError` 即使带有相同 code 也会终止流。
 
-### Host records
+### 宿主记录
 
-The Host service owns one in-memory record per Session and derives the latest ended turn and its failure flag from `turn/end` events itself. Mutations update the Map synchronously. Read actions carry the Client-observed completed turn; the Host advances the read position monotonically and never beyond its known completion. Automatic acknowledgements leave manual unread unchanged; explicit marks replace it in Host processing order. Only the ordered baseline and whole-record change stream updates the Client, so mutation replies need no record or revision.
+宿主服务在内存中为每个会话保存一条记录，自己从 `turn/end` 事件取得最近结束的轮次及其失败标记。修改同步更新 Map。已读请求携带前端已看到的完成轮次；宿主单调推进阅读位置，且不越过已知完成位置。自动确认保留手动未读，主动标记按宿主处理顺序替换它。前端只通过有序基线和整条记录的更新流取得状态，修改回复不需要记录或版本。
 
-Cold Session marks read metadata without opening history. A Session without a record reads as read, so history neither needs a startup scan nor distinguishes a cold Session from a live zero-turn one. Shutdown closes followers and clears records. A pending metadata lookup rejects its mark after disposal rather than delaying teardown for an in-memory write.
+对冷会话的标记只读取元信息，不打开历史。没有记录的会话按已读处理，因此历史既不需要启动扫描，也不需要区分冷会话和零轮次的活跃会话。关闭时结束订阅并清空记录；尚在等待元信息的标记请求会在查询返回后被拒绝，不会为了内存写入延迟卸载。
 
-### Automatic acknowledgement
+### 自动确认
 
-Only a visible, focused main view acknowledges reading, after a rendering frame and evidence that the body reached the completed turn. Window focus advances only the natural read position. A main-view switch to a different Session, including the first selection after a page load, clears that Session's existing manual reminder once its body arrives; the check waits for a ready reading baseline. Window focus, a replaced binding for the same Session, and activity in the open Session do not clear it, so a mark made in the open Session stays until the view leaves and returns. Later automatic acknowledgements preserve manual marks, including those received while the body loads. Keeping the rule inside the acknowledgement plugin avoids a cross-package reading event and changes to the Conversation body. While the visible, focused main view retains an open Session, the status table does not show that Session's unacknowledged completion, so its row does not flash unread before the acknowledgement round trip; manual marks stay visible, and the reminder returns when the window loses focus or the view moves away first. Archived rows read as read and offer no reading mark.
+只有可见且聚焦的主视图会确认阅读，并等待一次渲染帧及正文已到达完成轮次的证据。窗口聚焦只推进自然已读位置。主视图切换到另一个会话（包括页面加载后的首次选中）时，会在正文到达后清除该会话已有的手动提醒；检查会等待阅读基线就绪。窗口聚焦、同一会话更换 binding 以及在已打开会话中的操作都不会清除它，因此在已打开会话中做的标记会保留到视图切走再切回。后续自动确认保留手动标记，包括正文加载期间收到的标记。把规则留在确认插件内部，可以避免跨包的阅读事件，也不需要修改 Conversation 正文。可见且聚焦的主视图持有某个已打开的会话时，状态表不显示该会话尚未确认的完成轮次，避免在确认往返完成前闪现未读；手动标记照常显示，窗口失焦或视图先行切走时提醒会重新出现。归档行按已读处理，不提供阅读标记。
 
-## Alternatives considered
+## 考虑过的替代方案
 
-- **ui-session reads reading state:** the base UI package would depend on a feature package, and every UI above it could not start without the reading plugin.
-- **A separate reading package with a Client service:** consumers would see a second reading API beside `ctx.uiSession.sessionStatus`, and the status table would depend on another package's service only to fold its records.
-- **An api-group reading package beside the client table:** splits one feature across two packages whose Host contract, Client follower, and table evolve together; the relaxed external rule lets the client package follow the stream itself.
-- **Reimplementing the snapshot protocol over `ctx.remote.$stream`:** duplicates Gateway-owned baseline and reconnection logic in a feature package.
-- **Importing `RemoteStreamCarrierError` into the client package:** a feature package would depend on a Gateway class identity for one retry decision; a stable code states the decision without class identity across separately bundled modules.
-- **Host face in the shared base bundle:** profiles without a Web Client would run a reading service no Client reads, and the Host face would load from a different bundle than its Client face.
-- **Frontend memory or local storage:** cannot provide one authority for browsers and Desktop clients, or collect completions while all frontends are offline.
-- **Persistent Host records:** preserve reminders across Host restarts but require a separate lifecycle design for Session checkpoints, domain ownership, backend shutdown, and failed writes. This implementation deliberately limits ownership to memory; persistence is a separate change.
-- **Reading events in the Session log:** mix viewer intent with model history and require loading cold histories for metadata-only actions.
-- **Revision-based conditional writes:** prevent delayed explicit actions from replacing newer manual intent, but require conflict responses, revision bookkeeping and unary-result reconciliation. Session reminders accept Host processing order instead. A read-position cursor still prevents unseen completions from being acknowledged.
-- **Message ID cursor:** identifies a message but does not order completed turns, including failures without a new assistant message. The existing completed-turn number directly represents this feature's unit of progress.
+- **ui-session 读取阅读状态：** 基础 UI 包会依赖功能包，阅读插件缺席时其上的所有界面都无法启动。
+- **单独的阅读包并提供前端服务：** 使用方会在 `ctx.uiSession.sessionStatus` 之外看到第二套阅读 API，状态表也只为汇总记录而依赖另一个包的服务。
+- **在前端状态表旁另建 api 组阅读包：** 把一个功能拆到两个包中，而宿主接口、前端订阅方和状态表同步演进；放宽 external 规则后，前端包可以自己订阅该流。
+- **在 `ctx.remote.$stream` 之上重写快照协议：** 会在功能包中复制 Gateway 负责的基线与重连逻辑。
+- **在前端包中导入 `RemoteStreamCarrierError`：** 功能包会为一次重试判断依赖 Gateway 的 class 身份；稳定的 code 能表达这一判断，而不依赖跨独立打包模块的 class 身份。
+- **宿主面放在共享基础 bundle：** 没有 Web 前端的 profile 会运行无人读取的阅读服务，宿主面也会与前端面从不同的 bundle 加载。
+- **前端内存或本地存储：** 无法为浏览器和 Desktop 前端提供共同的权威状态，也无法收集所有前端离线期间的完成提醒。
+- **宿主持久化记录：** 能够让提醒跨宿主重启保留，但需要单独设计会话检查点、存储域归属、后端关闭及写入失败的生命周期。本实现将状态限制在内存，持久化另行实现。
+- **在会话日志中记录阅读事件：** 会把使用者意图混入模型历史，并使只需元信息的操作也要加载冷会话历史。
+- **按版本条件写入：** 可防止延迟的主动操作覆盖较新的手动意图，但需要冲突响应、版本维护和请求响应的状态合并。会话提醒接受宿主处理顺序，仍保留阅读位置以防误读新完成内容。
+- **消息 ID 游标：** 只能定位消息，不能直接排序已完成轮次，也不能覆盖未产生新助手消息的失败。已有完成轮次直接对应本功能的进度单位。
 
-## Consequences
+## 结果
 
-Browser refresh and temporary disconnect preserve reminders while this Host service runs. Host restart or plugin reload resets every reading record and treats existing history as read; a turn that failed before the restart leaves no outcome, so marking that Session unread shows the ordinary reminder. Profiles without the Web bundle run no reading service. There are no read-state files, storage-domain dependencies, checkpoint writes, or cross-process synchronization guarantees. Reminders remain for detached Sessions until the service stops; reclaiming records requires a Session deletion lifecycle.
+宿主服务运行期间，刷新浏览器或临时断线会保留提醒。宿主重启或插件重载会重置全部阅读记录，并把已有历史视为已读；重启前失败的轮次不留下结果，因此把该会话标为未读时显示普通提醒。不含 Web bundle 的 profile 不运行阅读服务。没有阅读状态文件、存储域依赖、检查点写入或跨进程同步保证。会话从内存卸载后，其提醒保留到服务停止；回收记录需要会话删除生命周期。
 
-Concurrent explicit actions have last-processed semantics; an entry acknowledgement can clear another manual mark that arrives before it is processed. Verification covers two followers, monotonic read positions and manual-mark preservation during automatic acknowledgements, a first completion after manual marks, access-driven rebaselines, shutdown with a pending metadata lookup, service reload, independence from Session flush, and the failure flag of a completing turn. Client tests cover the reading stream's baseline replacement and terminal failure, delayed body delivery, manual marks during loading, and manual-reminder clearing on main-view switches but not on window focus or a replaced binding. Gateway tests cover reconnection for a plain error carrying the carrier code and termination without it. Persistent restart recovery, crash consistency, storage-provider ordering, and cross-process writers require separate validation before persistence is enabled. The main-view retention signal does not distinguish every settings or auxiliary panel; that visibility refinement remains part of the notification work.
+并发主动操作以宿主最后处理的操作为准；进入视图的确认可能清除处理前到达的另一条手动标记。验证覆盖双订阅、单调阅读位置与自动确认保留手动标记、手动标记后的首次完成、访问权限变化后的新基线、元信息查询期间关闭、服务重载、不依赖会话刷盘，以及结束轮次的失败标记。前端测试覆盖阅读流的基线替换与终态失败、正文延迟、加载期间的手动标记，以及主视图切换时清除手动提醒、窗口聚焦或更换 binding 时不清除。Gateway 测试覆盖带 carrier code 的普通错误会重连、不带 code 时终止。启用持久化前，需单独验证重启恢复、崩溃一致性、存储提供方关闭顺序和跨进程写入。当前主视图保留信号不能区分所有设置或辅助面板；该可见性细化仍属于通知工作的范围。

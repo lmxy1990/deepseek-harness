@@ -1,20 +1,19 @@
 ---
 kind: upgrade-guide
-description: "Reasoning Body Slot text carries display-ready content, with original output in rawText."
+description: "推理 Body Slot 的 text 提供显示文本，rawText 保留原始输出。"
 ---
 
-# Reasoning Body Slot text fields
+# 推理 Body Slot 的文本字段
 
-English | [中文](guide.zh.md)
 
-## Change
+## 变更
 
-Contributions to `conversation.chat.reasoning.body` receive the model output in the new `rawText` field. The existing `text` field supplies Chat's prepared display text instead of the original output. `running` is unchanged. This affects custom reasoning renderers and translation wrappers.
+`conversation.chat.reasoning.body` 扩展通过新增的 `rawText` 字段接收模型输出。现有的 `text` 字段提供 Chat 处理后的显示文本，替代原始输出。`running` 保持不变。这会影响自定义推理渲染器和翻译包装组件。
 
-The `conversation.chat.reasoning.content` Factory still accepts `text`, `running`, and optional `labels`. It renders the caller-selected Markdown. The [Chat README](../../../../packages/client/ui-chat/README.md#grouped-rendering) documents the Slot.
+`conversation.chat.reasoning.content` Factory 仍接收 `text`、`running` 和可选的 `labels`。它渲染调用方选定的 Markdown。[Chat README](../../../../packages/client/ui-chat/README.md#grouped-rendering) 介绍了该 Slot。
 
-## Migration
+## 迁移
 
-1. Keep reading `text` for ordinary rendering, translation requests, and untranslated views. Update extensions that need the full model output to read `rawText`.
-2. Pass the selected `text`, or its translation, to the Content Factory without repeating Chat's display processing.
-3. Rebuild the extension and verify streamed and settled rendering, translation, and the untranslated view with each supported model format.
+1. 在普通渲染、翻译请求和未翻译视图中继续读取 `text`。需要完整模型输出的扩展改为读取 `rawText`。
+2. 向 Content Factory 传入选定的 `text` 或其译文，不要重复执行 Chat 的显示处理。
+3. 重新构建扩展，使用每种支持的模型格式验证流式与完成后的渲染、翻译和未翻译视图。

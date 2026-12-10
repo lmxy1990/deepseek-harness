@@ -1,78 +1,77 @@
 ---
-description: "Enable experimental read-aloud of assistant replies with DeepSeek cloud speech synthesis."
+description: "启用实验性的助手回复朗读，使用 DeepSeek 云端语音合成。"
 kind: "package-bundle"
 ---
 
 # @deepseek-ai/dsh-read-aloud-bundle
 
-English | [中文](README.zh.md)
 
-## Summary
+## 概述
 
-This optional bundle adds a Read aloud control under assistant replies. It composes the [synthesis registry](../text-to-speech/README.md), the [DeepSeek cloud synthesizer](../text-to-speech-deepseek/README.md), the [read-aloud Remote](../read-aloud/README.md) and the [browser control](../client-ui-read-aloud/README.md). Reading uses DeepSeek cloud speech synthesis, which is billed per submitted character to the DeepSeek account or API key.
+这个可选 Bundle 在助手回复下方添加朗读按钮。它组合了[合成注册表](../text-to-speech/README.md)、[DeepSeek 云端合成](../text-to-speech-deepseek/README.md)、[朗读 Remote](../read-aloud/README.md) 和[浏览器按钮](../client-ui-read-aloud/README.md)。朗读使用 DeepSeek 云端语音合成，按提交的字符向 DeepSeek 账号或 API Key 计费。
 
-## Table of Contents
+## 目录
 
-- [Use this package](#use-this-package)
-- [Understand the implementation](#understand-the-implementation)
-- [Further Exploration](#further-exploration)
-- [Model Experience](#model-experience)
-- [Known Limitations and Deferred Work](#known-limitations-and-deferred-work)
-- [Dev Note](#dev-note)
+- [使用此包](#use-this-package)
+- [理解实现](#understand-the-implementation)
+- [进一步探索](#further-exploration)
+- [模型体验](#model-experience)
+- [已知限制与后续工作](#known-limitations-and-deferred-work)
+- [开发备注](#dev-note)
 
 -----
 
 <a id="use-this-package"></a>
-## Use this package
+## 使用此包
 
-Turn the bundle on in **Plugins**. With a DeepSeek account sign-in or a DeepSeek API key, a speaker control appears under each finished assistant reply; without either, the bundle's details explain what is missing and offer sign-in. The details open with a feature preview: a reply, its action row with the read-aloud control highlighted, and the speech it becomes.
+在 **插件** 中开启这个 Bundle。登录 DeepSeek 账号或配置 DeepSeek API Key 后，每条已完成的助手回复下方会出现喇叭按钮；两者都没有时，Bundle 详情会说明缺少什么，并提供登录入口。详情以一张功能预览图开头：一条回复、高亮了朗读按钮的操作栏，以及它变成的语音。
 
-A reply is submitted for synthesis one segment at a time as playback advances, so a reading stopped early is billed only for the segments already requested. The `read-aloud` row sets the segment length (`segmentSeconds`, 30) and when the next segment is requested (`dispatchBelowSeconds`, 15); the voice is chosen in the bundle's details and saved in the `text-to-speech` row (`voice`, `stella` or `tide`).
+回复随播放进度逐段提交合成，所以提前停止的朗读只为已经请求的段计费。`read-aloud` 行设置段长（`segmentSeconds`，30）和请求下一段的时机（`dispatchBelowSeconds`，15）；音色在 Bundle 详情里选择，保存在 `text-to-speech` 行（`voice`，`stella` 或 `tide`）。
 
 -----
 
 <a id="understand-the-implementation"></a>
-## Understand the implementation
+## 理解实现
 
 <details>
-<summary>Maintainer details — click to expand</summary>
+<summary>维护者细节 — 点击展开</summary>
 
-`cordis.patch.yml` inserts four rows: `text-to-speech` with `defaultProvider: deepseek-tts`, `text-to-speech-deepseek`, `read-aloud`, and `ui-read-aloud`. The package entry exports nothing at runtime.
+`cordis.patch.yml` 插入四行：带 `defaultProvider: deepseek-tts` 的 `text-to-speech`、`text-to-speech-deepseek`、`read-aloud` 和 `ui-read-aloud`。包入口在运行时不导出任何内容。
 
 </details>
 
 -----
 
 <a id="further-exploration"></a>
-## Further Exploration
+## 进一步探索
 
-[Read-aloud subsystem](../../../docs/subsystems/read-aloud.md) · [Segment pacing decision](../../../.agents/notes/implemented/feature/2026-11-23-read-aloud-segment-pacing.md)
+[朗读子系统](../../../docs/subsystems/read-aloud.md) · [分段控速决策](../../../.agents/notes/implemented/feature/2026-11-23-read-aloud-segment-pacing.md)
 
 -----
 
 <a id="model-experience"></a>
-## Model Experience
+## 模型体验
 
-None, as the composed plugins read stored replies and play transient audio outside model requests.
+无，因为被组合的插件读取已存储的回复，播放的临时音频不进入模型请求。
 
-#### KV Cache effect
+#### KV 缓存影响
 
-No effect; no model request, message, or Session event changes.
+没有影响；模型请求、消息和 Session 事件都不变。
 
-## Known Limitations and Deferred Work
+## 已知限制与后续工作
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- DeepSeek cloud synthesis is the only provider, so reading needs a DeepSeek credential and a network connection. Code blocks, tables, and formulas are not read; the Plugins page does not say so.
+- DeepSeek 云端合成是唯一的 Provider，所以朗读需要 DeepSeek 凭据和网络连接。代码块、表格和公式不会朗读，插件页没有说明这一点。
 
 -----
 
 <a id="dev-note"></a>
-### Dev Note
+### 开发备注
 
 <details>
-<summary>Maintainer details — click to expand</summary>
+<summary>维护者细节 — 点击展开</summary>
 
-`apps/web/tests/read-aloud.e2e.ts` enables the bundle on the shipped Web composition and reads a seeded reply against a loopback synthesis double.
+`apps/web/tests/read-aloud.e2e.ts` 在实际交付的 Web 组合上启用这个 Bundle，并以回环合成替身朗读一条预置的回复。
 
 </details>

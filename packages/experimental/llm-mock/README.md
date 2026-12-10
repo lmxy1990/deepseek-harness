@@ -1,31 +1,30 @@
 ---
-description: "Keyless mock model route for demos and previews that must answer without a provider key."
+description: "无需密钥的模拟模型路由，用于在没有提供方密钥时也必须作答的演示与预览。"
 kind: "package-reference"
 ---
 
 # @deepseek-ai/dsh-llm-mock
 
-English | [中文](README.zh.md)
 
-## Summary
+## 概述
 
-`dsh-llm-mock` registers the `mock` provider route with one model, `mock`, through `ctx.llm`. Every call on that route streams the configured `reply` as one text block and stops. It sends no network request and reads no credential, so a deployment can start Sessions before a user adds a provider key. The [browser Preview](../webworker-packer/README.md) mounts it as its default model; other provider routes stay configurable beside it.
+`dsh-llm-mock` 通过 `ctx.llm` 注册 `mock` 提供方路由，该路由只有一个模型 `mock`。该路由上的每次调用都把配置的 `reply` 作为一个文本块流式返回，然后停止。它不发送网络请求，也不读取凭据，因此部署可以在用户添加提供方密钥之前启动会话。[浏览器 Preview](../webworker-packer/README.md) 把它挂载为默认模型；其他提供方路由仍可在它旁边配置。
 
-## Table of Contents
+## 目录
 
-- [Use this package](#use-this-package)
-- [Understand the implementation](#understand-the-implementation)
-- [Further Exploration](#further-exploration)
-- [Model Experience](#model-experience)
-- [Known Limitations and Deferred Work](#known-limitations-and-deferred-work)
-- [Dev Note](#dev-note)
+- [使用本包](#use-this-package)
+- [理解实现](#understand-the-implementation)
+- [进一步探索](#further-exploration)
+- [模型体验](#model-experience)
+- [已知限制与延期工作](#known-limitations-and-deferred-work)
+- [开发备注](#dev-note)
 
 -----
 
 <a id="use-this-package"></a>
-## Use this package
+## 使用本包
 
-Mount the plugin beside `ctx.llm` and select provider `mock`, model `mock`:
+在 `ctx.llm` 旁挂载此插件，并选择提供方 `mock`、模型 `mock`：
 
 ```yaml
 - id: llm-mock
@@ -39,58 +38,58 @@ Mount the plugin beside `ctx.llm` and select provider `mock`, model `mock`:
     model: mock
 ```
 
-`reply` is the only setting; it defaults to `This is a mock model reply.` and must be nonempty. The model picker lists the route as **Mock** with the model **Mock model**, accepting text input. The [configuration catalog](../../../docs/config-catalog.md#deepseek-aidsh-llm-mock) lists the accepted fields.
+`reply` 是唯一的设置项；默认值为 `This is a mock model reply.`，且不得为空。模型选择器把该路由列为 **Mock**，模型为 **Mock model**，接受文本输入。[配置目录](../../../docs/config-catalog.md#deepseek-aidsh-llm-mock)列出了可接受的字段。
 
 -----
 
 <a id="understand-the-implementation"></a>
-## Understand the implementation
+## 理解实现
 
 <details>
-<summary>Implementation internals — click to expand</summary>
+<summary>实现细节——点击展开</summary>
 
-### Source map
+### 源码地图
 
-| File | Role |
+| 文件 | 职责 |
 |---|---|
-| [`src/index.ts`](src/index.ts) | Plugin entry: config schema, the adapter's model listing and fixed-reply stream, and adapter registration |
+| [`src/index.ts`](src/index.ts) | 插件入口：配置 schema、适配器的模型列表与固定回复流，以及适配器注册 |
 
-The adapter ignores the request content. It checks the request signal once before yielding, so an already aborted call fails without output.
+适配器忽略请求内容。它在产出输出前检查一次请求 signal，因此已中止的调用会失败且不产生输出。
 
 </details>
 
 -----
 
 <a id="further-exploration"></a>
-## Further Exploration
+## 进一步探索
 
-- [LLM service](../../llm/llm/README.md) — adapter registration and the stream chunk contract.
-- [Mock LLM server](../../test-support/llm-mock-server/README.md) — a scriptable HTTP endpoint for testing provider adapters and failure recovery.
+- [LLM 服务](../../llm/llm/README.md)——适配器注册与流式 chunk 约定。
+- [Mock LLM 服务器](../../test-support/llm-mock-server/README.md)——可编写脚本的 HTTP 端点，用于测试提供方适配器与失败恢复。
 
 -----
 
 <a id="model-experience"></a>
-## Model Experience
+## 模型体验
 
-None, as no model receives requests on this route: the adapter answers every call with the configured text.
+无，因为该路由上没有模型接收请求：适配器用配置的文本回答每次调用。
 
-#### KV Cache effect
+#### KV Cache 影响
 
-None; the route sends no provider request.
+无；该路由不发送提供方请求。
 
-## Known Limitations and Deferred Work
+## 已知限制与延期工作
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- **The reply is fixed**: it does not depend on the conversation, never calls tools, and reports no token usage.
-- **Auxiliary requests receive the same reply**: a generated Session title on this route repeats the reply text.
+- **回复是固定的**：它不依赖对话内容，从不调用工具，也不报告 token 用量。
+- **辅助请求收到同样的回复**：在此路由上生成的 Session 标题会重复回复文本。
 
 <a id="dev-note"></a>
-### Dev Note
+### 开发备注
 
 <details>
-<summary>Working context for maintainers — click to expand</summary>
+<summary>维护者的工作上下文——点击展开</summary>
 
-None.
+无。
 
 </details>

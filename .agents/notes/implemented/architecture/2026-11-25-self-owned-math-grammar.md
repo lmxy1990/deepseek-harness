@@ -1,76 +1,75 @@
-# Agent Note: Self-owned math grammar for settled Markdown
+# Agent Note: 落定 Markdown 使用自有的公式语法
 
 Status: implemented
 
-English | [中文](2026-11-25-self-owned-math-grammar.zh.md)
 
-## Problem
+## 问题
 
-Settled Markdown parsed math with `micromark-extension-math` and `mdast-util-math`, plus a compatibility extension that added `\(…\)`, `\[…\]`, and same-line `$$…$$` blocks beside them. Three upstream rules cannot be configured and do not fit model replies:
+落定的 Markdown 过去用 `micromark-extension-math` 和 `mdast-util-math` 解析公式，另有一个兼容扩展在它们旁边补充 `\(…\)`、`\[…\]` 和同一行内的 `$$…$$` 块。上游有三条规则无法配置，也不适合模型回复：
 
-- Any two `$` in a paragraph pair, so `预算 $2400，已用 $135。` and `US$ 12,60/mês ... US$ 18` typeset the prose between two amounts (#7186).
-- A `$$` line opens a block that closes at a later line holding exactly `$$`, and otherwise at the end of its container. An unclosed block, or one whose closing `$$` ends the last formula line as in `…\end{aligned}$$`, turns the rest of the reply into one KaTeX error.
-- Text after an opening `$$` is fence metadata, so `$$a` followed by `b$$` drops `a` and never closes.
+- 段落中任意两个 `$` 都会配对，因此 `预算 $2400，已用 $135。` 和 `US$ 12,60/mês ... US$ 18` 中两个金额之间的正文被排版成公式（#7186）。
+- 一行 `$$` 开启的块在之后恰好为 `$$` 的一行闭合，否则在所在容器结束处闭合。未闭合的块，或者结束的 `$$` 接在最后一行公式行尾的块（如 `…\end{aligned}$$`），会把回复的剩余部分变成一个 KaTeX 错误。
+- 起始 `$$` 之后的文本被当作围栏元数据，因此 `$$a` 后接 `b$$` 会丢掉 `a`，并且不会闭合。
 
-Each earlier correction added constructs beside upstream's and had to order them against upstream's for the same character: multi-line dollar blocks (#4484, reverted by #7629), block admission by a source prescan (#7441, halted at 3,304 added lines), and a Pandoc-style single-dollar rule (#9067, superseded by this decision).
+此前每次修正都是在上游构造旁边增加构造，并且必须针对同一个字符安排它们相对上游构造的优先顺序：多行美元公式块（#4484，已由 #7629 撤回）、通过预扫描源码决定块是否成立（#7441，增加到 3,304 行时中止），以及 Pandoc 风格的单美元规则（#9067，由本决策取代）。
 
-## Decision
+## 决策
 
-[math.ts](../../../../packages/client/ui-primitives/src/client/markdown/math.ts) owns the whole math grammar: one micromark syntax extension and the mdast compiler for its tokens. The two upstream packages and the compatibility extension are removed, and KaTeX still typesets the parsed formulas. The constructs sit in micromark's flow and text dispatch tables, so math is tokenized in the same pass as code spans, emphasis, and lists, and Markdown markers between math delimiters stay TeX: `` $$`1`$$ `` is a formula, and a formula line that starts with `-` starts no list.
+[math.ts](../../../../packages/client/ui-primitives/src/client/markdown/math.ts) 拥有完整的公式语法：一个 micromark 语法扩展，以及把其 token 编译为 mdast 节点的编译器。两个上游包和兼容扩展已移除，解析出的公式仍由 KaTeX 排版。这些构造位于 micromark 的 flow 和 text 分派表中，因此公式与行内代码、强调、列表在同一遍分词中处理，公式定界符之间的 Markdown 标记属于 TeX：`` $$`1`$$ `` 是公式，以 `-` 开头的公式行也不会开启列表。
 
-The model is Markdown's own: blocks first, then inline content within each block. Display math is a block that behaves like a code fence; inline math lies within one paragraph, heading, or table cell. Where two rule sets give acceptable results, the grammar takes the one with less code, and leaves the rarer input as text or as inline math.
+模型沿用 Markdown 自身的做法：先确定块，再处理每个块内的行内内容。展示公式是一种行为类似代码围栏的块；行内公式位于同一个段落、标题或表格单元格内。当两套规则的结果都可以接受时，语法选择代码更少的一套，并把较少见的输入保留为文本或行内公式。
 
-Display math is written with `$$…$$` or `\[…\]`. It starts a line, and its first closing delimiter ends a line: when text follows that delimiter, the lines are left to the rest of the Markdown grammar, where `$$…$$` within a paragraph is inline math, so a sentence may start with `$$x$$`, and `\[1\] Smith` in a reference list stays a pair of escaped brackets. Display math occurs in three positions:
+展示公式用 `$$…$$` 或 `\[…\]` 书写。它从行首开始，第一个结束定界符位于行尾：如果该定界符之后还有文本，这些行交给其余的 Markdown 语法处理，段落内的 `$$…$$` 是行内公式，因此句子可以用 `$$x$$` 开头，参考文献列表中的 `\[1\] Smith` 也保持为一对转义的方括号。展示公式出现在三种位置：
 
-- Where a paragraph could start: at the start of the document, after a blank line or another block, and at the start of a block quote, list item, or footnote. The formula runs to the next closing delimiter, across line endings and blank lines.
-- Inside a paragraph, which the formula ends: the formula holds no blank line, because a blank line ends the paragraph. When each delimiter also has a line to itself, the formula takes lines that only lazily continue its block quote or list item and stays in that container: replies write an unindented `\[`, `x`, `\]` under a list item. The marker of a list item or block quote may precede the opening delimiter on its line, as in `- \[`.
-- As `$$…$$` that is the whole content of a heading or of a paragraph. Such a paragraph is one that display math could not take as a block, because its later lines only lazily continue its block quote or list item, as in `1. $$a` followed by an unindented `b$$`.
+- 可以开始一个段落的位置：文档开头、空行或另一个块之后，以及引用块、列表项或脚注的开头。公式一直延续到下一个结束定界符，可以跨越换行和空行。
+- 段落内部，并由公式结束该段落：公式不含空行，因为空行会结束段落。两个定界符还各自独占一行时，公式可以使用仅以惰性方式延续其引用块或列表项的行，并留在该容器内：回复会在列表项下方写未缩进的 `\[`、`x`、`\]`。列表项或引用块的标记可以位于起始定界符之前的同一行，例如 `- \[`。
+- 作为标题或段落全部内容的 `$$…$$`。这样的段落是展示公式无法作为块读取的段落，因为它后面的行只是以惰性方式延续其引用块或列表项，例如 `1. $$a` 后接未缩进的 `b$$`。
 
-Inline math is written with `$…$`, `$$…$$`, or `\(…\)` and may span line endings that are not hard breaks. `$$…$$` that is not display math is inline math: a formula that text precedes on its first line or follows on its last. `\[…\]` within a line stays a pair of bracket escapes, because prose such as `see \[1\]` uses it for literal brackets. `$…$` additionally requires that no ASCII letter, digit, backtick, or backslash precedes the opening `$` or follows the closing `$`, except a backslash that ends the line as a hard break; the first unescaped `$` after the opening one decides the attempt, so in `Price $5. Let $\alpha$` the `$` after the amount cannot close the formula and opens `$\alpha$` instead.
+行内公式用 `$…$`、`$$…$$` 或 `\(…\)` 书写，可以跨越不是硬换行的换行。不属于展示公式的 `$$…$$` 是行内公式，即首行之前或末行之后还有文本的公式。行内的 `\[…\]` 保持为一对方括号转义，因为 `see \[1\]` 这类正文用它表示字面方括号。`$…$` 还要求起始 `$` 之前和结束 `$` 之后都不是 ASCII 字母、数字、反引号或反斜杠（作为硬换行位于行尾的反斜杠除外）；起始 `$` 之后第一个未转义的 `$` 决定本次尝试的结果，因此在 `Price $5. Let $\alpha$` 中，金额之后的 `$` 不能结束公式，而是开启 `$\alpha$`。
 
-In every form a backslash keeps the next character from closing the formula, and a formula needs at least one non-whitespace character. A run of dollars counts as a whole: only a run of exactly one or two dollars opens a formula, a longer run than the opening one ends the attempt, and one dollar inside `$$…$$` is formula text. `$ 1 $$ 2 $$ 3 $` therefore typesets only `2`. Inside `\(…\)` and `\[…\]`, a second opening delimiter ends the attempt.
+在所有形式中，反斜杠使其后的字符不能闭合公式，公式至少包含一个非空白字符。一串连续的美元符作为整体计数：只有恰好一个或两个美元符才开启公式，比起始定界符更长的美元符串会结束本次尝试，`$$…$$` 内的单个美元符属于公式文本。因此 `$ 1 $$ 2 $$ 3 $` 只排版 `2`。在 `\(…\)` 和 `\[…\]` 内，再次出现起始定界符会结束本次尝试。
 
-An opening delimiter without its closing delimiter is text, and the Markdown after it renders normally. To allow that, display math reads ahead in the source to its first closing delimiter before its construct takes any line, and fails at once when there is none or text follows it on its line; inside a paragraph the read-ahead stops at a blank line, which includes a line that holds only the markers of the block quotes enclosing the formula. The construct is concrete, as fenced code is, so that list and quote markers on formula lines are formula text; a concrete construct that fails after it has read lines leaves those markers as text. The read-ahead does not know where an enclosing block quote or list item ends, so an attempt whose closing delimiter lies outside its container fails at the end of the container. The read-ahead counts the block quotes of the formula from the `>` before its opening delimiter, because display math starts the content of its line and only container markers precede it there. It also tells whether each delimiter has a line to itself, apart from those markers; only then does the construct continue onto a lazily continuing line, where fenced code ends.
+没有结束定界符的起始定界符保持为文本，其后的 Markdown 正常渲染。为此，展示公式在其构造读取任何一行之前，先在源码中向前查找到第一个结束定界符；找不到，或该定界符之后同一行还有文本时，立即失败。在段落内部，向前查找在空行处停止，只含公式自身所处引用块标记的行也算空行。该构造与围栏代码一样是 concrete 的，这样公式行上的列表和引用标记才属于公式文本；而 concrete 构造在读取若干行之后失败，会让这些标记保持为文本。向前查找并不知道所在引用块或列表项在哪里结束，因此结束定界符位于容器之外的尝试会在容器结尾处失败。向前查找根据起始定界符之前的 `>` 计算公式所处引用块的层数，因为展示公式位于所在行内容的开头，它之前只有容器标记。它还会判断两个定界符是否各自独占一行（这些标记除外）；只有这样，构造才会延续到惰性延续的行上，而围栏代码在这样的行处结束。
 
-A formula that KaTeX cannot parse is handled like an opening delimiter without a closing one: the opening delimiter is text, and Markdown parsing continues directly after it, so the closing delimiter of that formula may open another. `$\frac{$ x $` therefore typesets only `x`. Display math checks the formula in its read-ahead, without the block quote markers that start its lines; inline math checks it when the tokenizer reaches the closing delimiter. The check calls KaTeX's parse-only entry, which its typings omit, so that it does not build a typeset tree it discards. The check uses the mode the formula is tokenized in, so a command that KaTeX accepts only in display math, such as `\tag`, leaves an inline `$$…$$` as text.
+KaTeX 无法解析的公式与没有结束定界符的起始定界符按同样方式处理：起始定界符保持为文本，Markdown 解析从它之后继续，因此该公式的结束定界符可以开启另一个公式。所以 `$\frac{$ x $` 只排版 `x`。展示公式在向前查找时检查公式，检查前去掉各行开头的引用块标记；行内公式在分词器到达结束定界符时检查。检查调用 KaTeX 只解析的入口，其类型声明未包含该入口，因此不会构建随后丢弃的排版树。检查使用公式分词时所处的模式，因此 `\tag` 这类 KaTeX 只在展示公式中接受的命令会让行内的 `$$…$$` 保持为文本。
 
-Every attempt ends at the first delimiter that decides it: the first unescaped `$` for `$…$`, the next run of two or more dollars for `$$…$$`, and the next opening or closing delimiter of the pair for backslash forms. No opening delimiter of the same kind lies between an opening delimiter and the delimiter that decided its attempt, so parsing work is linear in the source length, and KaTeX checks the text of each attempt once.
+每次尝试由第一个能够决定结果的定界符决定：`$…$` 是第一个未转义的 `$`，`$$…$$` 是下一串两个或更多的美元符，反斜杠形式是这对定界符中下一个起始或结束定界符。起始定界符与决定其结果的定界符之间不存在同类的起始定界符，因此解析工作量与源码长度成线性关系，KaTeX 对每次尝试的文本只检查一次。
 
-The streaming grammar has no math: a streaming reply shows TeX source until it settles.
+流式语法不含公式：流式输出中的回复在落定前显示 TeX 源码。
 
-## Alternatives considered
+## 考虑过的替代方案
 
-- **Keep upstream and add constructs beside it**, as #4484, #7441, and #9067 did: every rule that differs from upstream needs a construct that outranks upstream's for the same character, and the block rule needs recovery for what upstream already consumed. One owned rule set has no such ordering. This departs from the default of [preferring maintained dependencies](../process/2026-07-26-dependencies-over-hand-rolling.md) because the dependency no longer deleted owned code: the differing rules had to be owned either way.
-- **Patch or fork `micromark-extension-math`**: the rules differ in most states of both upstream tokenizers, so little upstream code would remain, and a patch would tie them to upstream's file layout at every version bump.
-- **Locate math in a pass over the parsed tree**: by then code spans and emphasis have consumed the backticks, asterisks, and underscores inside formulas, and list markers on formula lines have started lists.
-- **Pandoc's `tex_math_dollars` rule for `$…$`**: it rejects a closing dollar only before a digit, so `$HOME/bin:$PATH` and similar variable pairs still typeset, and it rejects whitespace directly inside the dollars, so `$ x $` stays text. Rejecting a letter or digit on the outer side of both dollars keeps amounts and variables as text without the whitespace rule.
-- **Leave the opening `$` as text when any backtick precedes the closing `$`**: an amount before a code span that ends in `$` would stay text, but so would every formula that contains a backtick. Rejecting a backtick only on the outer side of either dollar covers the code span and keeps those formulas.
-- **Keep display math when text follows its closing delimiter**, parsing that text as a new line: `$$x$$ is the unknown` would show `x` as a block, and `\[1\] Smith` would typeset `1`. Keeping it only when the text is display math itself, so that `$$ 1 $$ $$ 2 $$` is two blocks, or when the formula holds a blank line, needs a second set of constructs for the rest of the line; both inputs are rare, and the first still typesets, as two inline formulas.
-- **Split a paragraph at a line between hard breaks that holds only `$$…$$`**: it needs a pass that rebuilds paragraphs around such lines, for input that replies rarely write. Only a whole paragraph or heading is promoted.
-- **Require display delimiters to own their lines**: `$$a` followed by `b$$`, and a closing `$$` at the end of the last formula line, would stay text, and replies do write both. Running to the next closing delimiter accepts them with one rule.
-- **End display math at a blank line**: an opening delimiter without a closing one would then affect only its own paragraph. But `$$` reads as a code fence to authors, and formulas do put blank lines between rows, as in a long `aligned` environment.
-- **Close unclosed display math at the end of its container**, as a code fence does: this is upstream's rule, which turns the rest of a reply into one formula.
-- **Let display math that starts inside a paragraph run past a blank line**, as a code fence does: a `$$` at the start of any line of running text would then pair with a later `$$` in another paragraph.
-- **Inside a paragraph, accept multi-line display math only as a fence**, with each delimiter alone on its line, and read other multi-line `$$` formulas as inline: the tokenizer would track where each delimiter sits on its line, for a distinction that authors do not rely on there. One rule covers the one-line formula and the fence; only lazily continuing lines require the fence.
-- **Take lazily continuing lines for every display formula**: a formula whose delimiters share lines with its text already has a reading there, as inline math or as the whole content of its paragraph, and taking it as a block would change that reading for a form replies do not write under a list item. The fence had none: `\[` has no inline form, and a `$$` fence was inline math.
-- **Let a fence on lazily continuing lines hold a blank line**: a blank line ends lazy continuation, so the lines after it lie outside the container, and a stray `$$` line under a list item would pair with a `$$` line in a later paragraph.
-- **Find the closing delimiter by tokenizing alone**: without the read-ahead, an unclosed `$$` at the top level reads to the end of the document before it fails, and every list and quote marker after it shows as text.
-- **Typeset a formula that does not parse as a KaTeX error**: delimiters around text that is not TeX are more often a misread pair, such as two amounts or a stray `$$`, than a formula, and the error replaces prose the reader needs. As text, the source stays readable and a later delimiter can still open a formula.
-- **Use the grammar while streaming**: the incremental parser would have to hold a pending multi-line formula as its unstable tail and decide whether to typeset incomplete TeX. Deferred as a separate change.
+- **保留上游并在旁边增加构造**（#4484、#7441 和 #9067 的做法）：每条与上游不同的规则都需要一个对同一字符优先于上游的构造，块规则还需要为上游已经消费的内容做恢复。一套自有规则没有这种优先顺序。这偏离了[优先使用有人维护的依赖](../process/2026-07-26-dependencies-over-hand-rolling.md)的默认做法，原因是该依赖已不再减少自有代码：不同的规则无论如何都要自己维护。
+- **修补或 fork `micromark-extension-math`**：规则在上游两个分词器的大多数状态中都不同，能保留的上游代码很少，而补丁会在每次版本升级时依赖上游的文件布局。
+- **在解析后的树上再定位公式**：此时行内代码和强调已经消费了公式中的反引号、星号和下划线，公式行上的列表标记也已经开启了列表。
+- **`$…$` 采用 Pandoc 的 `tex_math_dollars` 规则**：它只在结束美元符后接数字时拒绝，因此 `$HOME/bin:$PATH` 这类成对的变量仍会被排版；它还拒绝美元符内侧紧邻的空白，因此 `$ x $` 保持为文本。拒绝两个美元符外侧的字母或数字，不需要空白规则就能让金额和变量保持为文本。
+- **结束 `$` 之前出现任何反引号时把起始 `$` 保留为文本**：位于以 `$` 结尾的行内代码之前的金额会保持为文本，但所有含反引号的公式也会保持为文本。只拒绝两个美元符外侧的反引号，既能覆盖行内代码的情况，又能保留这些公式。
+- **结束定界符之后还有文本时仍作为展示公式**，并把这段文本按新的一行解析：`$$x$$ is the unknown` 会把 `x` 显示为块，`\[1\] Smith` 会把 `1` 排版成公式。只在后续文本本身是展示公式时保留（使 `$$ 1 $$ $$ 2 $$` 成为两个块），或只在公式含有空行时保留，都需要为行内剩余部分再准备一套构造；这两种输入都很少见，而且前一种仍会排版成两个行内公式。
+- **在只含 `$$…$$` 的硬换行之间的行处拆分段落**：这需要一遍围绕这些行重建段落的处理，而回复很少这样写。只有整个段落或标题会被提升。
+- **要求展示定界符独占一行**：`$$a` 后接 `b$$`，以及结束的 `$$` 位于最后一行公式的行尾，都会保持为文本，而回复确实会这样写。延续到下一个结束定界符用一条规则就能接受它们。
+- **在空行处结束展示公式**：这样没有结束定界符的起始定界符只影响它自己所在的段落。但 `$$` 在作者看来等同于代码围栏，公式的各行之间确实会有空行（例如较长的 `aligned` 环境）。
+- **在容器结尾闭合未闭合的展示公式**（代码围栏的做法）：这是上游的规则，会把回复的剩余部分变成一个公式。
+- **允许从段落内部开始的展示公式越过空行**（代码围栏的做法）：这样正文中任何行首的 `$$` 都会与另一个段落中之后的 `$$` 配对。
+- **在段落内部只接受围栏形式的多行展示公式**（两个定界符各自独占一行），并把其他多行 `$$` 公式读作行内公式：分词器需要记录每个定界符在其所在行的位置，而作者在这里并不依赖这种区别。一条规则同时覆盖单行公式和围栏；只有惰性延续的行要求围栏形式。
+- **让所有展示公式都能使用惰性延续的行**：定界符与公式文本同处一行的公式在这些行上已经有确定的读法，即行内公式或段落的全部内容；把它读成块会改变这种读法，而回复不会在列表项下方这样写。围栏形式此前没有读法：`\[` 没有行内形式，`$$` 围栏则是行内公式。
+- **允许惰性延续行上的围栏包含空行**：空行会结束惰性延续，其后的行位于容器之外，列表项下方多余的一行 `$$` 会与之后段落中的一行 `$$` 配对。
+- **只靠分词查找结束定界符**：没有向前查找时，顶层未闭合的 `$$` 会一直读到文档结尾才失败，其后所有的列表和引用标记都显示为文本。
+- **把无法解析的公式排版成 KaTeX 错误**：定界符之间不是 TeX 的文本，更多是误配对（例如两个金额或多余的 `$$`），而不是公式，错误还会替换读者需要的正文。保持为文本时，源码仍然可读，其后的定界符仍可开启公式。
+- **流式输出时也使用该语法**：增量解析器需要把未完成的多行公式保留在不稳定尾部，并决定是否排版不完整的 TeX。留作单独的变更。
 
-## Consequences
+## 影响
 
-Amount pairs such as `$5 and $10`, `$1-$2`, `us$14 and us$15`, `10$, 20$`, and `预算 $2400，已用 $135。` stay text, as do `$HOME/bin:$PATH` and an amount before a code span that ends in `$`. A formula whose delimiters share lines with its text, such as `$$a` followed by `b$$`, is display math. An unclosed display delimiter hides no Markdown after it. The package has one math rule set, two fewer dependencies, and no rule ordering against a second tokenizer.
+`$5 and $10`、`$1-$2`、`us$14 and us$15`、`10$, 20$`、`预算 $2400，已用 $135。` 这类成对的金额保持为文本，`$HOME/bin:$PATH` 以及位于以 `$` 结尾的行内代码之前的金额也是如此。定界符与公式文本同处一行的公式（如 `$$a` 后接 `b$$`）是展示公式。未闭合的展示定界符不会隐藏其后的任何 Markdown。该包只有一套公式规则，减少了两个依赖，也不再需要与第二个分词器安排规则优先顺序。
 
-The package now owns the tokenizer and its tests, the settled parse takes the source text a second time, for the read-ahead, and KaTeX parses each formula twice: once to check it and once to typeset it. A formula with a TeX error shows as its source, without an error message; a `math` code fence still renders the error. The rules misread some input, which the [package documentation](../../../../packages/client/ui-primitives/README.md) lists for authors:
+该包现在自己维护分词器及其测试，落定解析为了向前查找会再读取一次源码文本，KaTeX 对每个公式解析两次：一次检查，一次排版。带有 TeX 错误的公式显示为源码，不显示错误信息；`math` 代码围栏仍然渲染错误。这些规则会误判部分输入，[包文档](../../../../packages/client/ui-primitives/README.md)为作者列出了这些情况：
 
-- `$…$` typesets amounts that mix a leading and a trailing sign, such as `$5 or 10$.`, and pairs an amount with the opening `$` of a later formula that starts with a symbol, as in `cost $5, so $(x+1)$`. It leaves `$i$th` as text, as it does a formula that a backslash directly precedes or follows, such as `$x$\*`. Single-dollar syntax is ambiguous, and no adjacency rule separates every amount from every formula.
-- A `$$` or `\[` where a paragraph could start pairs with the next closing delimiter anywhere later in its container, so a stray `$$` typesets the prose up to the next `$$`.
-- Inside a paragraph, display math cannot hold a blank line, and uses lines that only lazily continue its block quote or list item only when each delimiter has a line to itself. After such a formula, the next lazily continuing line starts a paragraph outside the container, and a formula line that starts a list item or block quote ends the attempt. When text follows the first closing delimiter, the formula is inline math only if its lines form one paragraph without a hard break; a formula line that starts with `-` then starts a list, so `$$`, `x`, `- y`, `$$ tail` is a paragraph and a list.
-- `$$…$$` that is the whole content of a heading or of a lazily continued paragraph is checked as inline math, so one that uses a display-only command such as `\tag` stays text.
-- A `|` inside math splits a table cell, as it does for code spans, because the table row is read first. A row written without its leading `|` that is one `$$…$$` formula is display math instead, because display math is tried before a table at a `$`.
-- When display math in a block quote or list item has its closing delimiter only outside that container, list and quote markers on the container's remaining lines show as text.
+- `$…$` 会把前置与后置符号混用的金额（如 `$5 or 10$.`）排版成公式，并让金额与其后以符号开头的公式的起始 `$` 配对（如 `cost $5, so $(x+1)$`）。`$i$th` 以及紧邻反斜杠的公式（如 `$x$\*`）保持为文本。单美元语法本身有歧义，没有哪条邻接规则能把所有金额与所有公式区分开。
+- 位于可以开始段落的位置的 `$$` 或 `\[` 会与所在容器内后文最近的结束定界符配对，因此一个多余的 `$$` 会把直到下一个 `$$` 之间的正文排版成公式。
+- 在段落内部，展示公式不能包含空行；只有两个定界符各自独占一行时，它才能使用仅以惰性方式延续其引用块或列表项的行。这样的公式之后，下一个惰性延续的行会在容器之外开始一个段落，开启列表项或引用块的公式行会结束本次尝试。第一个结束定界符之后还有文本时，只有当公式各行构成一个不含硬换行的段落，公式才是行内公式；此时以 `-` 开头的公式行会开启列表，因此 `$$`、`x`、`- y`、`$$ tail` 是一个段落加一个列表。
+- 公式中的 `|` 会拆分表格单元格，与行内代码一致，因为表格行先被读取。省略行首 `|` 且整行是一个 `$$…$$` 公式的表格行则会被读成展示公式，因为在 `$` 处展示公式先于表格尝试。
+- 作为标题或惰性延续段落全部内容的 `$$…$$` 按行内公式检查，因此使用 `\tag` 这类仅限展示公式的命令时保持为文本。
+- 引用块或列表项内的展示公式如果只在该容器之外才有结束定界符，容器内其余各行上的列表和引用标记显示为文本。
 
-## Verification
+## 验证
 
-[Grammar tests](../../../../packages/client/ui-primitives/tests/markdown-math.client.spec.ts) parse each accepted and rejected input and compare the math nodes and block types: display math where a paragraph could start, inside a paragraph, and in a heading, containers and lazy continuation, text after a closing delimiter, unclosed delimiters and the blocks after them, hard breaks, dollar runs, the single-dollar rules, and formulas that KaTeX cannot parse, with the delimiters after them. They also bound the time for 6,400 repeated unclosed or unparseable openers of every kind. [Rendering tests](../../../../packages/client/ui-primitives/tests/markdown.client.spec.tsx) cover KaTeX output, block versus inline typesetting, a formula in a heading, Markdown markers inside formulas, amounts, and an unclosed delimiter with the Markdown after it. The [web scenario](../../../../apps/web/tests/math-rendering.e2e.ts) pins the accessible result of a settled reply.
+[语法测试](../../../../packages/client/ui-primitives/tests/markdown-math.client.spec.ts)解析每种接受和拒绝的输入，比较公式节点和块类型：可以开始段落的位置、段落内部和标题中的展示公式，容器与惰性延续，结束定界符之后的文本，未闭合的定界符及其后的块、硬换行、美元符串、单美元规则，以及 KaTeX 无法解析的公式和其后的定界符。测试还对每种未闭合或无法解析的开头重复 6,400 次的解析时间设定上限。[渲染测试](../../../../packages/client/ui-primitives/tests/markdown.client.spec.tsx)覆盖 KaTeX 输出、块与行内排版、标题中的公式、公式内的 Markdown 标记、金额，以及未闭合的定界符和其后的 Markdown。[Web 场景](../../../../apps/web/tests/math-rendering.e2e.ts)固定了一条落定回复的无障碍结果。

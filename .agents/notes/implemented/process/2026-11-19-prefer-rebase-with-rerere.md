@@ -1,32 +1,31 @@
-# Agent Note: Prefer rebase with rerere for PR refreshes
+# Agent Note: 以启用 rerere 的 rebase 刷新 PR 分支
 
 Status: implemented
 
-English | [中文](2026-11-19-prefer-rebase-with-rerere.zh.md)
 
-## Problem
+## 问题
 
-The [native stack decision](2026-08-02-native-github-stacks-and-optional-rebases.md) allows merge-forward and rebase equally for standalone and stacked PR branches. Agents therefore pick a history per refresh, and long-lived branches accumulate merge commits that reviewers must skip. Rebasing also asks again for conflict resolutions already made when a rebase is aborted and retried, when a stack child is rebased after its parent was rewritten, or when several commits of one rebase touch the same hunk.
+[原生堆叠决策](2026-08-02-native-github-stacks-and-optional-rebases.md)对独立 PR 分支和堆叠 PR 分支同等允许 merge-forward 与 rebase。因此 agent 每次刷新都要选择一种历史，长期存在的分支会积累评审者必须跳过的合并提交。中止后重试 rebase、在父层被改写后 rebase 堆叠子层，或一次 rebase 中多个提交改动同一 hunk 时，rebase 还会要求重新解决已经解决过的冲突。
 
-## Decision
+## 决策
 
-Agents refresh standalone and stacked PR branches by rebase, including after review. Before rebasing, the agent enables, once per clone, Git's reuse of recorded resolutions with `git config rerere.enabled true`, so Git records each resolved conflict and applies the recorded resolution when the same conflict recurs in a later rebase. The agent leaves `rerere.autoUpdate` unset, so Git leaves a replayed resolution unstaged for inspection; the agent reviews and stages it before continuing the rebase.
+agent 以 rebase 刷新独立 PR 分支和堆叠 PR 分支，包括评审后。rebase 前，agent 在每个克隆中用 `git config rerere.enabled true` 启用一次 Git 的已记录冲突解决复用（rerere），Git 会记录每个已解决的冲突，并在之后的 rebase 中再次出现相同冲突时应用记录的解决结果。agent 不设置 `rerere.autoUpdate`，因此 Git 把复用的解决结果留在未暂存状态以供检查；agent 检查并暂存后再继续 rebase。
 
-Merge-forward is used only when the PR author explicitly asks for it. The incremental merge-forward procedure and its rule to preserve an in-progress checkpoint before taking a newer base remain available for that case.
+只有 PR 作者明确要求时才使用 merge-forward。增量 merge-forward 流程，以及在合入更新的 base 之前保留进行中检查点的规则，仍可用于这种情况。
 
-Lease protection is unchanged: a standalone rewrite publishes with `--force-with-lease=<branch>:<observed-oid>`, `gh stack push` and `gh stack sync` supply lease protection for their managed branches, and raw `--force` is forbidden. The native stack decision continues to own stack linkage, landing, and post-rewrite review audits.
+lease 保护不变：独立分支的改写以 `--force-with-lease=<branch>:<observed-oid>` 发布，`gh stack push` 与 `gh stack sync` 为其管理的分支提供 lease 保护，禁止直接使用 `--force`。原生堆叠决策继续负责堆叠关联、落地，以及改写后的评审审计。
 
-## Alternatives considered
+## 曾考虑的替代方案
 
-**Keep merge-forward and rebase equally allowed.** This leaves the history choice to each refresh and keeps the merge commits the rebase preference removes.
+**继续同等允许 merge-forward 与 rebase。** 这会把历史选择留给每次刷新，并保留 rebase 优先所消除的合并提交。
 
-**Require rebase without exception.** A PR author can have a reason to keep merge checkpoints, such as preserving a large completed conflict resolution as a recovery point; the author request keeps that option.
+**无例外地要求 rebase。** PR 作者可能有理由保留合并检查点，例如把一次已完成的大规模冲突解决保留为恢复点；作者要求这一例外保留了该选项。
 
-**Rebase without rerere.** Retried rebases and stack cascades would ask for conflict resolutions already made, which costs time and can produce inconsistent resolutions.
+**不启用 rerere 的 rebase。** 重试的 rebase 和堆叠级联 rebase 会要求重新解决已经解决过的冲突，既耗时，也可能产生不一致的解决结果。
 
-## Consequences
+## 后果
 
-- PR branches keep linear history, and reviewers see the branch's own commits on top of the current base.
-- Every refresh rewrites commit OIDs, so the post-rewrite audit of heads, review threads, approvals, mergeability, and checks applies to every refresh.
-- A recorded resolution can apply to a conflict whose correct resolution changed; the agent still inspects every replayed resolution before staging it.
-- Recorded resolutions live in `rr-cache` under the repository's common Git directory, so linked worktrees of one clone share them and other clones do not.
+- PR 分支保持线性历史，评审者看到的是位于当前 base 之上的分支自身提交。
+- 每次刷新都会改写 commit OID，因此每次刷新后都要审计 head、评审线程、批准状态、可合并性和检查结果。
+- 记录的解决结果可能应用到正确解决方式已经变化的冲突上；agent 仍要在暂存前检查每个复用的解决结果。
+- 记录的解决结果存放在仓库公共 Git 目录下的 `rr-cache` 中，因此同一克隆的关联 worktree 共享这些记录，其他克隆则不共享。

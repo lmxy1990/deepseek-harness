@@ -1,17 +1,16 @@
 ---
 kind: upgrade-guide
-description: "The DeepSeek streamed content refusal code changes from MALFORMED_RESPONSE to CONTENT_REFUSED."
+description: "DeepSeek 流式内容拒答的错误码从 MALFORMED_RESPONSE 改为 CONTENT_REFUSED。"
 ---
 
-# DeepSeek content refusal error code
+# DeepSeek 内容拒答错误码
 
-English | [中文](guide.zh.md)
 
-## Change
+## 变更
 
-When DeepSeek ends a model stream with `stop_reason: "refusal"`, DSH reports `CONTENT_REFUSED` in the LLM error finish and in the failed turn's `turn/end` error. Previously, the adapter reported `MALFORMED_RESPONSE` for this stop reason.
+当 DeepSeek 以 `stop_reason: "refusal"` 结束模型流时，DSH 在 LLM 的错误终止块和失败轮次的 `turn/end` 错误中报告 `CONTENT_REFUSED`。此前，适配器对这一停止原因报告 `MALFORMED_RESPONSE`。
 
-## Migration
+## 迁移
 
-1. Handle `CONTENT_REFUSED` in code that classifies LLM error finishes or `turn/end` errors. Tell the user that the provider refused the request.
-2. Replay a Messages stream ending in `refusal` and check that your handler takes the refusal path.
+1. 在对 LLM 错误终止块或 `turn/end` 错误分类的代码中处理 `CONTENT_REFUSED`，向用户说明提供方已拒绝该请求。
+2. 回放一条以 `refusal` 结束的 Messages 流，确认处理程序进入拒答分支。

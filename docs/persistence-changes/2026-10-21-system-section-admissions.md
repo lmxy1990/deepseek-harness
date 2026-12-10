@@ -1,25 +1,24 @@
 ---
-description: "Records a persistence type transition and its compatibility acknowledgement."
+description: "记录持久化类型更改及其兼容性确认。"
 kind: persistence-change
 ---
 
 # 2026-10-21-system-section-admissions
 
-English | [中文](2026-10-21-system-section-admissions.zh.md)
 
-## Summary
+## 概述
 
-System messages attribute canonical text and optional notices to source IDs. Active records carry order and contentIndex, including empty text; retirement records omit both. After compaction, the next model attempt clears later system messages and resets the initial system message through ordinary single-node replacements.
+系统消息按来源 ID 标记规范文本及可选通知。活跃记录包含 order 和 contentIndex，包括空文本；退役记录省略这两个字段。压缩后，下一次模型尝试通过普通单节点替换清空后续系统消息并重置初始系统消息。
 
-## Table of Contents
+## 目录
 
-- [Declaration](#declaration)
-- [Compatibility](#compatibility)
-- [Verification](#verification)
-- [Dev Note](#dev-note)
+- [声明](#declaration)
+- [兼容性](#compatibility)
+- [验证](#verification)
+- [开发备注](#dev-note)
 
 <a id="declaration"></a>
-## Declaration
+## 声明
 
 ```yaml persistence-change
 schemaVersion: 1
@@ -49,16 +48,16 @@ changes:
 ```
 
 <a id="compatibility"></a>
-## Compatibility
+## 兼容性
 
-Existing unattributed messages remain readable. Section metadata preserves model-visible text for readers that do not interpret attribution. Deferred rebuilding uses existing system/message events inside an open step and existing single-node replacement operations. No additional event, message projection, or relationship-validation exception is required; the released V4 reader accepts the writes. Session format version remains V4. The system admission projection state version advances to recover pending compaction and the current head from the log. Retirement removes the named source without reading order; older retirement records containing order remain readable.
+已有未归属消息仍可读取。不解释来源归属的读取方仍可保留段元数据对应的模型可见文本。延迟重建使用开放步骤内已有的 system/message 事件和已有的单节点替换操作。不需要额外事件、消息投影或关系校验例外；已发布的 V4 读取方可以接受这些写入。Session 格式版本仍为 V4。系统准入投影状态版本递增，以从日志恢复待执行的压缩重建及当前头节点。 退役记录按名称移除来源，不读取 order；包含 order 的旧退役记录仍可读取。
 
 <a id="verification"></a>
-## Verification
+## 验证
 
-[Canonical-envelope tests](../../packages/core/session-store/tests/canonical-envelopes.spec.ts) cover source metadata validation. [JSONL admission tests](../../packages/session/session-persistence-jsonl/tests/system-rebuild-admission.spec.ts) verify plain and compressed native read/write, released V4 relationship checks, interrupted cleanup prefixes, and rejection of system replacements outside an open step. These focused suites pass locally.
+[规范信封测试](../../packages/core/session-store/tests/canonical-envelopes.spec.ts)覆盖来源元数据校验。[JSONL 准入测试](../../packages/session/session-persistence-jsonl/tests/system-rebuild-admission.spec.ts)验证普通及压缩原生读写、已发布 V4 的关系校验、中断的清理前缀，以及拒绝开放步骤之外的系统替换。这些专项测试已在本地通过。
 
 <a id="dev-note"></a>
-## Dev Note
+## 开发备注
 
-None.
+无。

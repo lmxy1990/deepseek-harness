@@ -1,25 +1,24 @@
 ---
-description: "Records a persistence type transition and its compatibility acknowledgement."
+description: "记录持久化类型更改及其兼容性确认。"
 kind: persistence-change
 ---
 
 # 2026-11-18-cua-activity-context
 
-English | [中文](2026-11-18-cua-activity-context.zh.md)
 
-## Summary
+## 概述
 
-Records a macOS window activity notice in the next model request.
+记录模型请求前收到的 macOS 窗口活动提醒。
 
-## Table of Contents
+## 目录
 
-- [Declaration](#declaration)
-- [Compatibility](#compatibility)
-- [Verification](#verification)
-- [Dev Note](#dev-note)
+- [声明](#declaration)
+- [兼容性](#compatibility)
+- [验证](#verification)
+- [开发备注](#dev-note)
 
 <a id="declaration"></a>
-## Declaration
+## 声明
 
 ```yaml persistence-change
 schemaVersion: 1
@@ -45,16 +44,16 @@ changes:
 ```
 
 <a id="compatibility"></a>
-## Compatibility
+## 兼容性
 
-The cua-activity source adds a discriminator variant without changing existing message payloads. Released V4 readers preserve unknown producer source metadata and message content; current readers continue to accept existing sources. Activity notices are advisory user-role context, not new control events, so the Session format version remains unchanged.
+cua-activity 增加来源判别值，不修改已有消息载荷。已发布的 V4 读取器保留未知来源的元数据和消息正文，当前读取器继续接受已有来源。活动提示属于 user 角色的参考上下文，不增加控制事件，因此 Session 格式版本保持不变。
 
 <a id="verification"></a>
-## Verification
+## 验证
 
-Released V4 attribution tests cover user and developer messages. The cua-native and cua-ptc replays cover window activity notices recorded before model requests.
+已发布的 V4 来源测试覆盖 user 和 developer 消息。cua-native 和 cua-ptc 回放覆盖模型请求前记录的活动提醒。
 
 <a id="dev-note"></a>
-## Dev Note
+## 开发备注
 
-None.
+无。

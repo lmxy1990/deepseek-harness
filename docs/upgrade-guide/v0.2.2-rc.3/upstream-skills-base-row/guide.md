@@ -1,26 +1,25 @@
 ---
 kind: upgrade-guide
-description: "The base profile bundle gains the `upstream-skills` row, which stays pending and adds a boot warning in a composition that disables the `skill` row."
+description: "基础 profile bundle 新增 `upstream-skills` 行；禁用了 `skill` 行的组合中，该行保持等待状态，启动时多出一条警告。"
 ---
 
-# Upstream skills base row
+# 上游技能基础行
 
-English | [中文](guide.zh.md)
 
-## Change
+## 变更
 
-The base profile bundle gains the row `upstream-skills` (`@deepseek-ai/dsh-upstream-skills`), a Host Service that injects `skills`. A composition that keeps the `skill` row is not affected. A `cordis.yml`, patch, or overlay that disables the `skill` row and leaves `upstream-skills` enabled keeps the new row pending, and every boot prints two more lines on stderr:
+基础 profile bundle 新增 `upstream-skills` 行（`@deepseek-ai/dsh-upstream-skills`），它是注入 `skills` 的 Host 服务。保留 `skill` 行的组合不受影响。禁用了 `skill` 行、又没有禁用 `upstream-skills` 的 `cordis.yml`、patch 或 overlay 会让新行一直处于等待状态，每次启动在 stderr 多输出两行：
 
 ```text
 dsh: warning: 1 entry did not activate
 upstream-skills (@deepseek-ai/dsh-upstream-skills): pending (waiting for service: skills)
 ```
 
-A composition that already reports entries that did not activate counts one more and lists this row with them.
+原本已经报告未激活条目的组合，条目数加一，并把这一行与其他条目一起列出。
 
-## Migration
+## 迁移
 
-1. In each `cordis.yml`, patch, or overlay that disables the `skill` row, disable the new row next to it:
+1. 在每个禁用了 `skill` 行的 `cordis.yml`、patch 或 overlay 中，紧挨着它禁用新行：
 
    ```yaml
    - id: upstream-skills
@@ -28,4 +27,4 @@ A composition that already reports entries that did not activate counts one more
      disabled: true
    ```
 
-2. Boot the profile and confirm that stderr no longer names `upstream-skills`.
+2. 启动该 profile，确认 stderr 不再出现 `upstream-skills`。

@@ -1,18 +1,17 @@
 ---
 kind: upgrade-guide
-description: "Update overridden macOS Computer Use helpers for activity lookback configuration."
+description: "更新指定路径的 macOS Computer Use helper，以支持近期活动时长配置。"
 ---
 
-# Update an overridden macOS helper
+# 更新指定路径的 macOS helper
 
-English | [中文](guide.zh.md)
 
-## Change
+## 变更
 
-The macOS connection handshake includes the field `recentActivityWindowMs`. Older helper applications reject the added field. This affects profiles overriding `helperPath` and custom clients connecting directly to the native helper; the default packaged or source-prepared helper updates with its provider.
+macOS 连接握手新增字段 `recentActivityWindowMs`，旧版 helper 应用会拒绝这个字段。这影响配置了 `helperPath` 的 profile，以及直接连接原生 helper 的自定义客户端；默认随包或源码准备的 helper 会随提供方更新。
 
-## Migration
+## 迁移
 
-1. Remove `helperPath` from the affected profile patch to use the provider-owned helper, or rebuild the override from the same package version using the [native build instructions](../../../../packages/experimental/cua-macos/native/README.md#build-and-service).
-2. Custom native clients must include `recentActivityWindowMs` in `hello.config`, using an integer from 1 to 2147483647 or `"off"` to disable activity tracking and notices. The default is 60000.
-3. Call `cua.getCapabilities()` and confirm that the connection returns its permission state without a handshake error. Existing operating-system permissions remain required.
+1. 从对应 profile 补丁中移除 `helperPath`，使用提供方管理的组件；或按照[原生构建说明](../../../../packages/experimental/cua-macos/native/README.md#build-and-service)，用相同包版本的源码重新构建指定组件。
+2. 自定义原生客户端需要在 `hello.config` 中加入 `recentActivityWindowMs`，默认值为 60000 毫秒。可填写 1 至 2147483647 的整数，或填写 `"off"` 关闭活动检测和提醒。
+3. 调用 `cua.getCapabilities()`，确认连接返回权限状态且没有握手错误。操作系统权限仍需满足原有要求。

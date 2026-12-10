@@ -49,9 +49,9 @@ async function fixture(config: Config = {}) {
   bundle('core', { 'cordis.patch.yml': JSON.stringify([{ insert: [{ id: 'manager', name: 'cordis:manager', config }, { id: 'connection', name: 'cordis:connection' }] }]) })
   bundle('documented', {
     'locale/en.json': JSON.stringify({ meta: { detail: 'guide/DETAIL.md' } }),
-    'locale/zh.json': JSON.stringify({ meta: { detail: 'guide/DETAIL.zh.md' } }),
+    'locale/zh.json': JSON.stringify({ meta: { detail: 'guide/DETAIL.md' } }),
     'guide/DETAIL.md': '---\ntitle: x\n---\n# Documented\n\n![shot](img/shot.svg)\n',
-    'guide/DETAIL.zh.md': '# 有说明\n',
+    'guide/DETAIL.md': '# 有说明\n',
     'guide/img/shot.svg': '<svg xmlns="http://www.w3.org/2000/svg"/>',
   })
   bundle('plain', { 'readme.md': '# Plain' })

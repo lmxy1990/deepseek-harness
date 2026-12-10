@@ -1,25 +1,24 @@
 ---
-description: "Records a persistence type transition and its compatibility acknowledgement."
+description: "记录持久化类型更改及其兼容性确认。"
 kind: persistence-change
 ---
 
 # 2026-11-13-workspace-root-change
 
-English | [中文](2026-11-13-workspace-root-change.zh.md)
 
-## Summary
+## 概述
 
-Adds the workspace-root/change event, which records a Host move of a Session's directory. working-directory/change keeps its payload and has no writer.
+新增 workspace-root/change 事件，它记录 Host 对 Session 目录的一次移动。working-directory/change 的内容不变，不再有写入方。
 
-## Table of Contents
+## 目录
 
-- [Declaration](#declaration)
-- [Compatibility](#compatibility)
-- [Verification](#verification)
-- [Dev Note](#dev-note)
+- [声明](#declaration)
+- [兼容性](#compatibility)
+- [验证](#verification)
+- [开发备注](#dev-note)
 
 <a id="declaration"></a>
-## Declaration
+## 声明
 
 ```yaml persistence-change
 schemaVersion: 1
@@ -33,16 +32,16 @@ changes:
 ```
 
 <a id="compatibility"></a>
-## Compatibility
+## 兼容性
 
-New readers set a Session's directory from workspace-root/change and ignore working-directory/change. This changes the meaning of a stored working-directory/change: earlier readers moved the current directory to it, and this reader leaves the Session in its original project, or in the directory of its last workspace-root/change. The event recorded both a model's cd and an entered worktree without telling them apart, and consumers bound writes by the Session's directory, so a directory the model chose must not become that boundary. A Session that had entered a worktree resumes in its original project and returns through enter_worktree. The next request's context reports the directory to the model. A Session that never moves holds neither event and older readers read it as before. Older readers do not know workspace-root/change, which carries no ignorable marker, so they refuse a log that holds it when they decode the row and do not rebuild a directory that lacks the move.
+新读者依据 workspace-root/change 设置 Session 的目录，并忽略 working-directory/change。这改变了已存储的 working-directory/change 的含义：早期读者把当前目录移到它记录的目录，本读者让 Session 留在原始项目，或留在最近一条 workspace-root/change 的目录。该事件既记录模型的 cd，也记录进入工作树，两者无法区分；而消费方以 Session 的目录限定写入，所以模型选择的目录不能成为这条边界。进入过工作树的 Session 在原始项目中恢复，通过 enter_worktree 回到工作树。下一次请求的上下文向模型报告该目录。从未移动的 Session 不含这两种事件，旧读者照常读取。旧读者不认识 workspace-root/change，它不带 ignorable 标记，所以旧读者在解码该行时拒绝含有它的日志，不会重建出缺少这次移动的目录。
 
 <a id="verification"></a>
-## Verification
+## 验证
 
-pnpm exec vitest run packages/session/working-directory/tests: 29 tests passed, including replay of stored working-directory/change events inside and outside the project, before and after a Host move, and in a Session without origin metadata, none of which moves the directory. pnpm exec vitest run packages/session/session-format-catalog/tests/catalog.spec.ts: refusal of a required event type outside the reader's vocabulary.
+pnpm exec vitest run packages/session/working-directory/tests：29 个测试通过，包括回放位于项目之内与之外、Host 移动之前与之后、以及没有来源元数据的 Session 中的已存储 working-directory/change 事件，它们都不移动目录。pnpm exec vitest run packages/session/session-format-catalog/tests/catalog.spec.ts：拒绝读者词汇表之外的必需事件类型。
 
 <a id="dev-note"></a>
-## Dev Note
+## 开发备注
 
-None.
+无。

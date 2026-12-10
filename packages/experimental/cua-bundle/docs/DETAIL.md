@@ -1,1 +1,1 @@
-![An automated cursor operating a selected task window amid other desktop windows](preview.svg)
+![在多窗口桌面中自动操作选定任务看板窗口的示意图](preview.zh.svg)

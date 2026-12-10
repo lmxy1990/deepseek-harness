@@ -1,20 +1,19 @@
 ---
 kind: upgrade-guide
-description: "Agent factory callers create forks by naming the shared parent prefix beside the seed."
+description: "Agent 工厂调用方在 seed 之外指定共享的父前缀来创建 fork。"
 ---
 
-# Fork creation takes a parent source
+# fork 创建接收父来源
 
-English | [中文](guide.zh.md)
 
-## Change
+## 变更
 
-A fork passes `CreateAgentOptions.parentSource: { sessionId, endSeq }` beside its `seed`: the parent and the exclusive length of the parent prefix the child shares. The first `endSeq` seed events must be the parent's stored events as a persistence read or observation returned them. The factory forwards the constructed log with that parent as `SessionPersistenceCreateOptions.parentSource`, and the backend stores it before `create()` resolves: SQLite drains a live parent writer, references the persisted prefix, and writes only the events after `endSeq`; JSONL copies the log. A parent whose stored history is shorter than `endSeq` rejects creation on SQLite with `SESSION_FORK_PREFIX_NOT_PERSISTED`.
+fork 在 `seed` 之外传入 `CreateAgentOptions.parentSource: { sessionId, endSeq }`：父会话和子会话共享的父前缀长度（不包含末端位置）。前 `endSeq` 条 seed 事件必须是持久化读取或观察返回的父会话已存储事件。工厂把构造完成的 log 连同该父来源作为 `SessionPersistenceCreateOptions.parentSource` 传给后端，后端在 `create()` 返回前存储：SQLite 排空实时父写者、引用已持久化前缀并只写入 `endSeq` 之后的事件；JSONL 复制整个 log。父会话已存储历史短于 `endSeq` 时，SQLite 以 `SESSION_FORK_PREFIX_NOT_PERSISTED` 拒绝创建。
 
-The `session/fork` Remote request and its inclusive `atSeq` remain unchanged. Later parent events do not extend the child history. Direct replay or restoration using complete `seed` events remains available to Agent factory callers, and `ContinuableCreateSpec.seed` keeps supplying the subagent prefix.
+`session/fork` Remote 请求及其包含截点的 `atSeq` 保持不变。父会话后续事件不会扩展子会话历史。Agent（智能体）工厂调用方仍可通过完整 `seed` 事件直接回放或恢复历史，`ContinuableCreateSpec.seed` 仍提供子代理前缀。
 
-## Migration
+## 迁移
 
-1. Add `parentSource: { sessionId, endSeq }` beside `seed` when the history comes from a parent Session; keep `inheritedEventCount` and `meta.isSeeded`.
-2. Supply the parent prefix exactly as persistence returned it. A cold observation's `persistedEventCount` bounds `endSeq`; events after it, such as interrupted-turn repairs, belong to the child.
-3. Fork at a completed turn, reopen the child, and confirm it contains the selected history. Append another parent turn and confirm the child history remains unchanged. See the [Agent creation reference](../../../../packages/core/agent/README.md#use-this-package) for the source fields and the [persistence service](../../../../packages/session/session-persistence/README.md) for backend storage.
+1. 当历史来自父 Session 时，在 `seed` 之外加上 `parentSource: { sessionId, endSeq }`；保留 `inheritedEventCount` 和 `meta.isSeeded`。
+2. 按持久化返回的原样提供父前缀。冷观察的 `persistedEventCount` 限定 `endSeq`；其后的事件（例如中断轮次修复）属于子会话。
+3. 从已完成轮次 fork，重新打开子会话并确认其包含所选历史。再向父会话追加一个轮次，确认子会话历史保持不变。来源字段见 [Agent 创建参考](../../../../packages/core/agent/README.md#use-this-package)，后端存储见[持久化服务](../../../../packages/session/session-persistence/README.md)。

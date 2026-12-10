@@ -1,25 +1,24 @@
 ---
 kind: upgrade-guide
-description: "ForgeProvider must list its hosts and name itself, ForgeReadiness carries a sign-in command, and ForgeReviewData lists the review decisions the reader may submit."
+description: "ForgeProvider 必须列出所服务的主机并给出名称，ForgeReadiness 带有登录命令，ForgeReviewData 列出读者可提交的评审结论。"
 ---
 
-# Forge providers declare hosts, names, sign-in, and review decisions
+# Forge 提供方声明主机、名称、登录方式与评审结论
 
-English | [中文](guide.zh.md)
 
-## Change
+## 变更
 
-`ForgeProvider` gains three required members: `hosts`, the lowercase host names the provider serves; `label`, the product name readers know those hosts by, such as `GitHub`; and `changeRequestNoun`, `'pull-request'` or `'merge-request'`. `ctx.forge.register` now throws when a provider lists a host, compared without case, that an already registered provider lists. `ctx.forge.describe(forge)` returns the `ForgeDescription` the panel uses to name the code host in its copy.
+`ForgeProvider` 新增三个必需成员：`hosts`，提供方服务的小写主机名；`label`，读者熟知的这些主机的产品名，例如 `GitHub`；`changeRequestNoun`，取值 `'pull-request'` 或 `'merge-request'`。提供方列出的主机（不区分大小写）已被另一个已注册的提供方列出时，`ctx.forge.register` 会抛出错误。`ctx.forge.describe(forge)` 返回 `ForgeDescription`，面板用它在文案中称呼代码托管平台。
 
-`ForgeReadiness` gains the required `signIn: { command } | null`. The forge panel shows that command in its sign-in banner instead of building `gh auth login` for the `github` family itself.
+`ForgeReadiness` 新增必需的 `signIn: { command } | null`。Forge 面板在登录提示中显示这条命令，不再自行为 `github` 家族拼出 `gh auth login`。
 
-`ForgeReviewData` gains the required `reviewEvents`, the decisions the host lets the signed-in user record in a submitted review. The review dialog offers only these, replacing its own rule that the author of a pull request may only comment.
+`ForgeReviewData` 新增必需的 `reviewEvents`，即托管平台允许当前用户在提交的评审中记录的结论。评审对话框只提供这些结论，取代它原先内置的规则：拉取请求的作者只能评论。
 
-This affects third-party providers and code that builds these values. All types come from `@deepseek-ai/dsh-experimental-forge`. The GitHub provider sets `hosts` from its `hosts` setting, `label: 'GitHub'`, `changeRequestNoun: 'pull-request'`, `signIn` while `gh` is not signed in, and `['comment']` for the author of a pull request.
+受影响的是第三方提供方，以及构造这些值的代码。所有类型都来自 `@deepseek-ai/dsh-experimental-forge`。GitHub 提供方按其 `hosts` 设置填写 `hosts`，`label` 为 `'GitHub'`，`changeRequestNoun` 为 `'pull-request'`，`gh` 未登录时给出 `signIn`，拉取请求的作者只得到 `['comment']`。
 
-## Migration
+## 迁移
 
-1. Add `hosts`, `label`, and `changeRequestNoun` to each `ForgeProvider`. List every host whose remotes or change request URLs the provider maps, and make sure no other loaded provider lists one of them.
-2. Return `signIn: null`, or `{ command }` with the shell command that signs the user in, from every `readiness` result.
-3. Return `reviewEvents` from `readReview`: the decisions the signed-in user may submit, or `[]` when `viewerCanReview` is false.
-4. Run your type check, then start a profile that loads your provider; it succeeds when the type check passes and `ctx.forge.register` does not throw.
+1. 为每个 `ForgeProvider` 添加 `hosts`、`label` 与 `changeRequestNoun`。列出提供方会映射其 remote 或变更请求 URL 的每个主机，并确认其他已加载的提供方没有列出其中任何一个。
+2. 在每个 `readiness` 结果中返回 `signIn: null`，或带有登录 shell 命令的 `{ command }`。
+3. 在 `readReview` 的结果中返回 `reviewEvents`：当前用户可以提交的结论；`viewerCanReview` 为 false 时返回 `[]`。
+4. 运行类型检查，再启动加载你的提供方的 profile；类型检查通过且 `ctx.forge.register` 没有抛出错误即完成迁移。

@@ -1,12 +1,11 @@
-# Message Feedback
+# 消息反馈
 
-English | [中文](feedback.zh.md)
 
-[`@deepseek-ai/dsh-message-feedback`](../../packages/feedback/message-feedback) owns editable feedback for individual assistant messages. The canonical Session log stores `feedback/message-put` and `feedback/message-delete`; the immutable Session-level remark remains `feedback/record`, owned by [`@deepseek-ai/dsh-command-feedback`](../../packages/feedback/command-feedback) together with the `FeedbackCategory` taxonomy both kinds of feedback file under. All three are log-only events that never enter model context.
+[`@deepseek-ai/dsh-message-feedback`](../../packages/feedback/message-feedback)拥有针对单条 assistant 消息的可编辑反馈。权威 Session 日志保存 `feedback/message-put` 和 `feedback/message-delete`；不可变的 Session 级备注仍使用 `feedback/record`，由 [`@deepseek-ai/dsh-command-feedback`](../../packages/feedback/command-feedback) 连同两种反馈共用的 `FeedbackCategory` 分类表一起拥有。三者都是仅写日志的事件，绝不进入模型上下文。
 
-Source: [`packages/feedback/message-feedback/src/types.ts`](../../packages/feedback/message-feedback/src/types.ts)
+来源：[`packages/feedback/message-feedback/src/types.ts`](../../packages/feedback/message-feedback/src/types.ts)
 
-## Public types
+## 公开类型
 
 ```ts type-equiv
 /** Opaque compare-and-set token for one exact feedback item revision. */
@@ -194,9 +193,9 @@ type MessageFeedbackDeleteResult =
   | MessageFeedbackRejected<MessageFeedbackVersionConflict>
 ```
 
-## Session feedback types
+## Session 反馈类型
 
-Source: [`packages/feedback/command-feedback/src/types.ts`](../../packages/feedback/command-feedback/src/types.ts)
+来源：[`packages/feedback/command-feedback/src/types.ts`](../../packages/feedback/command-feedback/src/types.ts)
 
 ```ts type-equiv
 /** One of the fixed feedback categories; the ids are durable log vocabulary. */
@@ -259,65 +258,65 @@ type SessionFeedbackRecordResult =
   | { readonly ok: false; readonly error: SessionFeedbackSessionNotFound }
 ```
 
-## Data and concurrency
+## 数据与并发
 
-The package-internal `messageFeedback` Session projection folds current items from canonical feedback events whose payload `sessionId` matches the owning Session. Each item carries a positive or negative rating, an optional note, an optional category, Host-assigned `createdAt`/`updatedAt` timestamps, and its own opaque version. Versions are compared only for equality and only against the addressed message; callers do not order or synthesize them.
+包内私有的 `messageFeedback` Session 投影从 payload 中 `sessionId` 与所属 Session 匹配的权威反馈事件折叠当前条目。每个条目携带好评或差评、可选备注、可选分类、Host 分配的 `createdAt`/`updatedAt` 时间戳及自己的 opaque version。version 只能用于相等比较，且只与目标消息比较；调用方不能排序或自行合成它。
 
-`put` uses strict optimistic concurrency: every request for an existing item must match its current `ifVersion`, including a no-op (a put repeating the stored rating, note, and category). A conflict returns the authoritative current item (or `null`), so a caller can reconcile a lost response or a concurrent edit without another read. Deleting an already absent item succeeds. A per-Session queue serializes operations admitted to one service instance; all material writes run on the resolved live Session. Matching no-ops append no event.
+`put` 采用严格乐观并发：已有条目的每次请求都必须匹配当前 `ifVersion`，即使请求不会改变目标值（重复已存评分、备注与分类的 put）。冲突会返回权威当前条目（不存在时为 `null`），因此调用方无需额外读取，即可协调丢失响应或并发编辑。删除已经不存在的条目同样成功。按 Session 划分的队列串行执行一个服务实例接纳的操作；所有实质写入都在已解析的活跃 Session 上运行。匹配版本的无变更操作不追加事件。
 
-## Target and lifecycle authority
+## 目标与生命周期权威
 
-`put`, `delete`, and `list` each carry the wire `sessionId` and resolve it to a live Session themselves: an attached Session answers directly, so a running or parked continuable subagent child is readable and ratable, and any other id goes through the optional `sessionController` service, which resumes an ordinary stored Session. A Session that cannot be resolved rejects the call with the Session controller's error code rather than a message-feedback business result. The same projection records every accepted, non-empty append-origin `assistant/message`; `put` accepts only such a message with the requested `MessageId`, and replacement-origin, usage-only empty, and non-assistant records are not feedback targets.
+`put`、`delete` 与 `list` 各自携带 wire 上的 `sessionId` 并自行解析为活跃 Session：已挂载的 Session 直接返回，因此运行中或挂起但可续接的子会话既可读也可评分；其余 id 交给可选的 `sessionController` 服务，由它恢复普通的已存储 Session。无法解析的 Session 会让调用以 Session 控制器的错误码 reject，而不是返回消息反馈业务结果。同一投影还记录每条被接受的、非空的 append-origin `assistant/message`；`put` 只接受具有指定 `MessageId` 的此类消息，replacement-origin、仅承载 usage 的空记录和非 assistant 记录都不是反馈目标。
 
-Fork seeds can contain parent feedback events, but their payload retains the parent `sessionId`, so they do not become current feedback for the child. Deleting an item appends a tombstone; earlier ratings and notes remain in the log.
+fork 种子可以包含父 Session 的反馈事件，但 payload 保留父级 `sessionId`，因此不会成为子 Session 的当前反馈。删除条目会追加删除标记；早先的评分与备注仍保留在日志中。
 
-## Persistence and Remote contract
+## 持久化与 Remote 约定
 
-`put` and `delete` mutate only the resolved live Session: they append through the owning Session and await `sessions.flush`. A flush with no participating listener fails the call, and listener failures propagate. Durability is the registered `session/flush` listeners' contract; the service neither opens a persistence handle nor reads stored events back to verify the write, so a listener that resolves without persisting is accepted without detection. A failed flush can leave the appended in-memory item observable for retry. No feedback operation reads stored events. `maxNoteBytes` is required and bounds note text by UTF-8 bytes; the Web Host composition sets `8192`. The package publishes the Host `messageFeedback.list`, `messageFeedback.put`, and `messageFeedback.delete` unary Remote contract through `TypertRemoteService` and `@Remote`; `command-feedback` publishes `sessionFeedback.record` the same way for Session-level remarks on live Sessions. The generated Cordis API below is the method-level authority.
+`put` 与 `delete` 只变更已解析的活跃 Session：通过所属 Session 追加，并等待 `sessions.flush`。没有监听器参与的 flush 会让调用失败，监听器失败会原样传播。持久性是注册的 `session/flush` 监听器契约；服务既不打开持久化句柄，也不回读存储事件核对写入，因此正常返回却未实际持久化的监听器会被接受而不会被察觉。flush 失败可能留下已追加的可观测内存条目以供重试。任何反馈操作都不读取存储事件。`maxNoteBytes` 为必填项，按 UTF-8 字节限制备注文本；Web Host 组合将其设为 `8192`。该包通过 `TypertRemoteService` 与 `@Remote` 发布 Host `messageFeedback.list`、`messageFeedback.put` 和 `messageFeedback.delete` 一元 Remote 约定；`command-feedback` 以同样方式发布面向 live Session 的 Session 级备注 `sessionFeedback.record`。下方生成的 Cordis API 是方法级权威。
 
-Plugin disposal closes operation admission and drains accepted per-Session queue work.
+插件释放会关闭操作接纳，并排空已进入各 Session 队列的工作。
 
-By default, [`session-log-deepseek`](../../packages/session/session-log-deepseek/README.md) carries feedback as part of the ordinary `dsh_session_log` suffix on subsequent eligible DeepSeek requests; a composition disables it with `enabled: false`. Recording feedback does not trigger an LLM request or a separate `dsh_feedback` upload. For non-DeepSeek routes, the [OTel backend](../../packages/session/session-telemetry-otel/README.md) can release the canonical prefix through recorded feedback. The command acknowledgement confirms recording and identifies the Session and anonymous user; it reports neither telemetry policy nor delivery.
+默认情况下，[`session-log-deepseek`](../../packages/session/session-log-deepseek/README.md) 会在后续符合条件的 DeepSeek 请求中，把反馈作为普通 `dsh_session_log` 后缀的一部分传送；组合可用 `enabled: false` 禁用它。记录反馈不会触发 LLM 请求，也不会单独上传 `dsh_feedback`。对于非 DeepSeek 路由，[OTel 后端](../../packages/session/session-telemetry-otel/README.md)可以将权威日志前缀释放至已记录的反馈。命令确认文本确认记录并标识 Session 与匿名用户，不报告遥测策略或投递结果。
 
-## Web surface
+## Web 界面
 
-[`@deepseek-ai/dsh-client-ui-message-feedback`](../../packages/client/ui-message-feedback) is the browser consumer. `@deepseek-ai/dsh-api-remotes` mounts the generated `messageFeedback` and `sessionFeedback` contributions, so the plugin calls `ctx.remote.messageFeedback` and `ctx.remote.sessionFeedback` and never touches the transport. Calls run under a retained Client reference that waits for the shared opening; the Remote resolves the wire id itself, so a stored ordinary Session is resumed by the Session controller rather than by a Typert lookup.
+[`@deepseek-ai/dsh-client-ui-message-feedback`](../../packages/client/ui-message-feedback) 是浏览器侧消费方。`@deepseek-ai/dsh-api-remotes` 挂载生成的 `messageFeedback` 与 `sessionFeedback` 贡献，因此该插件调用 `ctx.remote.messageFeedback` 与 `ctx.remote.sessionFeedback`，不接触传输层。调用在已保留的 Client 引用下执行并等待共享打开过程；Remote 自行解析 wire 上的 id，因此普通已存储 Session 由 Session 控制器恢复，而不是由 Typert 查找恢复。
 
-The controls are the `feedback` entry (order 10) of the `conversation.chat.assistant-actions` list slot, which `ui-conversation` declares and renders inside the finalized assistant message's IconActions row. `AssistantMessageNode` carries the optional `messageId` from the `assistant/message` event. The field is absent on interruption-frozen partials, and the render site skips the slot when it is absent. The strip renders once per turn, on the closing assistant message: the Host accepts every append-origin step message as a target, but earlier steps of a multi-step turn render tool rows rather than a rateable body, so the UI exposes a narrower set than the Host contract allows.
+控件是 `conversation.chat.assistant-actions` list slot 的 `feedback` 条目（order 10），该 slot 由 `ui-conversation` 声明，并渲染在已定稿助手消息的 IconActions 行内。`AssistantMessageNode` 携带来自 `assistant/message` 事件的可选 `messageId`。被中断冻结的部分输出没有该字段，渲染点在字段缺失时跳过该 slot。该操作栏每个 Turn 渲染一次，位于收尾的助手消息上：Host 接受每条 append-origin 步骤消息作为目标，但多步骤 Turn 中较早的步骤渲染的是工具行而非可评分正文，因此 UI 暴露的范围比 Host 约定允许的更窄。
 
-One `MessageFeedbackController` per Session backs every message control in that Session: a single `list` read seeds the whole transcript, deferred to first hover or focus rather than fired on mount. Each mutation sends the version that controller last observed as `ifVersion`; a `version-conflict` reply carries the authoritative item, so the controller reconciles from the reply instead of refetching. Mutations serialize per Session so a queued operation compares against the committed version. The injected `retract` operation rechecks the committed rating inside that queue and becomes a no-op after a concurrent change, so stale UI cannot bypass the dialog by recording a bare rating. A `connection/reset` refreshes only Sessions already read. A failed list read renders nothing beside the controls.
+每个 Session 一个 `MessageFeedbackController`，支撑该 Session 内所有消息的控件：一次 `list` 读取即填充整段对话，且延迟到首次 hover 或 focus 才发起，而非挂载时触发。每次变更把该 controller 最后观察到的版本作为 `ifVersion` 发送；`version-conflict` 响应携带权威条目，controller 据此对账而不重新拉取。变更按 Session 串行，排队操作与已提交版本比较。注入的 `retract` 操作会在该队列内重新检查已提交评分，并在并发变更后变为无操作，因此陈旧 UI 无法绕过弹窗记录裸评分。`connection/reset` 只刷新已读取过的 Session。列表读取失败时，控件旁不渲染任何内容。
 
-Either unrecorded rating opens the Session's feedback dialog, the `feedback-dialog` entry of `conversation.input.overlay`: the shared Modal card with seven category chips and a detail box. Submit puts the selected judgment carrying the chosen category and the trimmed description, or neither; success closes the dialog and shows the acknowledgement toast, while failure keeps the dialog and draft open and shows a warning toast. The same dialog opens for the Session from a bare `/feedback` — a decoration `ui-commands` routes as an `action` — and then records through `sessionFeedback.record`; `/feedback <text>` keeps the Host command path. Clicking a recorded rating retracts it without opening the dialog.
+任一未记录的评分都会打开该 Session 的反馈弹窗，即 `conversation.input.overlay` 的 `feedback-dialog` 条目：共用的 Modal 卡片，里面是七个分类标签和一个详情框。提交会 put 所选评分，带上所选分类与去除首尾空白的描述，两者也可都不带；成功会关闭弹窗并显示确认 toast，失败则保留弹窗与草稿并显示警告 toast。不带文本的 `/feedback`（`ui-commands` 以 `action` 路由的一个装饰）为 Session 打开同一个弹窗，随后通过 `sessionFeedback.record` 记录；`/feedback <text>` 仍走宿主命令路径。再次点击已记录的评分会直接撤回，不打开弹窗。
 
-## Boundaries and limitations
+## 边界与限制
 
-- The operation queue is process-local; exclusion of concurrent writers across processes belongs to Session ownership.
-- Deletion removes the current item, not earlier note text from the append-only log or an already delivered suffix.
-- A Session id the service cannot resolve rejects `list`, `put`, and `delete` instead of returning a business result; `list` has no message-feedback business failure code.
-- The projection retains every ratable assistant message id and every current item; there is no item-count or aggregate-byte cap. `maxNoteBytes` bounds only each note.
-- The Host contract records no authenticated actor or audit identity and therefore assumes a trusted caller boundary.
-- The Web controls appear in the chat view only. The trajectory and waterfall views render no feedback entry even though their assistant nodes carry the same `messageId`.
-- The Web controller does not consume feedback log events, so a second tab's rating becomes visible on reconnect or on the next conflict reply rather than immediately.
-- The dialog does not pre-check `maxNoteBytes`; an oversized description for a message fails on submit with `note-too-large` rather than while typing. A Session remark has no size bound, as the `/feedback` command never had one.
-- `sessionFeedback.record` serves live Sessions only and answers `session-not-found` otherwise; the dialog reports that failure when its Session retires while it is open.
+- 操作队列仅在进程内生效；跨进程并发写入的排除由 Session 所有权负责。
+- 删除只移除当前条目，不会抹除 append-only 日志或已投递后缀中的早先备注。
+- 服务无法解析的 Session id 会让 `list`、`put` 与 `delete` reject，而不是返回业务结果；`list` 没有消息反馈业务失败码。
+- 投影保留每个可评分 assistant 消息 id 与每个当前条目；没有条目数或聚合字节上限。`maxNoteBytes` 只限制每条备注。
+- Host 约定不记录已认证的 actor 或审计身份，因此假设调用方边界可信。
+- Web 控件只出现在对话视图。trajectory 与 waterfall 视图不渲染反馈条目，尽管它们的助手节点携带相同的 `messageId`。
+- Web 控制器不消费反馈日志事件，因此另一个标签页的评分要等到重连或下一次冲突响应才可见，不会立即出现。
+- 弹窗不预先校验 `maxNoteBytes`；针对消息的超长描述在提交时以 `note-too-large` 失败，而不是在输入过程中。Session 级备注没有大小上限，`/feedback` 命令从来也没有。
+- `sessionFeedback.record` 只服务 live Session，否则回答 `session-not-found`；弹窗打开期间 Session 退役时，弹窗会报告该失败。
 
-## Feedback in exported Session logs
+## 导出日志中的反馈
 
-This section is for consumers that select rated Sessions from exported logs. The [OTel backend](../../packages/session/session-telemetry-otel/README.md#use-this-package) owns the record fields and the feedback that releases a log prefix; the [session-telemetry subsystem](session-telemetry.md) owns deduplication, and [the redact waterfall](session-telemetry.md#session-telemetryrecord--waterfall) owns how exported `data` can differ from the canonical log. The feedback-specific `data` fields are:
+本节面向从导出日志中筛选已评价 Session 的使用方。记录字段以及哪些反馈释放日志前缀由 [OTel 后端](../../packages/session/session-telemetry-otel/README.md#use-this-package)负责；去重由[会话遥测子系统](session-telemetry.md)负责，导出的 `data` 与权威日志的差异由[脱敏 waterfall](session-telemetry.md#session-telemetryrecord--waterfall)负责。反馈特有的 `data` 字段如下：
 
-| Event | Target | `data` | Meaning |
+| 事件 | 评价对象 | `data` | 含义 |
 |---|---|---|---|
-| `feedback/record` | Whole Session | `text?`, `category?` | One immutable remark. `/feedback <text>` records only `text`; the Web dialog records the selected `category` and the entered `text`, each optional; a record with neither field is valid. |
-| `feedback/message-put` | One assistant message | `sessionId`, and `item` with `messageId`, `rating`, `note?`, `category?`, `version`, `createdAt`, `updatedAt` | Complete current value after a creation or edit |
-| `feedback/message-delete` | One assistant message | `sessionId`, `messageId` | Retraction of the current value |
+| `feedback/record` | 整个 Session | `text?`、`category?` | 一条不可变备注。`/feedback <text>` 只记录 `text`；Web 弹窗记录所选 `category` 和填写的 `text`，两者均可选；两个字段都缺失的记录也有效。 |
+| `feedback/message-put` | 一条 assistant 消息 | `sessionId`，以及含 `messageId`、`rating`、`note?`、`category?`、`version`、`createdAt`、`updatedAt` 的 `item` | 创建或编辑后的完整当前值 |
+| `feedback/message-delete` | 一条 assistant 消息 | `sessionId`、`messageId` | 撤回当前值 |
 
-Derive feedback with these rules:
+按以下规则推导反馈：
 
-1. When counting a Session's own feedback, exclude feedback events whose `seq` is below `session.seed_length`, which only seeded Sessions carry, and `feedback/message-*` events whose `data.sessionId` differs from the record's `sessionId`. Keep every other event, including the inherited prefix, for the rules below.
-2. Group `feedback/message-put` by `data.item.messageId` and `feedback/message-delete` by `data.messageId` within one Session; the event with the highest `seq` is the current value, and a `feedback/message-delete` there means no current feedback. Earlier puts remain as edit history.
-3. The rated reply is the append-origin `assistant/message` whose `data.message.id` equals `data.item.messageId`; in a seeded Session it can lie in the inherited prefix. Its `data.turn` identifies the turn, and the events up to it reproduce the conversation state.
+1. 统计 Session 自身的反馈时，排除 `seq` 小于 `session.seed_length`（仅 seeded Session 携带）的反馈事件，以及 `data.sessionId` 与记录 `sessionId` 不同的 `feedback/message-*` 事件。其他事件，包括继承前缀，都保留给后续规则使用。
+2. 在同一 Session 内，`feedback/message-put` 按 `data.item.messageId` 分组，`feedback/message-delete` 按 `data.messageId` 分组；`seq` 最大的事件为当前值，该事件为 `feedback/message-delete` 时表示当前没有反馈。较早的 put 保留为编辑历史。
+3. 被评价的回复是 `data.message.id` 等于 `data.item.messageId` 的 append-origin `assistant/message`；在 seeded Session 中它可能位于继承前缀。该事件的 `data.turn` 标识所属轮次，截至该事件的全部事件可以还原当时的对话状态。
 
-The services and events record no actor. Host plugins and runtime extensions can call `sessionFeedback.record` and `messageFeedback.put` or append these events directly, and Client plugins can call the same Remotes, so exported feedback fields can contain plugin-written state. Each appended feedback event of the Session itself also authorizes the release of the prefix that ends at it. Text content does not establish who wrote a value; recognition rules for specific plugins belong to the consumer's tooling.
+服务和事件都不记录操作者。Host 插件和运行时扩展可以调用 `sessionFeedback.record` 和 `messageFeedback.put`，或直接追加这些事件；Client 插件可以调用同样的 Remote。因此导出的反馈字段可能包含插件写入的状态。Session 自身每追加一个反馈事件，也会授权释放截至该事件的前缀。文本内容不能确定写入者；针对特定插件的识别规则由使用方的工具负责。
 
 <!-- BEGIN GENERATED cordis-surface (gen-cordis-catalog.ts) — do not edit between markers -->
 
@@ -325,7 +324,7 @@ The services and events record no actor. Host plugins and runtime extensions can
 
 ## Cordis API
 
-Generated from source by `scripts/gen-cordis-catalog.ts` (verified fresh by `pnpm run verify-cordis-catalog` in doc-sync; regenerate with `pnpm run gen-cordis-catalog`) — the language sides differ only in locale-specific paired document paths. Signature blocks use a `ts cordis-catalog` fence and keep the original source JSDoc; dispatch modes are defined in the [primer](../cordis-primer.md#dispatch-modes), and the framework-inherited `ctx` API lives in [cordis-api/inherited.md](../cordis-api/inherited.md).
+下面列出本子系统相关的 Cordis 服务与事件。方法调用方式见 [Cordis 核心 API](../cordis-api/context.md)。
 
 <a id="ctxmessagefeedback--messagefeedbackservice"></a>
 

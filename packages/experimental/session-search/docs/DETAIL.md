@@ -1,1 +1,1 @@
-![An agent answers a question about past work by searching earlier sessions and finding two matches](preview.svg)
+![智能体搜索历史会话，找到两条匹配，回答关于以往工作的问题](preview.zh.svg)

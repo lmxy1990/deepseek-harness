@@ -1,102 +1,101 @@
 ---
-description: "Canonical Session-log ratings, categories, and notes for finalized assistant messages."
+description: "在权威 Session 日志中保存已完成 assistant 消息的评分、分类与备注。"
 kind: "package-reference"
 ---
 
 # @deepseek-ai/dsh-message-feedback
 
-English | [中文](README.zh.md)
 
-## Summary
+## 概述
 
-This service records positive or negative ratings, an optional category from the fixed feedback taxonomy, and optional verbatim notes for finalized assistant messages. The canonical Session log owns every creation, edit, and deletion. All three operations resolve the wire `sessionId` to a live Session first: an attached Session answers directly, so a running subagent child is ratable, and an ordinary stored Session is resumed. Feedback is log-only and does not enter model history.
+本服务为已完成的 assistant 消息记录好评、差评、固定反馈分类表中的可选分类，以及可选的原样备注。每次创建、编辑和删除都由权威 Session 日志保存。三个操作都先把 wire 上的 `sessionId` 解析为活跃 Session：已挂载的 Session 直接返回，因此运行中的子会话也可评分，普通已存储的 Session 会被恢复。反馈仅写入日志，不进入模型历史。
 
-## Table of Contents
+## 目录
 
-- [Use this package](#use-this-package)
-- [Understand the implementation](#understand-the-implementation)
-- [Model Experience](#model-experience)
-- [Known Limitations and Deferred Work](#known-limitations-and-deferred-work)
-- [Dev Note](#dev-note)
+- [使用本包](#use-this-package)
+- [理解实现](#understand-the-implementation)
+- [模型体验](#model-experience)
+- [已知限制与延期工作](#known-limitations-and-deferred-work)
+- [开发备注](#dev-note)
 
 <a id="use-this-package"></a>
-## Use this package
+## 使用本包
 
-Mount `dsh-message-feedback` alongside `sessions` and `sessionProjections`. A composition serving Remote calls also needs the Session controller and its persistence stack for the configured `session` lookup. The Web bundle supplies the browser consumer and a note limit of 8192 bytes.
+将 `dsh-message-feedback` 与 `sessions`、`sessionProjections` 一起挂载。提供 Remote 调用的组合还需要 Session 控制器及其持久化栈来配置 `session` 查找。Web 组合提供浏览器消费方，并将备注上限设为 8192 字节。
 
-### Configuration
+### 配置
 
-| Field | Default | Meaning |
+| 字段 | 默认值 | 含义 |
 |---|---|---|
-| `maxNoteBytes` | required | Positive safe integer specifying the maximum UTF-8 byte length of one optional note. |
+| `maxNoteBytes` | 必填 | 单条可选备注的 UTF-8 字节上限，必须为大于零的安全整数。 |
 
-A supplied note must contain a non-whitespace character and fit the configured byte limit. Blank notes return `note-blank`; oversized notes return `note-too-large`. Accepted text is preserved exactly, including surrounding whitespace. Omitting a note clears it. Note validation precedes Session resolution, so an invalid note never loads one. A supplied category must be one of the [fixed feedback categories](../command-feedback/README.md#the-web-feedback-dialog); the Remote schema rejects any other value, and omitting the category clears it.
+提交的备注必须包含非空白字符，且不超过配置的字节上限。空白备注返回 `note-blank`；过长备注返回 `note-too-large`。通过校验的文本会完整保留，包括首尾空白。省略备注会清除它。备注校验先于 Session 解析，因此无效备注不会加载任何 Session。提交的分类必须是[固定反馈分类](../command-feedback/README.md#the-web-feedback-dialog)之一；Remote schema 拒绝其他值，省略分类会清除它。
 
-### Reading and changing feedback
+### 读取与修改反馈
 
-| Operation | Request | Success | Business failures |
+| 操作 | 请求 | 成功 | 业务失败 |
 |---|---|---|---|
-| `list` | Session id | Current items in creation order | None |
-| `put` | Session id, message, rating, optional note, optional category, expected version | Current item | Target not found, version conflict, invalid note |
-| `delete` | Session id, message, expected version | Item absent | Version conflict |
+| `list` | Session id | 按创建顺序返回当前条目 | 无 |
+| `put` | Session id、消息、评分、可选备注、可选分类、预期版本 | 当前条目 | 目标不存在、版本冲突、备注无效 |
+| `delete` | Session id、消息、预期版本 | 条目不存在 | 版本冲突 |
 
-Create with `ifVersion: null`; edit or delete with the returned version. Stale mutations return `version-conflict` and the current item. Each material put mints a fresh token and preserves the original creation time. A put that repeats the stored rating, note, and category is a no-op: it returns the same item without appending an event. Deleting an absent item succeeds regardless of the supplied version, without appending an event. Recreating a deleted item starts a new creation time and ordering position.
+创建时传入 `ifVersion: null`；编辑或删除时使用返回的版本。陈旧修改返回 `version-conflict` 及当前条目。每次实质 put 都生成新 token，并保留原始创建时间。重复已存评分、备注与分类的 put 是无变化操作：返回相同条目，不追加事件。删除不存在的条目始终成功，不受所传版本影响，也不追加事件。重新创建已删除条目会产生新的创建时间和排序位置。
 
-`put`, `delete`, and `list` carry the Session id in the request and resolve it themselves rather than through Typert's `session` lookup, which is Agent-bound and refuses a subagent child by design. An attached Session answers directly — a running or parked continuable subagent child included — and any other id goes to the [Session controller](../../api/session-controller/README.md), which resumes an ordinary stored Session. A child whose Agent has stopped stays unresolvable and rejects with that controller's `session/agent-busy`; the other codes are `session/not-found` for an unknown id, `session/writer-held` when another owner writes the Session, and `gateway/internal` when resuming fails. Resolution failures reject the call instead of returning a feedback business failure. An activated Session stays resident until the Host exits. `list` reads the resolved live Session's projection state and has no cold-storage path.
+`put`、`delete` 与 `list` 在请求中携带 Session id 并自行解析，不再经过 Typert 的 `session` 查找——该查找绑定 Agent，按设计会拒绝子会话。已挂载的 Session 直接返回，包括运行中或挂起但可续接的子会话；其余 id 交给 [Session 控制器](../../api/session-controller/README.md)，由它恢复普通的已存储 Session。Agent 已结束的子会话无法解析，会以该控制器的 `session/agent-busy` reject；其余错误码为未知 id 的 `session/not-found`、Session 被其他 owner 写入时的 `session/writer-held`，以及恢复失败时的 `gateway/internal`。解析失败会让调用 reject，而不是返回反馈业务失败。被激活的 Session 会常驻，直到 Host 退出。`list` 读取已解析活跃 Session 的投影状态，没有冷存储路径。
 
-Targets must be non-empty assistant messages produced by append-origin events. User messages, empty assistant placeholders, and replacement-origin messages return `target-not-found`. Feedback survives restart; a fork starts without owned feedback even when its inherited prefix contains parent feedback.
+目标必须是由 append 来源事件产生的非空 assistant 消息。用户消息、空 assistant 占位及 replacement 来源消息返回 `target-not-found`。反馈跨重启保留；fork 即使继承了包含父会话反馈的前缀，初始时也没有自有反馈。
 
 <a id="understand-the-implementation"></a>
-## Understand the implementation
+## 理解实现
 
-### Canonical log and durability
+### 权威日志与持久性
 
-`feedback/message-put` stores the owning Session id and complete item, including its version and timestamps. `feedback/message-delete` stores the owner and message id. Current state is derived from these events, ignoring other Session owners. Durable payloads are validated before use. No second feedback store exists.
+`feedback/message-put` 保存所属 Session id 及完整条目，包括版本和时间戳。`feedback/message-delete` 保存所属 Session 和消息 id。当前状态从这些事件推导，忽略属于其他 Session 的事件。持久化 payload 在使用前经过校验。不存在第二个反馈存储。
 
-`put`, `delete`, and `list` run against a live Session resolved for that call. `put` and `delete` append through `Session.append` and await `sessions.flush`; a flush without a participating listener fails the call and listener failures propagate. Durability is the registered `session/flush` listeners' contract: the service neither opens a persistence handle nor reads back stored events to verify their result. An ordinary stored Session is resumed by the Session controller during that resolution; the service never reads or writes a cold Session's storage directly and never folds events itself. `list` returns the final projection state of the resolved live Session. Every accepted change is an ordinary `session/event` on the live Session.
+`put`、`delete` 与 `list` 针对为该次调用解析出的活跃 Session 执行。`put` 与 `delete` 通过 `Session.append` 追加，并等待 `sessions.flush`；没有监听器参与时调用失败，监听器失败时异常传播。持久性由注册的 `session/flush` 监听器契约保证：服务既不打开持久化句柄，也不回读存储事件核对结果。普通已存储的 Session 在该解析过程中由 Session 控制器恢复；服务从不读取或写入冷 Session 的持久化存储，也不自行折叠事件。`list` 返回已解析活跃 Session 的最终投影状态。每次被接受的变更都是活跃 Session 上的普通 `session/event`。
 
-A per-Session queue serializes operations within one service instance. Disposal stops admission and drains admitted operations before releasing the service. Persistence failures reject instead of becoming business failures. A failed flush does not roll back an accepted event; callers can list and retry with its version. Successful no-op mutations also flush the current prefix.
+每个 Session 的队列在同一服务实例内串行化操作。销毁时停止接收操作并排空已接收操作，然后释放服务。持久化故障会 reject，而非变成业务失败。flush 失败不会回滚已接受的事件；调用方可以读取并使用其版本重试。成功的无变化修改也会 flush 当前前缀。
 
-### Source map
+### 源码地图
 
-| File | Role |
+| 文件 | 职责 |
 |---|---|
-| [`src/index.ts`](src/index.ts) | Remote service, payload validation, and live Session durability checks |
-| [`src/message-feedback-projection.ts`](src/message-feedback-projection.ts) | Package-internal `messageFeedback` Session projection: the pure `init`/`apply` fold of effective items and ratable assistant-message ids |
-| [`src/types.ts`](src/types.ts) | Requests, results, and Session event declarations; types only |
+| [`src/index.ts`](src/index.ts) | Remote 服务、payload 校验与活跃 Session 持久性检查 |
+| [`src/message-feedback-projection.ts`](src/message-feedback-projection.ts) | 包内私有 `messageFeedback` Session 投影：生效条目与可评分 assistant 消息 id 的纯 `init`/`apply` 折叠 |
+| [`src/types.ts`](src/types.ts) | 请求、结果和 Session 事件声明；仅类型 |
 
-See the [feedback subsystem](../../../docs/subsystems/feedback.md), [Session persistence](../../../docs/subsystems/persistence.md), and [browser consumer](../../client/ui-message-feedback/README.md) for their respective APIs.
+各自的 API 见[反馈子系统](../../../docs/subsystems/feedback.md)、[Session 持久化](../../../docs/subsystems/persistence.md)和[浏览器消费方](../../client/ui-message-feedback/README.md)。
 
 <a id="model-experience"></a>
-## Model Experience
+## 模型体验
 
-### Message feedback
+### 消息反馈
 
-#### What the model sees
+#### 模型看到什么
 
-Nothing. `feedback/message-put` and `feedback/message-delete` carry no surface placement, tool, prompt section, or model-facing context. Log export and delivery policies belong to their consumers.
+无。`feedback/message-put` 和 `feedback/message-delete` 不携带 surface 位置、工具、提示词段落或模型可见上下文。日志导出与投递策略由相应消费方负责。
 
-#### Token effect
+#### Token 影响
 
-Zero. Ratings, notes, and service results do not enter model requests.
+为零。评分、备注和服务结果不进入模型请求。
 
-#### KV Cache effect
+#### KV Cache 影响
 
-Independent. Feedback does not change the model request prefix.
+相互独立。反馈不改变模型请求前缀。
 
-## Known Limitations and Deferred Work
+## 已知限制与延期工作
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- **Log-only authority:** existing `message_feedback` sidecar data is neither read nor migrated. Those files remain untouched, but their feedback is unavailable through this service.
-- **Deletion retains history:** delete removes current feedback, not earlier ratings or notes from the append-only log; it is not a privacy-erasure operation.
-- **Live Session resolution:** `put`, `delete`, and `list` resolve the wire id themselves: an attached Session answers directly, and any other id goes through `ctx.sessionController`, whose optional service a composition may omit, leaving only attached Sessions addressable. A subagent child whose Agent has stopped cannot be resolved and stays unratable. A resumed Session stays resident until the Host exits. A `session/flush` listener that resolves without persisting its Session is accepted without detection.
-- **Trusted callers:** requests contain no authenticated actor or audit identity. Deployments must protect the Host gateway.
-- **Telemetry export:** for all users and providers, including `deepseek-official`, the shipped OTel backend in `FEEDBACK_ONLY` releases the complete canonical prefix only after new own explicit text feedback, rating, note, or category edits, or withdrawal appended to a live Session. The prefix includes context and verbatim notes; later records wait for the next feedback, feedback already in storage never authorizes capture, and `DISABLED` prevents capture. Deployments own redaction; see the [OTel export policy](../../session/session-telemetry-otel/README.md).
-- **Projection cost:** effective items and ratable assistant-message ids are host-only state of the `messageFeedback` Session projection the service registers at startup. The registry folds each committed event once; `put` checks its target against that state, and `put`, `delete`, and `list` read the existing items from it without scanning the log in the service. Nothing from this projection is added to client snapshots or Session summaries, and there is no cache or cold-read path.
-- **Retention:** `maxNoteBytes` limits one note, not aggregate log size or mutation count.
+- **仅日志具有权威性：**不读取或迁移现有 `message_feedback` 伴随数据。这些文件保持不变，但其反馈无法通过本服务访问。
+- **删除保留历史：**delete 移除当前反馈，不会从仅追加日志中清除更早的评分或备注；它不是隐私擦除操作。
+- **活跃 Session 解析：**`put`、`delete` 与 `list` 自行解析 wire 上的 id：已挂载的 Session 直接返回，其余 id 交给 `ctx.sessionController`，组合可以省略这个可选服务，此时只能访问已挂载的 Session。Agent 已结束的子会话无法解析，因而不可评分。被恢复的 Session 会常驻直到 Host 退出。`session/flush` 监听器若正常返回却未实际持久化 Session，服务不会察觉。
+- **受信任调用方：**请求不包含经过认证的 actor 或审计身份。部署方必须保护 Host 网关。
+- **遥测导出：**对于所有用户和提供方，包括 `deepseek-official`，随附 OTel 后端在 `FEEDBACK_ONLY` 模式下仅在追加到活跃 Session 的新的自身显式文本反馈、评分、备注或分类编辑、撤回后释放完整权威日志前缀。前缀包含上下文和原样备注；后续记录等待下一次反馈，已存储的反馈绝不授权捕获，`DISABLED` 阻止捕获。部署方负责脱敏；见 [OTel 导出策略](../../session/session-telemetry-otel/README.md)。
+- **投影成本：**生效条目与可评分 assistant 消息 id 是服务启动时注册的 `messageFeedback` Session 投影的 host-only 状态。注册表对每个已提交事件只折叠一次；`put` 以该状态校验目标，`put`、`delete` 与 `list` 从中读取既有条目，服务内不扫描日志。该投影不进入客户端快照或 Session summary，也没有缓存或冷读路径。
+- **保留量：**`maxNoteBytes` 只限制单条备注，不限制日志总大小或变更次数。
 
 <a id="dev-note"></a>
-### Dev Note
+### 开发备注
 
-The [package tests](tests/message-feedback.spec.ts) cover current-state and durable-history semantics; the [Loader composition](tests/loader-composition.spec.ts) verifies JSONL durability across a restart.
+[包测试](tests/message-feedback.spec.ts)覆盖当前状态与持久历史语义；[Loader 组合](tests/loader-composition.spec.ts)验证跨重启的 JSONL 持久性。

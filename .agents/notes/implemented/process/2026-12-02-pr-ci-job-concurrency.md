@@ -1,35 +1,34 @@
-# Agent Note: PR CI job concurrency ceiling
+# Agent Note: PR CI 作业并发上限
 
 Status: implemented
 
-English | [中文](2026-12-02-pr-ci-job-concurrency.zh.md)
 
-## Problem
+## 问题
 
-Pull-request checks queued independent jobs behind serialization introduced for resource planning rather than for data dependencies. The `node-compat` matrix allowed one leg at a time and waited for `publisher-isolated`; both publisher smokes were serialized by `max-parallel: 1`; and `windows-build` waited for `windows-publisher`. None of those edges carries an artifact or result into the dependent job. The Windows coverage split added a second shard lane under that layout, raising the planned peak to seventeen and increasing the queue delay. [ci-workflow.spec.ts](../../../../scripts/ci-workflow.spec.ts) owns the planned worker-job peak, but that guard is not a GitHub Actions scheduler; GitHub and Blacksmith runner availability remains outside repository control.
+PR 检查把相互独立的作业排在为资源规划而非数据依赖引入的串行关系之后。`node-compat` 矩阵一次只允许一条腿，并等待 `publisher-isolated`；两个 publisher smoke 被 `max-parallel: 1` 串行化；`windows-build` 等待 `windows-publisher`。这些依赖都没有向下游作业传递 artifact 或结果。Windows coverage 拆分在该布局下新增第二条分片通道，把计划峰值提高到十七个并增加了排队延迟。[ci-workflow.spec.ts](../../../../scripts/ci-workflow.spec.ts) 拥有计划中的 worker job 峰值，但该守卫不是 GitHub Actions 调度器；GitHub 与 Blacksmith 运行器可用性仍不受仓库控制。
 
-## Decision
+## 决策
 
-The planned peak in [ci-workflow.spec.ts](../../../../scripts/ci-workflow.spec.ts) rises from seventeen to twenty-one worker jobs. That ceiling counts the two publisher smokes, both compatibility legs, and the Windows build running beside the Windows publisher smoke in the existing phase model.
+[ci-workflow.spec.ts](../../../../scripts/ci-workflow.spec.ts) 中的计划峰值从十七个 worker job 提高到二十一个。该上限按现有阶段模型计入两个 publisher smoke、两条 compatibility 腿，以及和 Windows publisher smoke 并行的 Windows build。
 
-Concurrency-only serialization is removed from [ci.yml](../../../../.github/workflows/ci.yml) and [ci-windows.yml](../../../../.github/workflows/ci-windows.yml):
+从 [ci.yml](../../../../.github/workflows/ci.yml) 与 [ci-windows.yml](../../../../.github/workflows/ci-windows.yml) 中移除仅为并发而设的串行关系：
 
-- `publisher-isolated` sets `max-parallel: 2`, so its Linux and macOS smokes start together.
-- `node-compat` sets `max-parallel: 2` and no longer needs `publisher-isolated`, so both supported Node versions start with the other lanes.
-- `windows-build` no longer needs `windows-publisher`; the required `windows checks passed` verdict still needs both.
+- `publisher-isolated` 设置 `max-parallel: 2`，使 Linux 与 macOS smoke 同时启动。
+- `node-compat` 设置 `max-parallel: 2` 且不再依赖 `publisher-isolated`，使两个受支持 Node 版本与其他通道同时启动。
+- `windows-build` 不再依赖 `windows-publisher`；必需的 `windows checks passed` 判定仍同时依赖两者。
 
-Data dependencies remain: Linux artifact consumers wait for `build`; the Python runtime build waits for `plan` and `sdk-wheel`; coverage reports wait for their shards; and the Windows verdict waits for publisher, build, and native tests. Required verdicts still require the publisher and compatibility jobs. This note owns the current worker-job ceiling; the [PR artifact typechecks note](2026-10-05-pr-artifact-typechecks.md) records the earlier ceiling and remains active for its artifact-build decision, the [TypeScript 7 compiler note](2026-11-28-typescript-7-native-compiler.md) records the intermediate sixteen-job peak, and the [memory-limited benchmark note](../testing/2026-10-07-memory-limited-benchmarks.md) refers to this ceiling instead of a stale number.
+数据依赖保留：Linux artifact 消费者等待 `build`；Python runtime 构建等待 `plan` 与 `sdk-wheel`；覆盖率报表等待其分片；Windows 判定等待 publisher、build 与原生测试。必需判定仍要求 publisher 与 compatibility 作业。本 note 负责当前 worker job 上限；[PR artifact typechecks note](2026-10-05-pr-artifact-typechecks.md)记录早先上限，并继续为其 artifact 构建决策生效；[TypeScript 7 compiler note](2026-11-28-typescript-7-native-compiler.md)记录中间的十六个作业峰值；[内存受限基准测试 note](../testing/2026-10-07-memory-limited-benchmarks.md)改为引用本上限，而不是过期数字。
 
-## Alternatives considered
+## 考虑过的替代方案
 
-**Keep the serial edges and only raise the guard.** Rejected because the guard is inert at runtime; the queued jobs would still wait for independent jobs to finish.
+**保留串行依赖，只提高守卫。** 不采用，因为该守卫在运行时不起作用；排队的作业仍会等待独立作业结束。
 
-**Remove every `needs` edge.** Rejected because artifact and plan dependencies carry required inputs; only edges without data were removed.
+**删除所有 `needs` 依赖。** 不采用，因为 artifact 与 plan 依赖会传递必需输入；因此只删除了没有数据传递的依赖。
 
-**Raise the GitHub or Blacksmith runner-concurrency allocation.** Not repository state, and it does not remove dependencies that hide independent work. It remains a separate operator action for pool saturation.
+**提高 GitHub 或 Blacksmith 的运行器并发额度。** 这并非仓库状态，也不能消除掩盖独立工作的依赖；运行器池饱和仍需单独由运维处理。
 
-**Drop the ceiling guard.** Rejected because it bounds shared-runner load and makes the workflow topology reviewable; twenty-one is the new planned maximum.
+**取消上限守卫。** 不采用，因为该守卫限制共享运行器负载并使工作流拓扑可审查；新的计划最大值为二十一。
 
-## Consequences
+## 影响
 
-Independent publish, compatibility, build, and Windows jobs start together, so the check list no longer waits on concurrency-only dependencies. The stated maximum active worker jobs rises to twenty-one, and further additions must update the spec formula and shared-resource rationale. Necessary queues remain for artifact consumers, Python plan and wheel stages, coverage reports, and required verdicts. Queueing caused by actual runner availability is not changed by repository workflow edits.
+相互独立的发布、兼容性、构建与 Windows 作业同时启动，检查列表不再等待仅为并发而设的依赖。声明的最大活跃 worker job 提高到二十一个，后续新增必须更新 spec 公式与共享资源理由。artifact 消费者、Python plan 与 wheel 阶段、覆盖率报表及必需判定仍保留必要排队。实际运行器可用性造成的排队不会因仓库工作流改动而消失。

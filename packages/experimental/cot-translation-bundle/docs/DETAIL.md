@@ -1,1 +1,1 @@
-![An expanded Think row translated from Chinese into English, with a View original button](preview.svg)
+![展开的思考行从英文翻译成中文，并显示“查看原文”按钮](preview.zh.svg)

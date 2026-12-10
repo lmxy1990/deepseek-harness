@@ -1,122 +1,121 @@
 ---
-description: "Discover Windows applications, manage application consent, and observe or operate explicitly selected windows."
+description: "发现 Windows 应用、管理应用授权，并观察或操作明确选择的窗口。"
 kind: "package-reference"
 ---
 
 # @deepseek-ai/dsh-cua-windows
 
-English | [中文](README.zh.md)
 
-## Summary
+## 概述
 
-Discover Windows applications, obtain consent, then inspect and operate their windows through the shared [Computer Use API](../cua/README.md). Simulated keyboard and mouse input are available, including typing, pasting, key presses, individual key events, pointer movement, clicking, scrolling, and dragging. Application selection, window selection, accessibility observation, and foreground activation are separate actions. Use this page for Windows-specific semantics and safe interaction rules.
+通过共享的 [Computer Use API](../cua/README.md) 发现 Windows 应用、获取授权，然后观察和操作应用窗口。模拟键盘和鼠标输入已可用，支持文本输入、粘贴、按键、独立按下与抬起事件、鼠标移动、点击、滚动和拖拽。选择应用、选择窗口、读取辅助功能树和前台激活是彼此独立的动作。本页说明 Windows 平台的接口语义与安全交互规范。
 
-## Table of Contents
+## 目录
 
-- [Setup and configuration](#setup)
-- [Interface semantics](#interface-semantics)
-- [Interaction rules](#interaction-rules)
-- [Model Experience](#model-experience)
-- [Known Limitations and Deferred Work](#known-limitations-and-deferred-work)
+- [运行条件与配置](#setup)
+- [接口语义](#interface-semantics)
+- [交互规范](#interaction-rules)
+- [模型体验](#model-experience)
+- [已知限制与后续工作](#known-limitations-and-deferred-work)
 
 <a id="setup"></a>
-## Setup and configuration
+## 运行条件与配置
 
-Windows x64 Desktop and npm installations include the helper under `native/bin/win-x64`. In a native Windows source checkout, activation uses the .NET 10 SDK on PATH to build the helper for the current architecture under `native/bin/win-<arch>`. Set `helperPath` to the absolute path of an existing executable to use it instead, such as an ARM64 build on an installed Windows ARM64 Host. For a manual build, run `pnpm run build:native:x64` or `pnpm run build:native:arm64` in this package. To use the standalone win-x64 ZIP, extract the entire archive and point `helperPath` at its exe. The framework-dependent `build:native` output in `native/bin/local` requires a matching Windows .NET runtime and an explicit `helperPath`.
+Windows x64 的 Desktop 和 npm 安装包在 `native/bin/win-x64` 下自带 helper。在原生 Windows 的源码检出中，提供方启用时通过 PATH 中的 .NET 10 SDK 构建当前架构的 helper，输出到 `native/bin/win-<arch>`。`helperPath` 可指定现有 exe 的绝对路径，例如在已安装的 Windows ARM64 Host 上指向 ARM64 构建产物。手动构建时，在本包中执行 `pnpm run build:native:x64` 或 `pnpm run build:native:arm64`。使用独立 win-x64 ZIP 时，需要完整解压，并将 `helperPath` 指向其中的 exe。使用 `build:native` 生成的 `native/bin/local` 产物时，需要匹配的 Windows .NET 运行时，并显式配置 `helperPath`。
 
-`buildTimeoutMs` defaults to 300000, `connectTimeoutMs` to 600000, and `pollIntervalMs` to 25. Accessibility reads default to 2000 nodes and depth 25. Pass `maxElements` and `maxDepth` to override either limit for one read. The bundle loads this provider only on native Windows. When configured explicitly in WSL, `windowsPowerShellPath` defaults to `powershell.exe`. The WSL cache currently copies only the exe, so a multi-file publish cannot start from that cache.
+`buildTimeoutMs` 默认 300000，`connectTimeoutMs` 默认 600000，`pollIntervalMs` 默认 25。辅助功能树默认最多读取 2000 个节点、深度 25。一次读取可传入 `maxElements` 和 `maxDepth`。组合包仅在原生 Windows 上加载此提供方。显式在 WSL 中配置提供方时，`windowsPowerShellPath` 默认是 `powershell.exe`。目前 WSL 缓存只复制 exe，多文件发布目录不能直接从该缓存启动。
 
 <a id="interface-semantics"></a>
-## Interface semantics
+## 接口语义
 
-### Application discovery
+### 应用发现
 
-`cua.listApps()` aggregates applications from eligible visible top-level windows in the current Windows session. Name searches and empty `cua.findApps` queries return installed applications from the StartApps catalog, enumerated through AppsFolder. Window observations supplement those catalog entries with running state and known executable paths. The catalog may be incomplete; if an application is missing, ask the user for its location.
+`cua.listApps()` 从当前 Windows 会话中符合条件的可见顶层窗口聚合应用。名称搜索和空查询的 `cua.findApps` 返回通过 AppsFolder 枚举的 StartApps 目录中的已安装应用。窗口观察用于补充这些目录条目的运行状态和已知可执行文件路径。目录可能不完整；找不到应用时，可以询问用户其位置。
 
-Discovery results contain `id`, `identity: null`, and `isRunning`, with `name` in `listApps` and `displayName` in `findApps`. A window's ID comes from its explicit AUMID, then the package process AUMID, then the executable path. Only identical ID strings merge, using case-sensitive equality. Pass the returned ID unchanged to `cua.getApp`, or supply an existing absolute `.exe` path. Shell names, process names and executable metadata provide display labels; labels do not determine identity.
+发现结果包含 `id`、`identity: null` 和 `isRunning`；`listApps` 使用 `name`，`findApps` 使用 `displayName`。窗口 ID 依次取其显式 AUMID、打包应用的进程 AUMID、可执行文件路径。只有完全相同的 ID 字符串才合并，比较区分大小写。将返回的 ID 原样传给 `cua.getApp`，也可以传入现有 `.exe` 文件的绝对路径。Shell 名称、进程名和可执行文件元数据提供显示名称；显示名称不决定身份。
 
-`listApps` results have `isRunning: true`. In `findApps` results, `isRunning` indicates an associated window; a catalog application without a window reports `false`. Inaccessible windows or processes are omitted. Failure to read the application catalog fails name and empty `findApps` queries. `listApps` and explicit path selection do not read the application catalog. `cua.getState().apps` comes from `listApps()`.
+`listApps` 结果中的 `isRunning` 为 `true`。在 `findApps` 结果中，`isRunning` 表示存在关联窗口；目录中的应用没有窗口时返回 `false`。无法访问的窗口或进程会被忽略。应用目录读取失败时，按名称或空查询调用的 `findApps` 请求失败。`listApps` 和显式路径选择不读取应用目录。`cua.getState().apps` 来自 `listApps()`。
 
-`cua.findApps(query)` uses case-insensitive literal substring matching on display names, IDs, and known executable paths, or checks an absolute `.exe` path directly. `""` and `null` return all catalog applications. Nonempty queries must contain a non-whitespace character and use `maxAppMatches` (default 20); excessive matches return `AMBIGUOUS_APP`. Response-size and time limits apply to all queries.
+`cua.findApps(query)` 对显示名称、ID 和已知可执行文件路径做不区分大小写的字面子串匹配，或直接检查 `.exe` 绝对路径。`""` 和 `null` 返回目录中的全部应用。非空查询须包含非空白字符，并受 `maxAppMatches` 限制，默认 20；匹配过多时返回 `AMBIGUOUS_APP`。响应大小和时间限制适用于所有查询。
 
-### Application and window selection
+### 应用与窗口选择
 
-The first time a conversation selects an application without a saved grant, the approval card offers **Reject**, **Allow for this session**, and, when the profile can save grants, **Always allow**. **Always allow** is the primary button. Selecting it grants access across conversations in the same profile until revoked on the Computer Use plugin page. Pressing Enter in the approval details grants access for the current conversation.
+在当前会话中首次选择尚未授权的应用时，审批窗口提供“拒绝”和“本会话允许”。如果当前 profile 可以保存授权，窗口还会显示“始终允许”，并将它作为主按钮高亮。选择“始终允许”后，同一 profile 的其他会话可以访问该应用，直到用户在自动电脑操作插件页撤销授权。在审批详情区按 Enter 只允许当前会话访问。
 
-Application consent uses the [permission attributes](#permission-attributes) observed at selection. Versions and copies sharing an attribute can share consent regardless of executable location or signing. Permission equivalence does not merge discovery IDs, change launch targets or associate additional windows. A launcher and its runtime may share consent while remaining separate native application objects.
+应用授权依据选择时读到的[权限属性](#permission-attributes)。拥有共同属性的不同版本和副本可以共享授权，不区分可执行文件位置或签名。权限判等不合并发现 ID、不改变启动目标，也不关联额外窗口。启动器与实际运行程序可以共享授权，同时保留各自的原生应用对象。
 
-The approval card and permission list use the shared Computer Use presentation and copy, showing the application name and icon. The helper reads Shell artwork for packaged applications and executable artwork otherwise, falls back to the system's generic executable icon when artwork is unreadable, and reports no icon for a target that no longer exists. Reusing an application's consent within a conversation preserves its saved name and icon lookup target. Only an explicit **Always allow** choice saves a cross-conversation grant; existing session consent is not upgraded. Selecting an executable path retains that launch target even when its consent is shared with other copies.
+审批卡片和权限列表使用共用的自动电脑操作界面和文案，展示应用名称与图标。helper 对打包应用读取 Shell 图标，其他应用读取可执行文件图标；图标无法读取时使用系统通用可执行文件图标，目标已不存在时不提供图标。在同一会话内复用应用授权时，保留已保存的名称和图标查询目标。只有明确选择“始终允许”才保存跨会话授权，已有会话授权不会升级。选择可执行文件路径时保留该启动目标，即使它与其他副本共享授权。
 
-- `cua.getApp(id)` requests application consent and returns an App on success. It does not read accessibility state or activate the application. Stopped applications are launched through Explorer after consent.
-- `app.getWindows()` reads the application's current window list. One application can have multiple windows across multiple processes. Previously admitted HWNDs remain listed while valid, including hidden windows.
-- `app.getWindow(windowId)` returns a Window object without reading accessibility state. Pass the opaque window ID returned by the provider unchanged. Windows checks application association on first admission, then trusts the HWND while it remains valid; later observations and input do not compare target PIDs, process start times or application identities.
-- `window.getAccessibilityTree()` explicitly reads accessibility state. Element IDs belong to the current observation; reading another window of the same App replaces the facade's current snapshot. Do not mix elements or snapshots across windows.
-- An element that disappears during the read, as on a web page that is still rendering, becomes an indented `[One child could not be read.]` row without an element ID; a child list that can no longer be enumerated ends with `[Child list incomplete.]`. The raw `getState` result then sets `hasUnreadableElements: true`, and the remaining rows stay usable. Use a screenshot to inspect the missing contents. Only a window root that disappears fails the read with `STALE_SNAPSHOT`.
-- Pass `showDiff: true` on successive reads to receive UI Automation structure, property and text notifications for one window. The initial read and the first read after a cancellation return the observed tree. Changing the window or read options, reaching a traversal limit, or reading a tree with unreadable elements also returns the observed tree. Set `maxDiffNotifications` in the Windows provider configuration to limit distinct (event type, RuntimeId) pairs per read interval (default 50). When the count exceeds the limit or the nonempty summary reaches the current tree’s UTF-8 byte count, the first line reads `Diff too large. Showing the current tree instead.`, followed by the current tree within the requested traversal limits. A notification names the current element when available. A removal can identify a previous element. Providers can omit changes or report a whole container. Omit the option or pass `false` to read the current tree and stop listening. The helper can acknowledge connection close while unsubscription is queued on the UIA thread. It logs one diagnostic if removal fails.
-- Use `getActionSchema(action)` to query an action's parameter JSON Schema.
-- `window.getScreenshot()` captures that explicit window and does not read or replace its accessibility tree. Screenshots can remain usable when an accessibility read fails.
-- `app.launch()` requests a new application instance and waits for the selected application's HWND set to change or the launch wait limit to expire. A single-instance program may only activate its existing instance, and a launched instance may belong to another application ID.
-- `app.activate()` explicitly requests foreground activation. `app.show()` restores a default window without requesting activation; `window.show()` restores the named window. An absent default returns `WINDOW_NOT_FOUND`; an ambiguous default returns `AMBIGUOUS_WINDOW`.
+- `cua.getApp(id)` 请求应用授权，成功后返回 App。它不读取辅助功能树，也不激活应用。尚未运行的应用在授权后通过 Explorer 启动。
+- `app.getWindows()` 读取应用当前的窗口列表。一个应用可以跨多个进程拥有多个窗口。已接纳的 HWND 在有效期间保留在列表中，包括隐藏窗口。
+- `app.getWindow(windowId)` 返回 Window 对象，不读取辅助功能树。窗口 ID 是提供方返回的不透明字符串，请原样传递。Windows 在首次接纳时检查应用关联，之后在 HWND 有效期间信任该句柄；后续观察和输入不比较目标 PID、进程启动时间或应用身份。
+- `window.getAccessibilityTree()` 显式读取辅助功能树。元素 ID 属于当前观察；读取同一 App 的另一个窗口会替换门面当前使用的快照。不要跨窗口混用元素或快照。
+- 读取期间消失的元素（例如仍在渲染的网页）显示为缩进的 `[One child could not be read.]` 行，不带元素 ID；无法继续枚举的子项列表以 `[Child list incomplete.]` 结尾。此时原始 `getState` 结果设置 `hasUnreadableElements: true`，其余行仍可使用。缺失内容请通过截图查看。只有窗口根元素消失时，读取才以 `STALE_SNAPSHOT` 失败。
+- 连续读取同一窗口时传入 `showDiff: true`，可查看 UI Automation 的结构、属性和文本通知。首次读取、取消读取后的下一次观察、更换窗口或读取选项、树被截断、树中有未能读到的元素时，返回本次读到的树。Windows 提供方配置 `maxDiffNotifications` 限制两次读取之间的通知条数，默认 50 条，相同事件类型和 RuntimeId 只计一次。超过条数上限，或非空摘要的 UTF-8 字节数达到当前树的大小时，首行显示 `Diff too large. Showing the current tree instead.`，下一行起返回本次读取范围内的树。能定位到当前元素的通知会附上元素信息，删除通知可能带有旧元素的 ID。控件可能漏报变化，也可能只报告整个容器。省略该参数或传 `false` 可读取当前树并停止监听。关闭连接时，退订仍在 UIA 线程上排队也能收到关闭应答。退订抛错时，helper 记录一次诊断。
+- 通过 `getActionSchema(action)` 查询动作的参数 JSON Schema。
+- `window.getScreenshot()` 截取明确指定的窗口，不读取或替换辅助功能树。辅助功能读取失败时，截图仍可能可用。
+- `app.launch()` 请求启动应用的新实例，等待所选应用的 HWND 集合变化或启动等待时限到达。单例程序可能仅激活已有实例，启动的实例也可能归属于另一个应用 ID。
+- `app.activate()` 显式请求前台激活。`app.show()` 恢复默认窗口而不请求激活；`window.show()` 恢复指定窗口。没有默认窗口时返回 `WINDOW_NOT_FOUND`，无法唯一确定默认窗口时返回 `AMBIGUOUS_WINDOW`。
 
 <a id="permission-attributes"></a>
-### Permission attributes
+### 权限属性
 
-Selection supplies the existing authorization digest and optional AUMIDs and executable paths to the shared [consent matcher](../cua/README.md#permission-controls). Window, package and Shell-resolved AUMIDs occupy one attribute set and compare case-sensitively; executable paths occupy another and compare case-insensitively. Empty or unavailable values do not match. Names, icons, publisher signatures, installation directories and process ancestry do not contribute.
+选择应用时，向共享[授权匹配器](../cua/README.md#permission-controls)提供现有授权摘要和可选的 AUMID、可执行文件路径。窗口、打包应用和 Shell 解析的 AUMID 放在同一种属性集合中，比较区分大小写；可执行文件路径放在另一种集合中，比较不区分大小写。空值或不可用值不参与匹配。名称、图标、发布者签名、安装目录和进程祖先均不参与。
 
-The optional [Shell resolver](native/entry/ApplicationResolver.cs) queries a selected executable path's registered shortcut and selected windows on the STA thread. Its undocumented Windows 8+ interface can be unavailable; failed queries contribute no value and leave the other attributes usable. Application enumeration and window ownership never call it. There is no product-specific list.
+可选的 [Shell 解析器](native/entry/ApplicationResolver.cs)在 STA 线程查询所选可执行文件路径的注册快捷方式和所选应用的窗口。它使用未公开的 Windows 8+ 接口，接口可能不可用；查询失败不提供属性值，其他属性仍可使用。应用枚举和窗口归属不调用它。不维护产品特判名单。
 
-These attributes group permissions, not authenticated publishers. An application declaring an already authorized AUMID can share that grant. Missing shared attributes still require separate consent. See the [permission matching decision](../../../.agents/notes/implemented/architecture/2026-11-26-cua-permission-attributes.md) and [upgrade guide](../../../docs/upgrade-guide/v0.2.3-alpha.2/windows-cua-identities/guide.md).
+这些属性用于权限分组，不认证发布者。声明了已授权 AUMID 的应用可以共享该授权。没有共同属性时仍需分别授权。参见[权限匹配决策](../../../.agents/notes/implemented/architecture/2026-11-26-cua-permission-attributes.md)和[升级指南](../../../docs/upgrade-guide/v0.2.3-alpha.2/windows-cua-identities/guide.md)。
 
 <a id="interaction-rules"></a>
-## Interaction rules
+## 交互规范
 
-1. Check `cua.getCapabilities()` before choosing an operation. Accessibility and keyboard input are window-scoped on Windows; screenshots and pointer actions also require a Window object.
-2. Read an accessibility tree before using element IDs. Absolute pointer coordinates use pixels in the latest returned screenshot, relative to that window. `relative: true` uses integer thousandths from 0 to 999 after an appropriate AX observation or screenshot. Capture again after a resize.
-3. `pressKey`, `click`, and `drag` accept `ctrl` (or `control`), `alt`, and `shift`. Only `click` and `drag` accept `win`. With `useSystemInput: true`, keyboard and pointer input require the intended foreground window; explain any necessary focus change, explicitly activate the application or ask the user to focus the target, and observe again. Omitted or false posts window messages without changing foreground. Do not assume that selecting an App or Window changes focus.
-4. Treat `dispatched` as dispatch evidence, not confirmation of the intended effect. Observe the result before continuing. On a changed window, stale snapshot, timeout, or cancellation, do not blindly repeat input or switch to another window.
-5. Respect denial and revocation. After a reconnect, select the application again to obtain a fresh handle.
+1. 选择操作前先检查 `cua.getCapabilities()`。Windows 的辅助功能和键盘输入仅支持窗口作用域；截图和指针操作也必须使用 Window 对象。
+2. 使用元素 ID 前先读取辅助功能树。绝对指针坐标采用最近一次返回的截图像素，以该窗口为原点。`relative: true` 在相应的 AX 观察或截图之后使用 0 到 999 的整数千分比坐标。窗口尺寸变化后重新截图。
+3. `pressKey`、`click` 和 `drag` 都接受 `ctrl`（别名 `control`）、`alt` 和 `shift`。只有 `click` 和 `drag` 接受 `win`。使用 `useSystemInput: true` 时，键盘和指针输入要求目标窗口位于前台；解释必要的焦点切换，显式激活应用或让用户聚焦目标窗口，再重新观察。省略或传 false 则通过窗口消息投递，不改变前台。不要假定选择 App 或 Window 会改变焦点。
+4. `dispatched` 只表示分派情况，不证明预期效果已经发生。继续操作前先观察结果。窗口变化、快照过期、超时或取消后，不要盲目重放输入，也不要自动切换目标窗口。
+5. 用户拒绝或撤销授权后，应停止访问该应用。重新连接后需要重新选择应用以取得新句柄。
 
-In the Computer Use plugin details, **Allow requests to use the system mouse and keyboard** is off by default. Background window messages remain available. Turning it on allows explicit requests under the [profile’s system input policy](../cua/README.md#permission-controls).
+自动电脑操作插件详情页的「允许请求使用系统鼠标和键盘」默认关闭，后台窗口消息仍可使用。开启后，模型可以按[当前 profile 的授权策略](../cua/README.md#permission-controls)请求系统输入。
 
-`useSystemInput` selects the route for one `mouseMove`, `toggleMouse`, `click`, `drag`, `pressKey`, or `sendKeyEvent`. Omitted or false posts window messages to the selected window without changing foreground. True uses the system keyboard and mouse queue and requires the intended foreground window; system pointer actions also check the target window.
+`useSystemInput` 为一次 `mouseMove`、`toggleMouse`、`click`、`drag`、`pressKey` 或 `sendKeyEvent` 选择投递方式。省略或传 false 通过窗口消息投递给所选窗口，不改变前台。传 true 使用系统键盘和鼠标队列，要求目标窗口位于前台；系统指针操作还会检查目标窗口。
 
-`win.toggleMouse(button, direction)` sends one mouse button event at the current pointer. With `useSystemInput: true`, a down requires the selected window to be in the foreground and under the pointer, and an up releases the desktop button without switching focus or moving the pointer. Omitted or false posts window messages to the selected window. Release through the original Window object.
+`win.toggleMouse(button, direction)` 在当前指针位置发送一次鼠标按键事件。使用 `useSystemInput: true` 时，按下要求所选窗口位于前台且指针命中该窗口，松开释放桌面按钮，不切换焦点也不移动指针。省略或传 false 通过窗口消息投递给所选窗口。请通过原 Window 对象松开。
 
 <a id="model-experience"></a>
-## Model Experience
+## 模型体验
 
-### Explicit application and window operations
+### 明确指定应用与窗口的操作
 
-#### What the model sees
+#### 模型看到什么
 
-The program receives application and window identifiers, observations, and action results. Selection alone does not provide an accessibility tree. After a successful program, a reminder lists any held keys and buttons with their window and desktop input mode. While one connection holds a key or button, another connection can use different keys or buttons. Program failure, cancellation and reset request release in reverse dispatch order. At disconnect, the helper makes a final bounded release attempt. If it fails or times out, the helper silently discards that connection’s records.
+程序可以读取应用和窗口标识、观察结果及动作结果。仅执行选择操作不会提供辅助功能树。程序成功后，提醒会列出仍按住的键和鼠标按钮、所属窗口和桌面输入方式。一条连接持有按键或鼠标按钮时，其他连接仍可使用不同的键或按钮。程序异常、取消或重置时会请求按派发顺序的反序释放。断连时，helper 会在关闭时限内最后尝试一次。失败或超时后，它会静默丢弃这条连接的持有记录。
 
-#### Token effect
+#### Token 影响
 
-Process returned trees and screenshots in memory. In a CUA program, call `inspect(...values)` with the text or images to display.
+程序可以在内存中处理返回的树和截图。需要展示时，把选定的文字或图片传给 `inspect(...values)`。
 
-#### KV Cache effect
+#### KV 缓存影响
 
-Inspected results append to model history. Retaining an App, Window, or returned observation in the program preserves the existing prompt prefix.
+传给 `inspect` 的结果会追加到模型历史。在程序中保留 App、Window 或观察结果时，已有提示词前缀保持不变。
 
-## Known Limitations and Deferred Work
+## 已知限制与后续工作
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- Installed packages include only the win-x64 helper. On Windows ARM64, set `helperPath` to a [matching build](#setup).
-- `scroll` uses the system pointer for wheel input. It has no window-message route or `useSystemInput` option and does not request separate system-input approval.
-- Background input (`useSystemInput` omitted or false) does not support UWP applications for keyboard because their input threads cannot be attached, and does not support UI frameworks with mouse-in-pointer enabled (UWP, WPF, WinUI) for mouse; Chromium-based applications are known to work. Held modifier and multi-key combinations rely on window-message delivery and can be unreliable.
-- Drag checks the topmost window only at its starting point. An overlay from another application along the path or at the destination can receive the drop even while the selected window stays in the foreground.
-- Held-input reminders and cleanup use the helper's own dispatches. If you press the same key or button while the helper holds it, its next up can also interrupt your press.
-- Windows routes input through the desktop. After focus changes or the original window closes, a confirmed release means the desktop accepted the up. The original window may not receive the event. Releasing a held input does not check the current foreground window or lock state. The release uses the saved up event and reports `foregroundChanged: null` for an explicit up. If Windows refuses an explicit cleanup request, further CUA input for the task is blocked. Inspect the desktop before starting another task.
-- Cleanup of temporary input inside complete actions does not check each key or button release. If an input remains held after a failure, release it manually before continuing.
-- Stop Hosts using the same output directory before rebuilding to avoid locked files.
-- The Windows handshake requires a positive `maxClickHoldMs`. With zero, it fails with `INVALID_CONFIG` before ordinary clicks or status queries can run.
-- App-level accessibility is unavailable; select an explicit window before reading its tree.
-- If `getWindows()` is empty after launch, ask the user to open the required window.
-- UI Automation enumerates children one sibling at a time. When an element disappears, Windows can refuse to step past it, so its later siblings are replaced by `[Child list incomplete.]` until a fresh read.
+- 已安装的包仅自带 win-x64 helper。在 Windows ARM64 上，将 `helperPath` 指向[匹配架构的构建产物](#setup)。
+- `scroll` 通过系统指针发送滚轮输入，没有窗口消息路径，也不接受 `useSystemInput` 选项。滚动不会单独申请系统输入授权。
+- 后台输入（`useSystemInput` 省略或为 false）的键盘不支持 UWP 应用，因为无法附加其输入线程；鼠标不支持启用 mouse-in-pointer 的 UI 框架（UWP、WPF、WinUI），Chromium 系应用已知可用。按住修饰键和多键组合依赖窗口消息投递，可能不可靠。
+- 拖拽只检查起点处最上层的窗口。若其他应用遮住路径或终点，即使目标仍在前台，也可能把内容拖到其他应用。
+- 持有提醒和清理只依据 helper 自己派发的输入。如果你也按住同一个键或按钮，helper 之后发送的 up 可能打断你的按压。
+- Windows 通过桌面派发输入。焦点变化或原窗口关闭后，确认释放表示桌面接受了 up，原窗口可能收不到该事件。释放时直接发送保存的 up 事件，无需检查当前前台窗口或锁屏状态。显式 up 返回 `foregroundChanged: null`。若 Windows 在处理显式清理请求时拒绝 up，本任务不能继续使用 CUA。请先检查桌面，再开始新任务。
+- 清理完整动作内的临时输入时，helper 不检查每个按键或鼠标按钮的释放结果。操作失败后如有按键或按钮仍处于按下状态，请先手动释放。
+- 重新构建前请先关闭使用同一输出目录的 Host，避免文件被占用。
+- Windows 握手要求 `maxClickHoldMs` 为正整数。设为 0 会使连接以 `INVALID_CONFIG` 失败，连普通点击和状态查询也不可用。
+- 不支持应用级辅助功能；读取树前必须明确选择窗口。
+- 如果启动后 `getWindows()` 仍为空，请让用户打开所需窗口。
+- UI Automation 逐个兄弟节点枚举子项。元素消失后，Windows 可能拒绝越过它继续枚举，因此它之后的兄弟节点会被 `[Child list incomplete.]` 取代，直到重新读取。
 
 <a id="dev-note"></a>
-### Dev Note
+### 开发备注
 
-None.
+无。

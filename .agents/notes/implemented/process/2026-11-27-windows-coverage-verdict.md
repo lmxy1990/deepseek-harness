@@ -1,21 +1,20 @@
-# Agent Note: Require coverage through the Windows verdict
+# Agent Note: 通过 Windows 汇总检查要求覆盖率达标
 
 Status: implemented
 
-English | [中文](2026-11-27-windows-coverage-verdict.zh.md)
 
-## Problem
+## 问题
 
-Passing the Windows build and native process tests does not establish that each supported file meets its coverage threshold on Windows. A successful required check must not allow a pull request to merge while coverage is pending or after it fails.
+Windows 构建和原生进程测试通过，并不表示每个受支持文件在 Windows 上都达到了覆盖率阈值。覆盖率检查尚未完成或已失败时，拉取请求不能因为其他必需检查通过而获准合并。
 
-## Decision
+## 决策
 
-The [Windows workflow](../../../../.github/workflows/ci-windows.yml) makes both the `windows-coverage` matrix and `windows-coverage-report` direct dependencies of `windows checks passed`. The two shards run the tests; the report merges their results and enforces 100% coverage per file. This supersedes only the coverage exception in the [native Windows CI decision](2026-08-08-native-windows-pull-request-ci.md). The observational steps in the build job still report warnings without failing that job.
+[Windows 工作流](../../../../.github/workflows/ci-windows.yml)将 `windows-coverage` 矩阵和 `windows-coverage-report` 都列为 `windows checks passed` 的直接依赖。两个分片运行测试，报表作业合并结果并检查每个文件的覆盖率是否达到 100%。这项决策仅取代[原生 Windows CI 决策](2026-08-08-native-windows-pull-request-ci.md)中对覆盖率的例外处理。构建作业中的观察性步骤仍在失败时报告警告，不会使该作业失败。
 
-## Alternatives considered
+## 考虑过的替代方案
 
-**Require each coverage check separately in branch protection.** This also blocks a merge on coverage failure, but ties the ruleset to check names that include the Node version and shard numbers. With one stable verdict, changing these names does not require a ruleset update.
+**在分支保护中逐项要求覆盖率检查通过。** 这种方式也能在覆盖率失败时阻止合并，但会让规则集依赖包含 Node 版本和分片编号的检查名称。使用名称稳定的汇总检查后，这些检查改名无需修改规则集。
 
-## Consequences
+## 后果
 
-The verdict waits for coverage even when all other required Windows jobs have passed. If either shard fails, the verdict fails even if the report is skipped. If both shards pass but the report rejects a file’s coverage, the verdict also fails. The shard and report logs identify which check failed.
+即使其他必需的 Windows 作业均已通过，汇总检查也会等待覆盖率结果。任一分片失败，即使报表作业因此跳过，汇总检查也会失败。两个分片均通过但报表发现某个文件的覆盖率未达标时，汇总检查同样失败。分片和报表日志可用于定位失败的检查。

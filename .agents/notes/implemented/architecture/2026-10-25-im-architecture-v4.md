@@ -1,53 +1,52 @@
-# Agent Note: IM architecture in v4
+# Agent Note: v4 中的 IM 架构
 
 Status: implemented
 
-English | [中文](2026-10-25-im-architecture-v4.zh.md)
 
 ## Problem
 
-An IM integration has to answer three independent questions: what the platform delivered and what a session is allowed to do with it, which session should receive an incoming message, and how a running turn should be displayed in the chat. Combining routing and output rendering inside the core IM service forces every deployment onto a single routing strategy and a single platform payload builder, and requires modifying the core whenever a new slash command, routing strategy, or output format is needed.
+IM 集成需要解决三个相互独立的问题：平台投递了什么以及会话拥有哪些权限、入站消息应当路由给哪个会话、以及运行中的轮次应当如何在聊天中展示。如果将会话路由与输出渲染耦合在同一个核心服务中，每次部署都会被绑定到单一路由策略与单一平台的载荷构造逻辑，且新增斜杠命令、路由策略或输出样式都必须修改核心服务。
 
 ## Decision
 
-`@deepseek-ai/dsh-experimental-im` is a platform-neutral host: it admits and stores platform messages, hosts agent sessions, enforces chat bindings and publication receipts, and tracks turn activity. Routing, slash commands, background tasks, and turn output rendering are separate plugins.
+`@deepseek-ai/dsh-experimental-im` 是平台无关的宿主服务：负责接纳并存储平台消息、托管 agent 会话、执行聊天权限校验与发送回执记录，并跟踪轮次活动。会话路由、斜杠命令、后台任务与轮次输出渲染均由独立插件实现。
 
 ### The host
 
-[`ImService`](../../../../packages/experimental/im/src/index.ts) provides `ctx.im` (`sources`, `sessions`, `history`, `outputs`, `send`, `stream`, `format`, `bot`, `chat`, and `status()`) as defined in [`api.ts`](../../../../packages/experimental/im/src/api.ts). Intake ([`intake.ts`](../../../../packages/experimental/im/src/intake.ts)) resolves `satori/receive` only after both the message record and the event deduplication digest are persisted in `im_messages`, and the adapter acknowledges the platform event afterwards. Redelivering a `(bot, eventId)` the intake already recorded is the same delivery, so the record the first delivery stored stands and a payload that drifted from it is logged once; messages from chats that no admission rule provided through `ctx.im.sources` matches are neither stored nor emitted. The dispatch loop then runs the `im/message` waterfall for each admitted message—different chats in parallel, messages within the same chat sequentially in `seq` order—and records the outcome. Retention removes only expired settled records; pending messages and pending receipts remain until resolved.
+[`ImService`](../../../../packages/experimental/im/src/index.ts) 按照 [`api.ts`](../../../../packages/experimental/im/src/api.ts) 中的定义提供 `ctx.im`（`sources`、`sessions`、`history`、`outputs`、`send`、`stream`、`format`、`bot`、`chat` 与 `status()`）。接收模块（[`intake.ts`](../../../../packages/experimental/im/src/intake.ts)）在消息记录与事件去重摘要均持久化写入 `im_messages` 后才完成 `satori/receive`，随后适配器才向平台返回 ACK。已被接收层记录的 `(bot, eventId)` 再次投递就是同一次投递：首次投递写入的记录为准，载荷与它不同时只记录一次告警；不匹配任何经 `ctx.im.sources` 提供的接纳规则的聊天既不入库也不发出事件。派发循环随后对每条被接纳消息触发 `im/message` 事件链——不同聊天并行派发，同一聊天内按 `seq` 顺序串行派发——并记录处理结果。过期清理仅删除已完成的旧记录；处于待处理状态的消息与回执会一直保留，直到处理完成。
 
-Hosted sessions ([`sessions.ts`](../../../../packages/experimental/im/src/sessions.ts)) are keyed by an owner-defined string (`im:dispatcher` for the default dispatcher, or any key a plugin picks) with one active session per key, storing the composition, bindings, output renderer, and owner metadata on the record itself. `ensure` creates or updates the record, `deliver` persists a delivery intent (`steer`, `followup`, or `inject`) and deduplicates it against the session log before inserting into the agent inbox, `reset` disposes the agent and increments `generation` to issue a new `sessionId`, and `stop` cancels a running turn. Outbound sends go through [`send.ts`](../../../../packages/experimental/im/src/send.ts), where an optional `operationId` records a durable receipt (`confirmed`, `failed`, `uncertain`, or `partial`).
+托管会话（[`sessions.ts`](../../../../packages/experimental/im/src/sessions.ts)）以插件定义的键寻址（默认分派器使用 `im:dispatcher`，其它插件可使用任意键），每个键对应一个活动会话，组合配置、聊天绑定、输出渲染器与自定义元数据直接保存在会话记录中。`ensure` 创建或更新会话记录，`deliver` 在写入 agent 收件箱前先持久化投递意图（`steer`、`followup` 或 `inject`）并通过核对会话日志去重，`reset` 释放当前 agent 并递增 `generation` 以生成新的 `sessionId`，`stop` 取消正在运行的轮次。出站发送统一经过 [`send.ts`](../../../../packages/experimental/im/src/send.ts)，传入可选的 `operationId` 时会将发送结果记录为持久化回执（`confirmed`、`failed`、`uncertain` 或 `partial`）。
 
 ### Message routing and the default dispatcher
 
-`im/message` is a waterfall declared in [`api.ts`](../../../../packages/experimental/im/src/api.ts). Listeners registered with `{ prepend: true }` run before routing strategies—[`session-commands`](../../../../packages/experimental/im-session-commands/src/index.ts) uses this position so `/stop`, `/clear`, `/new`, `/status`, `/help`, and passthrough commands run before any strategy turns the message into model input. Routing plugins register in normal order and call `next()` when a message does not match their rules. When the admitting rule configures `dispatch`, the innermost fallback ([`dispatcher.ts`](../../../../packages/experimental/im/src/dispatcher.ts)) delivers any remaining addressed message to that rule's session (`key: 'im:dispatcher:<source id>'`, `owner: 'dispatcher'`), accumulating chat bindings as messages arrive and prefixing each message with `<im-chat key="…" source="…" type="…" />`; for a rule without `dispatch`, the fallback returns `ignored`. If a listener throws, the message remains `pending` for retry, so listeners must pass deterministic delivery ids and `operationId` values.
+`im/message` 是在 [`api.ts`](../../../../packages/experimental/im/src/api.ts) 中声明的事件链。使用 `{ prepend: true }` 注册的监听器先于路由策略运行——[`session-commands`](../../../../packages/experimental/im-session-commands/src/index.ts) 位于该位置，使 `/stop`、`/clear`、`/new`、`/status`、`/help` 与透传命令在任何策略将文本转为模型输入前直接执行。路由插件按普通顺序注册，遇到不属于自己的消息时调用 `next()` 向后传递。当接纳该消息的规则配置了 `dispatch` 时，最内层的兜底处理器（[`dispatcher.ts`](../../../../packages/experimental/im/src/dispatcher.ts)）会将未被认领且提及了机器人的消息投递给该规则的会话（`key: 'im:dispatcher:<source id>'`，`owner: 'dispatcher'`），随消息到达自动累积聊天绑定，并在每条消息前添加 `<im-chat key="…" source="…" type="…" />` 头部；规则未配置 `dispatch` 时则返回 `ignored`。如果监听器抛出异常，消息会保持 `pending` 等待重试，因此监听器必须使用确定性的投递 id 和 `operationId`。
 
 ### Session strategies
 
-Routing is a listener's decision: a plugin that wants one session per chat, one session per command, or one session per topic registers on `im/message` and hosts what it needs through `ctx.im.sessions`. The shipped bundle mounts `session-commands`, and the host's own dispatcher serves every rule that configures `dispatch`; no other listener claims a message.
+路由由监听器决定：希望按聊天、按命令或按话题划分会话的插件自行注册到 `im/message`，并通过 `ctx.im.sessions` 托管所需会话。随附的组合包挂载 `session-commands`，宿主自带的分派器服务每条配置了 `dispatch` 的规则；其余消息没有监听器认领。
 
 ### Output renderers
 
-The host aggregates agent events for each turn of a hosted session into an `ImActivity` snapshot, emits `im/activity`, and drives the renderer named by `spec.output` through `ctx.im.outputs` ([`outputs.ts`](../../../../packages/experimental/im/src/outputs.ts)). `output: 'none'` is the default, so a hosted session publishes only when the agent calls `im_send`, `im_reply`, or `im_send_file`; the shipped bundle registers no renderer, and a plugin that wants streamed progress registers one instead of changing the host.
+宿主将托管会话每轮的 agent 事件汇总为 `ImActivity` 快照，发出 `im/activity` 事件，并通过 `ctx.im.outputs`（[`outputs.ts`](../../../../packages/experimental/im/src/outputs.ts)）驱动会话 `spec.output` 指定的输出渲染器。`output: 'none'` 是默认值，托管会话仅在 agent 调用 `im_send`、`im_reply` 或 `im_send_file` 时发布内容；随附的组合包不注册任何渲染器，需要流式进度的插件自行注册，无需改动宿主。
 
 ### Platform layer
 
-Below `ctx.im` sit the vendored Satori packages: [`plugin-im-core`](../../../../vendor/im/core/src/index.ts) (protocol, per-mode element registry, transformation and fallback table, capability evaluation, degradation scoring, stream scheduler, and test conformance kit), [`satori-element`](../../../../vendor/im/element/src/index.ts) (element types and GFM markdown conversion), and the [`plugin-im-adapter-lark`](../../../../vendor/im/adapter-lark/src/bot.ts) and [`plugin-im-adapter-qq`](../../../../vendor/im/adapter-qq/src/bot.ts) adapters.
+`ctx.im` 之下是内置的 Satori 包：[`plugin-im-core`](../../../../vendor/im/core/src/index.ts)（协议、按模式的元素注册表、转换与回退表、能力评估、降级计分、流式调度器与一致性测试套件）、[`satori-element`](../../../../vendor/im/element/src/index.ts)（元素类型与 GFM Markdown 转换），以及 [`plugin-im-adapter-lark`](../../../../vendor/im/adapter-lark/src/bot.ts) 和 [`plugin-im-adapter-qq`](../../../../vendor/im/adapter-qq/src/bot.ts) 平台适配器。
 
 ## Alternatives considered
 
-**A single `ctx.imSessions` strategy service instead of the `im/message` waterfall.** Requiring the host to call a single strategy service prevents command plugins, custom command handlers, and routing strategies from composing in sequence, and forces platform adapters to wait on strategy injection before connecting. A waterfall allows pre-routing command listeners, routing plugins, and the default dispatcher fallback to compose in a deterministic order.
+**使用单一 `ctx.imSessions` 策略服务替代 `im/message` 事件链。** 由宿主调用单一策略服务会使斜杠命令插件、自定义命令插件与路由策略无法按顺序组合，并迫使平台适配器在连接前等待策略服务注入。事件链允许前置命令监听器、路由插件与默认分派会话按确定顺序协同工作。
 
-**Building platform card payloads inside the host.** Embedding one platform's card JSON and streaming schedule inside `dsh-im` couples every deployment to that platform and makes automatic turn streaming mandatory. Separating `im/activity` and `ctx.im.outputs` keeps platform-neutral rendering in a plugin that registers on that registry while allowing `output: 'none'` sessions to publish solely through explicit tool calls.
+**在宿主内部构造平台卡片载荷。** 将单一平台的卡片 JSON 构造与流式更新节奏写进 `dsh-im`，会把所有部署绑定到该平台，并使自动流式输出成为强制行为。拆分出 `im/activity` 与 `ctx.im.outputs` 后，平台无关的渲染逻辑留在注册到该注册表的插件中，同时允许 `output: 'none'` 的会话仅通过显式工具调用发言。
 
-**Streaming assistant text into the chat by default.** Automatically publishing every assistant turn conflicts with agents that use explicit `im_send`/`im_reply` calls to decide what to say and in which chat. Defaulting `output` to `'none'` keeps session hosting independent of turn rendering.
+**默认将助手文本流式发布到聊天。** 自动把每一轮文本发到聊天中，会与通过显式调用 `im_send`/`im_reply` 决定发言内容和目标聊天的 agent 产生冲突。将 `output` 默认设为 `'none'` 可保持会话托管与轮次渲染正交。
 
-**Splitting the `im_*` tools into a separate `tool-*` package.** Splitting them from the service that owns chat grants and publication receipts required duplicate internal contracts to pass session identity and permissions across packages. Registering the `im_*` tools in the host keeps each tool alongside the state it enforces.
+**将 `im_*` 工具拆分到独立的 `tool-*` 包中。** 把它们从管理聊天授权与发送回执的服务包中拆出，需要维护额外的跨包内部接口来传递会话身份与权限。将 `im_*` 工具注册在宿主中，使工具与其依赖的状态管理保持在同一包内。
 
 ## Consequences
 
-A deployment mounts `@deepseek-ai/dsh-experimental-im` together with the routing plugins and output renderers it needs. If no routing plugin matches a message and its admission rule configures no `dispatch`, the message is acknowledged, stored, and recorded as `ignored` in `ctx.im.status()`.
+部署按需挂载 `@deepseek-ai/dsh-experimental-im`、路由插件与输出渲染器。若没有任何路由插件认领消息且其接纳规则未配置 `dispatch`，被接纳的消息仍会完成 ACK、入库并在 `ctx.im.status()` 中记录为 `ignored`。
 
-Waterfall listeners are responsible for idempotency: because a throwing listener leaves the message `pending` for retry, plugins must supply deterministic delivery ids and `operationId` values so retries do not duplicate inbox insertions or outbound messages.
+事件链监听器需自行保证幂等性：监听器抛错会让消息保持 `pending` 并在后续重试，因此插件必须提供确定性的投递 id 和 `operationId`，避免重试时重复写入收件箱或重复发送消息。
 
-Verification: `packages/experimental/im/tests/{intake,dispatcher,sessions,send,outputs,activity,tools,store}.spec.ts` cover the host modules; `packages/experimental/im-session-commands/tests/commands.spec.ts` covers the commands plugin. See [IM storage unit identity in v4](2026-10-25-im-storage-unit-identity.md) for the three storage domain names (`im_messages`, `im_sessions`, `im_receipts`).
+验证：`packages/experimental/im/tests/{intake,dispatcher,sessions,send,outputs,activity,tools,store}.spec.ts` 覆盖宿主各模块；`packages/experimental/im-session-commands/tests/commands.spec.ts` 覆盖命令插件。三个持久化存储域（`im_messages`、`im_sessions`、`im_receipts`）的命名规则见 [v4 中的 IM 存储 unit 身份](2026-10-25-im-storage-unit-identity.md)。

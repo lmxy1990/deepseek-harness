@@ -1,20 +1,19 @@
 ---
 kind: upgrade-guide
-description: "Auxiliary LLM request purposes require producer-owned type declarations instead of a shared fixed union."
+description: "辅助 LLM 请求用途改为生产方拥有的类型声明，不再使用共享固定联合。"
 ---
 
-# Declare auxiliary LLM request purposes
+# 声明辅助 LLM 请求用途
 
-English | [中文](guide.zh.md)
 
-## Change
+## 变更
 
-`GenerateOptions.purpose` derives from the declaration-mergeable `LlmRequestPurposeMap` exported by `@deepseek-ai/dsh-llm/types`. The shared package no longer declares `compaction` or `session-title`. Plugins that construct auxiliary requests must load the producer's declarations or declare their own purpose. Existing runtime purpose strings keep their meaning.
+`GenerateOptions.purpose` 由 `@deepseek-ai/dsh-llm/types` 导出的可声明合并的 `LlmRequestPurposeMap` 派生。共享包不再声明 `compaction` 或 `session-title`。构造辅助请求的插件必须加载生产方的声明，或声明自己的用途。现有运行时用途字符串保持原有含义。
 
-## Migration
+## 迁移
 
-1. Import `@deepseek-ai/dsh-compaction-basic` for direct compaction requests, or `@deepseek-ai/dsh-session-title-llm` for title requests, using a type-only import when only the declaration is needed.
-2. For a plugin-owned purpose, augment `LlmRequestPurposeMap` from the plugin's public type entry. Map the purpose key to `true`:
+1. 直接构造压缩请求时导入 `@deepseek-ai/dsh-compaction-basic`，构造标题请求时导入 `@deepseek-ai/dsh-session-title-llm`；只需要声明时使用仅类型导入。
+2. 对插件拥有的用途，在插件公开类型入口中扩展 `LlmRequestPurposeMap`，将用途键映射到 `true`：
 
    ```ts
    import type {} from '@deepseek-ai/dsh-llm/types'
@@ -26,4 +25,4 @@ English | [中文](guide.zh.md)
    }
    ```
 
-3. Compile the plugin against the new package declarations. Confirm that its request accepts the declared purpose and rejects an undeclared key.
+3. 使用新包的声明编译插件，确认请求接受已声明用途，并拒绝未声明的键。

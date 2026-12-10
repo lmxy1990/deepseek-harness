@@ -1,41 +1,40 @@
-# Agent Note: Workspace registry startup filesystem work
+# Agent Note: Workspace 注册表启动的文件系统工作
 
 Status: implemented
 
-English | [中文](2026-12-01-workspace-startup-io.zh.md)
 
-## Problem
+## 问题
 
-`dsh web` serves the Session list only after `ctx.workspaceRegistry` starts, because the Session and Workspace controllers inject it. Registry startup lists every stored Session header through `sessionPersistence.list()` and canonicalizes each header's cwd. A local DSH home with 5,300 Sessions in about 730 project directories exposed two repeated costs. On a fresh JSONL backend, the root encoding check and the first listing each read the root, every project directory, and every Session directory. The registry then awaited `realpath` and `stat` for every header in turn, although Sessions outnumber their directories about seven to one.
+`dsh web` 只有在 `ctx.workspaceRegistry` 启动后才能提供 Session 列表，因为 Session 和 Workspace 控制器都注入它。注册表启动时通过 `sessionPersistence.list()` 列出每个已存 Session 的 header，并规范化每个 header 的 cwd。一份在约 730 个项目目录中保存 5,300 个 Session 的本地 DSH home 暴露了两处重复开销。在新建的 JSONL 后端上，根目录编码检查和首次列表各自读取一遍根目录、每个项目目录和每个 Session 目录。随后注册表对每个 header 依次等待 `realpath` 和 `stat`，而 Session 数量约为其目录数量的七倍。
 
-## Decision
+## 决定
 
-### One traversal for the first listing
+### 首次列表只遍历一次
 
-The root encoding check is the listing's own generation selection. Selecting a Session directory's generation already rejects an artifact of the other encoding and names that encoding's highest generation, so a passing selection of every directory is a passing check. A listing that starts the check returns the check's selection. A listing that finds the check already started by another operation awaits it and traverses again, because a traversal that began before the listing's pending-Session snapshot could miss a Session that materialized in between. The check result is memoized for the backend's lifetime, and failures follow the sequential project-then-directory order of `mapSessionDirectories`.
+根目录编码检查就是列表自身的 generation 选择。为一个 Session 目录选择 generation 时，已经会拒绝另一种编码的产物，并指出该编码中最高的 generation，因此对每个目录的选择都通过即检查通过。启动检查的那次列表直接返回检查的选择结果。如果列表发现检查已由其他操作启动，它会等待检查完成后再遍历一次，因为在列表的待定 Session 快照之前开始的遍历，可能漏掉在这期间实体化的 Session。检查结果在后端生命周期内缓存，失败顺序遵循 `mapSessionDirectories` 先项目后目录的顺序。
 
-### One resolution per distinct cwd per index pass
+### 每轮索引中每个不同 cwd 只解析一次
 
-`indexHeaders` resolves each distinct cwd once (`realpath`, then `stat` of the result) through a registry-owned limiter of `indexConcurrency` calls (default 4, the default libuv thread-pool size), then applies every result in header order without awaiting. Startup, each `sessionKnown` re-index, and each `readSessionHeader` re-index are separate passes, so a cwd created, removed, or re-pointed later is observed by the next pass. Classification is unchanged: no cwd, not a directory, does not resolve, and missing (`ENOENT` on a fully qualified cwd). Because results apply without awaiting, a re-indexed Session stays in `sessionIds` while its cwd resolves.
+`indexHeaders` 通过注册表持有的限流器，以 `indexConcurrency` 个并发调用（默认 4，即 libuv 线程池的默认大小）对每个不同的 cwd 解析一次（先 `realpath`，再对结果 `stat`），然后同步地按 header 顺序应用全部结果。启动、每次 `sessionKnown` 重新索引和每次 `readSessionHeader` 重新索引都是独立的一轮，因此之后创建、删除或重新指向的 cwd 会在下一轮被观察到。分类不变：没有 cwd、不是目录、无法解析，以及缺失（完全限定的 cwd 返回 `ENOENT`）。由于结果同步地应用，被重新索引的 Session 在其 cwd 解析期间仍留在 `sessionIds` 中。
 
-### Gate
+### 门禁
 
-[workspace-startup.bench.ts](../../../../benchmarks/session-corpus/workspace-startup.bench.ts) seeds 5,300 header-only Zstandard Sessions over 760 project directories, sized by a 1/rank weight with at least one Session each, groups them through one registry startup, and then removes 30 of the directories. One fresh built-worker process each times a cold `sessionPersistence.list()` and a registry startup over the initialized registry. The worker counts `readdir` calls under the persistence root and `realpath` calls under the project directories at `node:fs/promises` with `module.syncBuiltinESMExports()`, which reaches the built packages' live bindings without a production hook. The gate requires at most one read per directory (6,061), at most one `realpath` per cwd (760), and more than one `realpath` in flight. It records timings and peak RSS without budgets.
+[workspace-startup.bench.ts](../../../../benchmarks/session-corpus/workspace-startup.bench.ts) 在 760 个项目目录上写入 5,300 个只有 header 的 Zstandard Session，各目录的 Session 数按 1/rank 权重分配且至少为一个；随后通过一次注册表启动完成分组，再删除其中 30 个目录。各用一个新的已构建 worker 进程计时冷 `sessionPersistence.list()` 和在已初始化注册表上的注册表启动。worker 通过 `module.syncBuiltinESMExports()` 在 `node:fs/promises` 处统计持久化根目录下的 `readdir` 调用和项目目录下的 `realpath` 调用，这会作用于已构建包的实时绑定，无需生产代码钩子。门禁要求每个目录至多读取一次（6,061 次）、每个 cwd 至多一次 `realpath`（760 次），并且同时进行的 `realpath` 多于一个。计时和峰值 RSS 只记录，不设预算。
 
-## Alternatives considered
+## 考虑过的替代方案
 
-**A wall-clock budget.** Rejected: lane budgets are calibrated from hosted-CI medians, and the saved time on an idle runner is within whole-startup variance; call counts are deterministic and fail on the unfixed code.
+**墙钟预算。** 不采用：此通道的预算按托管 CI 的中位数校准，而在空闲 runner 上节省的时间处于整次启动的波动范围内；调用次数是确定的，并且在未修复的代码上失败。
 
-**A memo that outlives one pass.** Rejected: a cwd can be created, removed, or re-pointed after startup, and correct invalidation would need filesystem watching. The persistence check similarly does not retain its directory listing; only its pass or failure persists.
+**跨轮次保留的缓存。** 不采用：cwd 可能在启动后被创建、删除或重新指向，正确的失效需要文件系统监视。持久化检查同样不保留其目录列表，只保留通过或失败的结果。
 
-**Sequential resolution of distinct cwds.** Rejected: on the measuring machine, resolving 760 distinct cwds took a median of 255 ms sequentially and 83 ms with four calls in flight, against 3.2 s for 5,300 sequential per-header resolutions, under a load average above 40.
+**按顺序解析不同的 cwd。** 不采用：在测量机器上、负载均值高于 40 时，按顺序解析 760 个不同 cwd 的中位数为 255 ms，四个并发调用为 83 ms，而对 5,300 个 header 逐个顺序解析为 3.2 s。
 
-**Reusing a check started by another operation.** Rejected: that traversal may predate the listing's pending-Session snapshot and reopen the create-to-list visibility gap that `list()` closes.
+**复用由其他操作启动的检查。** 不采用：该遍历可能早于列表的待定 Session 快照，从而重新打开 `list()` 所关闭的创建到列表可见性缺口。
 
-**Removing the stub in the Session list case.** Rejected: that corpus names cwds under `/bench` that do not exist, so every resolution fails before `stat`, and its file already runs at its five-minute limit.
+**去掉 Session 列表用例中的桩。** 不采用：该语料的 cwd 位于不存在的 `/bench` 下，每次解析都在 `stat` 之前失败，而且该文件已经运行在五分钟上限附近。
 
-## Consequences
+## 后果
 
-On Apple M5 Pro with Node 26.5, on a shared machine with load averages of 17 to 40, five interleaved fresh-process rounds over the gate corpus measured cold `sessionPersistence.list()` at a median of 1,488 ms before and 1,051 ms after, and registry startup at 1,549 ms before and 1,018 ms after, with median startup process CPU falling from 2,367 ms to 1,700 ms and median peak RSS at 242.9 MB before and 242.4 MB after. Counted across the whole process, directory reads fell from 12,122 to 6,061, `realpath` calls from 5,300 to 760, and `stat` calls from 10,570 to 6,030. End to end, over a synthetic DSH home of 5,300 one-turn Sessions in 760 cwds, 30 of them missing, `dsh web` from process spawn to the browser's first `session.list` response returning all Sessions measured a median of 9,117 ms before and 7,287 ms after over 25 interleaved pairs, with the fixed build faster in 17 pairs and a paired median difference of 1,978 ms. Samples ranged from 4.2 s to 26.3 s, so the phase timings and call counts are the stronger evidence.
+在 Apple M5 Pro 和 Node 26.5 上、负载均值为 17 到 40 的共享机器中，对门禁语料交替运行的五轮新进程测量显示：冷 `sessionPersistence.list()` 的中位数从 1,488 ms 降到 1,051 ms，注册表启动从 1,549 ms 降到 1,018 ms，启动进程 CPU 时间的中位数从 2,367 ms 降到 1,700 ms，峰值 RSS 的中位数在修复前后分别为 242.9 MB 和 242.4 MB。按整个进程统计，目录读取从 12,122 次降到 6,061 次，`realpath` 调用从 5,300 次降到 760 次，`stat` 调用从 10,570 次降到 6,030 次。端到端测量在一个合成 DSH home 上进行，其中 760 个 cwd 下有 5,300 个单轮 Session，30 个 cwd 已不存在；`dsh web` 从进程启动到浏览器首次收到返回全部 Session 的 `session.list` 响应，在 25 组交替样本中，中位数从 9,117 ms 降到 7,287 ms，修复后的构建在 17 组中更快，配对差值中位数为 1,978 ms。样本范围为 4.2 s 到 26.3 s，因此阶段计时和调用次数是更有力的证据。
 
-The registry gains one configuration field, `indexConcurrency`. Exclusions: filesystem caches are warm, so cold means a fresh process; Sessions are header-only; no live Sessions are indexed; the gate bounds call counts and concurrency, not elapsed time.
+注册表新增一个配置字段 `indexConcurrency`。排除项：文件系统缓存是热的，因此“冷”指新进程；Session 只有 header；不索引活动 Session；门禁约束调用次数和并发，不约束耗时。

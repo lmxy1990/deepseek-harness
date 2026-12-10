@@ -1,74 +1,73 @@
-# Agent Note: Chat history prefetch and safe consumption
+# Agent Note: Chat 历史预取与安全消费
 
 Status: proposed
 
-English | [中文](2026-11-06-chat-history-consumption.zh.md)
 
 ## Problem
 
-With only a Load earlier button, readers must reach the beginning of loaded history before clicking. Prefetch can reduce interruption, but a request that starts in a suitable state can return during touch dragging, a navigation change, or a fold animation. History prepending must not change the existing fold driver or simulate momentum.
+只提供“加载更早”按钮时，读者必须到达已加载历史的开头再点击。提前请求可以减少中断，但请求发出时适合加载，不代表返回时适合前插：读者可能开始触摸拖动、切换导航目标，或者遇到折叠动画。分页不应为了前插历史改变已有折叠驱动或模拟惯性。
 
 ## Proposal
 
-Separate requesting history from consuming it. The Client Session retains at most one unconsumed page, and Chat decides whether and when to publish it. It retains the new page rather than an old window snapshot, so waiting does not block streaming at the tail. Class ownership and calls are described in the [technical details](2026-11-06-chat-history-consumption-details.md).
+将历史请求与消费分开。客户端 Session 最多保留一页未消费的数据，Chat 决定是否以及何时发布它。数据保存为新页而不是旧窗口快照，所以等待不阻止尾部流式输出。类与调用关系见[技术细节](2026-11-06-chat-history-consumption-details.md)。
 
-### Manual and automatic loading
+### 手动与自动加载
 
-A manual click retains one loading intent: consume an existing page, join an in-flight request, or request a page. Once data is available, the click bypasses automatic motion and input blockers: it uses the first paging anchor at the top, or captures the current reading anchor elsewhere with the paging anchor as fallback, and consumes through existing preservation without waiting for an animation callback. If neither anchor is available, consumption still proceeds without a position guarantee. The operation ends with consumption, confirmed exhaustion, or an explicit failure. A newer Turn jump, return to bottom, view closure, or other navigation or lifecycle change can cancel the earlier reading intent.
+手动点击保留一次加载意图：已有缓存就消费缓存，有在途请求就等待该请求，否则请求一页。数据可用后，点击绕过自动路径的动画和输入阻塞：在顶部使用首条分页锚点，其他位置采集当前阅读锚点并以分页锚点兜底，再通过既有保位路径消费，不等待动画回调。两个锚点都不存在时仍消费，但不保证位置稳定。该操作以消费、确认到头或明确失败结束。显式 Turn 跳转、返回底部、会话关闭等新的导航或生命周期变化可以取消原阅读意图。
 
-Automatic loading requests history after the reader leaves tail following and comes within two viewport heights of the history control. It reuses the existing 500ms reading sample, scroll completion, content commits, and size notifications, without another polling loop or IntersectionObserver. Detection can therefore wait until the next existing sample.
+自动加载在读者离开底部跟随、进入距历史控件两屏以内时请求。它复用已有 500ms 阅读采样及滚动结束、内容提交、尺寸通知，不新增轮询或 IntersectionObserver。代价是发现进入预取范围可能延后至下一次已有采样。
 
-A cached page and an intent to continue automatically are separate facts. Automatic loading falls back to a button on occasional conflicts instead of waiting for every state to recover. Touch and actual inner scrolling retain continuation so mobile readers need not click after every finger release.
+缓存是否存在与是否需要自动续接是两个事实。自动操作在低频冲突下退回按钮，不承诺等所有状态恢复；触摸与实际内层滚动仍保留续接，避免要求手机用户每次松手后再点击。
 
-| State when data is ready | Automatic intent | Manual intent |
+| 数据就绪时的状态 | 自动意图 | 手动意图 |
 |---|---|---|
-| Ordinary outer momentum, with other conditions satisfied | Consume with native browser anchoring | Consume through current-anchor preservation |
-| Stationary reading away from the top | Consume with existing reading preservation | Consume with existing reading preservation |
-| `scrollTop ≤ 0.5`, with other conditions satisfied | Reuse the paging anchor and correct once after prepend | Consume through current-anchor preservation |
-| Folding, revealing, or an existing follow animation | Keep the page and return to the button | Consume the available page through existing preservation |
-| A finger held down or actual inner scrolling | Retain intent before testing motion blockers; recheck afterward | Consume the available page through existing preservation |
-| A held mouse pointer, scrollbar dragging, or temporarily unavailable positioning | Keep the page and return to the button | Consume the available page; no anchor means no position guarantee |
-| Tail following resumes after automatic prefetch | Keep the page and cancel automatic consumption | The click has paused tail following |
-| Streaming continues at the tail | Does not itself block consumption | Does not itself block consumption |
+| 普通外层惯性，其他条件允许 | 浏览器原生锚定，消费 | 通过当前锚点保位消费 |
+| 非顶部静止阅读 | 既有阅读保位，消费 | 既有阅读保位，消费 |
+| `scrollTop ≤ 0.5`，其他条件允许 | 复用分页锚点，前插后补偿一次 | 通过当前锚点保位消费 |
+| 折叠、展开或已有跟随动画 | 保留缓存，退回按钮 | 数据可用即通过既有保位消费 |
+| 手指按住或实际内层滚动 | 优先于动画判断保留意图，结束后重查 | 数据可用即通过既有保位消费 |
+| 鼠标按住、滚动条拖动或定位能力暂不可用 | 保留缓存，退回按钮 | 消费可用页；没有锚点时不保证位置稳定 |
+| 自动预取后恢复底部跟随 | 保留缓存，取消自动消费 | 点击已暂停底部跟随 |
+| 底部继续流式输出 | 本身不阻止消费 | 本身不阻止消费 |
 
-After fallback, scrolling, animation completion, and content notifications cannot reactivate that cached page; only a click or explicit navigation can adopt it. Requests and unconsumed pages remain mutually exclusive: no duplicate request for a cached page and no timeout that forces insertion.
+退回按钮后，滚动、动画结束和内容通知都不能重新激活该缓存页；只有点击或显式导航可以采用它。请求和待消费页仍然互斥，不为缓存页重复请求，也不超时强行插入。
 
-### Position and status presentation
+### 位置与状态展示
 
-The actual conversation scrollport uses `overscroll-behavior-y: none` to suppress vertical boundary bounce and scroll chaining, without implementing a different momentum animation. An automatic prepend at the top reuses the existing paging-position record and correction calculation, applies it once, and releases it; manual consumption and stationary preservation retain their existing persistent lifetime. Both modes restore the screen position captured immediately before consumption with the same formula; they differ only in whether preservation remains active afterward. The one-shot path does not reconstruct intervening reader movement or restart momentum. Consumption completion also settles and clears the one-shot record when the visible Node order does not change; view closure or history failure discards it without applying it.
+会话实际滚动容器设置 `overscroll-behavior-y: none`，关闭纵向边界回弹和滚动传递，不实现另一套惯性动画。自动顶部前插复用既有分页位置记录和补偿计算，只应用一次并释放；手动消费和静止保位保持原有持续保位生命周期。两种模式用相同公式恢复消费前刚采集的屏幕位置，只区别于应用后是否继续保位。一次补偿不重建采集期间的读者移动，也不重新启动惯性。即使可见 Node 顺序未变化，消费完成也会结算并清除一次补偿记录；视图关闭或历史失败时直接丢弃，不再应用。
 
-The history control keeps the same height across states. Loading and Processing remain clickable to join the current request or consume the cached page; only confirmed exhaustion disables the button. A network request shows Loading earlier; an active consumption intent without a held input shows Processing; automatic fallback or a held input shows Load earlier; failure shows Retry loading; consuming the final page shows Start of conversation. The control is excluded from native anchoring. Session `historyWasPartial` records that this instance has displayed incomplete history and survives component remounts and reconnects; a short Session that opens complete has no history row.
+历史控件各状态保持同高。“正在加载”和“正在处理”仍可点击，以加入当前请求或消费缓存；只有确认到头才禁用按钮。网络请求显示“正在加载”；仍有消费意图且未按住输入时显示“正在处理”；自动回退或输入按住时显示“加载更早”；失败显示“重新加载”；最后一页消费完成后显示“已到会话开头”。控件不参与原生锚定。Session 的 `historyWasPartial` 记录本实例曾显示不完整历史，组件重挂载和重连保留此事实；首次打开即完整的短会话不添加历史行。
 
-### Scope and retained decisions
+### 范围与既有决策
 
-Do not add `flushSync` or change Conversation publication cadence, fold-batch targets, or ScrollFollow policy. Consumption admission reads only internal state and `scrollTop`; DOM geometry reads belong to distance confirmation and position correction. Do not add an independent persistent head-anchor controller, `batchShift`, or a per-frame compensator.
+不新增 `flushSync`，不改变 Conversation 发布节奏、折叠批次目标或 ScrollFollow 的跟随策略。消费准入只读内部状态和 `scrollTop`；DOM 几何读取留在距离确认和位置补偿处。不新增独立的持续开头锚点控制器、`batchShift` 或每帧补偿器。
 
-[One fold motion](../../implemented/architecture/2026-10-13-chat-single-fold-motion.md) and [group-tree exchanges](../../implemented/architecture/2026-10-11-chat-group-tree-exchanges.md) retain ownership of folding and grouping decisions; this proposal does not supersede them.
+[单一折叠运动](../../implemented/architecture/2026-10-13-chat-single-fold-motion.md)与[分组树交互段](../../implemented/architecture/2026-10-11-chat-group-tree-exchanges.md)仍拥有折叠和分组决策，本提案不取代它们。
 
 ## Alternatives considered
 
-**Prepend every response immediately and compensate continuously.** That makes pagination take over existing motion; this design corrects once at the top and waits or falls back on conflicts.
+**任意状态下数据到达即前插，再持续补偿。** 需要分页接管已有运动；本方案只在顶部补偿一次，冲突时等待或退回按钮。
 
-**Automatically wait for every unsafe state to recover.** That adds coordination obligations for occasional animations, navigation, and automatic continuation; retain touch continuation and manual completion, but return other automatic conflicts to the button.
+**所有不安全状态都自动等待恢复。** 增加低频动画、导航与自动续接的协调义务；保留触摸续接和手动完成，其他自动冲突退回按钮。
 
-**Remove staging entirely or discard conflicting pages.** Conflicts can start during a request, and the transport history cursor may already have advanced; retaining one page is simpler than rolling back that cursor.
+**完全取消暂存或直接丢弃冲突页。** 请求途中仍可能发生冲突，而且传输历史游标可能已经前移；保留一页比回滚游标更直接。
 
-**Disable loading whenever a Turn is running.** Readers still need history during long replies, so execution state cannot replace the current presentation conditions.
+**运行中的 Turn 禁止加载。** 长回复期间仍需阅读历史，运行状态不能代替当前界面的消费条件。
 
-**Separate IO prefetch wakeups and React synchronous-commit control.** Reuse existing sampling and publication, accepting sample latency; do not add commit scheduling without evidence of a concrete failure.
+**独立 IO 预取唤醒与 React 同步提交控制。** 复用已有采样和发布路径，接受采样延迟；没有具体失败证据时不增加提交调度机制。
 
 ## Acceptance criteria
 
-- Requests, staging, and consumption never duplicate a page request; tail streaming continues.
-- Ordinary events do not revive automatic fallback; touch, inner scrolling, and manual clicks retain their specified continuation.
-- Stationary and top-edge prepends preserve old content position; ordinary automatic momentum consumption adds no outer JS scroll write.
-- Failure, no progress, exhaustion, reconnect, and explicit navigation have defined outcomes without request loops or stale-page consumption.
-- Control states have equal height; existing fold-driver behavior is retained, and browser evidence identifies the current build, simulated inputs, and missing cases.
+- 请求、暂存与消费期间不重复取页；尾部流式继续更新。
+- 自动退回按钮后不会被普通事件恢复；触摸、内层滚动和手动点击保留约定的续接。
+- 静止和顶部前插保持旧内容位置；普通自动惯性消费不新增 JS 外层滚动写入。
+- 页面失败、无进展、到头、重连和显式导航均有明确结果，不循环请求或消费过期页。
+- 控件各状态同高；既有折叠驱动保持行为，真实浏览器验收区分当前构建、输入模拟和未覆盖情况。
 
 ## Risks
 
-One-shot correction restores a captured screen position rather than estimating reader velocity. Input or browser movement between capture and application can therefore affect the resulting motion; validation must cover the actual browser and input sequence. The shared formula does not add scroll-position deltas that could already include native anchoring. See the [technical risks](2026-11-06-chat-history-consumption-details.md#risks).
+一次补偿恢复采集的屏幕位置，不估算读者速度。采集到应用之间的输入或浏览器移动可能影响最终运动，因此需要验证实际浏览器和输入序列。共享公式不叠加可能已包含原生锚定的滚动位置增量。见[技术风险](2026-11-06-chat-history-consumption-details.md#risks)。
 
-CSS feature support alone does not establish that native anchoring can act. Automatic prefetch waits for the first size observation, and the 500ms sample can let fast scrolling reach the top first. The synchronous geometry read after insertion is a cost of one-shot correction; its call site alone does not prove that it adds no layout. Manual consumption without a usable anchor can move visible content. It can also establish persistent preservation during an already active touch gesture, constraining that gesture or its momentum until a new reading input releases the anchor; see the [manual paging limitation](../../../../packages/client/ui-chat/README.md#known-limitations-and-deferred-work).
+原生锚定适用性不能只由 CSS 支持检查保证。首次尺寸观察前不会自动预取；500ms 采样可能使高速滚动先到顶部。前插后的同步几何读取是一次补偿的成本，不能仅凭调用位置保证没有额外布局。没有可用锚点的手动消费可能移动可见内容。手动消费也可能在已有触摸手势进行中建立持续保位，约束该手势或其惯性，直到新的阅读输入释放锚点；见[手动分页限制](../../../../packages/client/ui-chat/README.md#known-limitations-and-deferred-work)。
 
-Audit and measurement are ongoing, so this record remains proposed. Earlier Chrome/Safari manual feedback and headless results from different iterations do not establish a complete matrix pass for the final source; actual scrollbar dragging, same-document reconnect, cross-platform input, and exceptional cleanup paths require separately attributed evidence.
+审计与测量尚在进行，本记录保持 proposed。此前 Chrome/Safari 手工反馈和不同迭代的 headless 结果不等同于最终源码的全矩阵通过；真实滚动条拖动、同页面重连、多平台输入和异常清理分支应按实际证据单独报告。

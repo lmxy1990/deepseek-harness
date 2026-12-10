@@ -1,37 +1,36 @@
 ---
-description: "The persisted SessionData service for compositions and maintainers creating, opening, forking, or debugging in-memory Session logs that the mounted session persistence backend stores."
+description: "面向组合与维护者的持久化 SessionData 服务说明，用于创建、打开、fork 或调试由已挂载会话持久化后端存储的内存 Session 日志。"
 kind: "package-reference"
 ---
 
 # @deepseek-ai/dsh-session-data-persisted
 
-English | [中文](README.zh.md)
 
-## Summary
+## 概述
 
-`dsh-session-data-persisted` lets Agents create new Sessions, resume stored Sessions for writing, read stored Sessions as snapshots, and start fork children with their complete inherited log. Each open Session keeps its events in memory, and the mounted session persistence backend stores them. Without a backend, created Sessions stay in memory and every open reports `SessionPersistenceNotFoundError`. Choose it for every composition that creates or resumes Agents; the shipped base and SDK bundles mount it. The main cost is one complete in-memory log per open Session.
+`dsh-session-data-persisted` 让 agent（智能体）创建新 Session、以写入方式恢复已存储 Session、以快照方式读取已存储 Session，并以完整继承日志启动 fork 子会话。每个打开的 Session 都把事件保留在内存中，由已挂载的会话持久化后端存储。没有后端时，创建的 Session 仅留在内存中，每次打开都报告 `SessionPersistenceNotFoundError`。每个创建或恢复 agent 的组合都应选择本包；随产品交付的 base 与 SDK bundle 会挂载它。主要代价是每个打开的 Session 在内存中持有一份完整日志。
 
-## Table of Contents
+## 目录
 
-- [Use this package](#use-this-package)
-- [Understand the implementation](#understand-the-implementation)
-- [Further Exploration](#further-exploration)
-- [Model Experience](#model-experience)
-- [Known Limitations and Deferred Work](#known-limitations-and-deferred-work)
-- [Dev Note](#dev-note)
+- [使用本包](#use-this-package)
+- [理解实现](#understand-the-implementation)
+- [进一步探索](#further-exploration)
+- [模型体验](#model-experience)
+- [已知限制与延期工作](#known-limitations-and-deferred-work)
+- [开发备注](#dev-note)
 
 -----
 
 <a id="use-this-package"></a>
-## Use this package
+## 使用本包
 
-Mount this service beside the session store and a persistence backend. The Agent factory and Session readers reach it as `ctx.sessionData`.
+在会话存储与持久化后端旁挂载本服务。Agent 工厂与 Session 读取方通过 `ctx.sessionData` 访问它。
 
-### When to choose it
+### 何时选择
 
-Choose it whenever a composition mounts the Agent loop, which injects `sessionData`. It is the shipped provider of the `SessionDataService` definition in [`dsh-session-data`](../../core/session-data/README.md). AgentLoop tests that need no storage can mount `MemorySessionDataService` from [`dsh-agent-loop-testkit`](../../test-support/agent-loop-testkit/README.md) instead.
+只要组合挂载了注入 `sessionData` 的 Agent 循环，就选择本包。它是 [`dsh-session-data`](../../core/session-data/README.md) 中 `SessionDataService` 定义的随产品交付提供方。不需要存储的 AgentLoop 测试可以改为挂载 [`dsh-agent-loop-testkit`](../../test-support/agent-loop-testkit/README.md) 的 `MemorySessionDataService`。
 
-### Minimal configuration
+### 最小配置
 
 ```yaml
 - name: '@deepseek-ai/dsh-session-store'
@@ -41,91 +40,91 @@ Choose it whenever a composition mounts the Agent loop, which injects `sessionDa
 - name: '@deepseek-ai/dsh-session-data-persisted'
 ```
 
-The service has no configuration fields. It does not inject `sessionPersistence`: every `create` and `open` call resolves `ctx.sessionPersistence` in the service's isolation domain at call time. A backend can therefore load, unload, or reload without reloading this service, and data created while no backend is mounted stays in memory only.
+本服务没有配置字段。它不注入 `sessionPersistence`：每次 `create` 与 `open` 调用都在调用时于服务所在的隔离域中解析 `ctx.sessionPersistence`。因此后端可以加载、卸载或重载而无需重载本服务；没有挂载后端时创建的数据仅留在内存中。
 
-### Create Session data
+### 创建 Session 数据
 
-`create(header, options)` validates the header, seed, and inherited cut, while `create(id, meta, options)` builds the header first; either form then asks the mounted backend for a write handle. Ordinary creation passes no events to the backend; the data writes its seed and any events appended before the Session enters the store at its first `flush()`. A fork child (`parentSource` present) gets its inherited marker appended, passes surface replay with the store's message projections, and gives the backend its complete log at creation, so an invalid fork log fails before anything is stored. A cancelled `signal` reaches the backend. Without a backend, `create` returns the same data class without a write handle; its `flush()` and `close()` do nothing.
+`create(header, options)` 校验 header、seed 与继承切点，而 `create(id, meta, options)` 先构建 header；两种形式随后都向已挂载后端申请写句柄。普通创建不向后端传递事件；数据在首次 `flush()` 时写入其 seed 以及 Session 进入 Store 之前追加的事件。fork 子会话（存在 `parentSource`）会追加继承标记，使用 Store 的消息投影通过 surface 回放，并在创建时把完整日志交给后端，因此无效的 fork 日志在存储任何内容之前就会失败。取消用的 `signal` 会传给后端。没有后端时，`create` 返回同一个数据类，但不带写句柄；其 `flush()` 与 `close()` 不做任何事。
 
-### Open stored Session data
+### 打开已存储的 Session 数据
 
-`open(id, { mode: 'write' })` takes the backend's write handle, reads the complete stored log, and closes an interrupted final turn with synthetic closers. It stores those closers before returning, so the returned data already matches storage. The data owns the handle until `close()`; `close()` is idempotent, and `flush()` and `close()` run in call order, so a failed flush does not block a later close. A read or repair failure releases the handle and rejects with the original error.
+`open(id, { mode: 'write' })` 获取后端写句柄，读取完整的已存储日志，并用合成结束事件关闭中断的最后一轮。它在返回前存储这些结束事件，因此返回的数据已与存储一致。数据在 `close()` 前拥有该句柄；`close()` 是幂等的，`flush()` 与 `close()` 按调用顺序运行，因此失败的 flush 不会阻塞之后的 close。读取或修复失败会释放句柄，并以原始错误拒绝。
 
-`open(id, { mode: 'read' })` reads the complete stored log, releases the read handle before returning, and keeps interrupted-turn closers in memory only; a reader never writes to storage. The result is a read-only snapshot (`ReadonlyPersistedSessionData`) whose `persistedEventCount` counts only the stored events and whose `append` rejects with `SESSION_DATA_READONLY`. A stored log that fails Session validation rejects with `SESSION_DATA_CORRUPT`, carrying the validation message and cause.
+`open(id, { mode: 'read' })` 读取完整的已存储日志，在返回前释放读句柄，并把中断轮次的结束事件仅保留在内存中；读取方从不写入存储。结果是只读快照（`ReadonlyPersistedSessionData`），其 `persistedEventCount` 只统计已存储事件，其 `append` 以 `SESSION_DATA_READONLY` 拒绝。未通过 Session 校验的已存储日志以 `SESSION_DATA_CORRUPT` 拒绝，并携带校验消息与原因。
 
-Both modes reject with `SessionPersistenceNotFoundError` from `dsh-session-persistence` when no backend is mounted or the backend reports the Session absent. Errors raised by the backend pass through unchanged.
+没有挂载后端或后端报告 Session 不存在时，两种模式都以 `dsh-session-persistence` 的 `SessionPersistenceNotFoundError` 拒绝。后端抛出的错误原样传出。
 
-### Fork Session data
+### 对 Session 数据执行 fork
 
-Created and opened data, writable or read-only, reaches the `sessionData` service of this service's isolation domain at call time. State reads are not a provider capability: `evaluateState(definition)` on any Session data folds the definition over that data's own log, starting from its `init`, and advances incrementally on later reads.
+创建和打开得到的数据，无论可写还是只读，都在调用时取得本服务所在隔离域中的 `sessionData` 服务。状态读取不是 provider 的职责：对任意 Session 数据调用 `evaluateState(definition)`，都会从定义的 `init` 起步，在该数据自己的日志上折叠，并在之后的读取中只推进新增事件。
 
-`fork(childId, { at, meta })` creates writable child data through `ctx.sessionData.create`, with this Session as the parent source and events `[0..at]` as the inherited prefix. For read-only data the shared parent prefix ends at `persistedEventCount` when that is smaller than `at + 1`, so in-memory closers are never shared. The fork rejects with `SessionForkError` code `INVALID_BOUNDARY` when `at` is not an event of the data, and with `SESSION_DATA_SERVICE_UNAVAILABLE` when the domain has no `sessionData` service.
+`fork(childId, { at, meta })` 通过 `ctx.sessionData.create` 创建可写的子数据，以本 Session 为父来源，以事件 `[0..at]` 为继承前缀。对只读数据，当 `persistedEventCount` 小于 `at + 1` 时，共享的父前缀止于 `persistedEventCount`，因此内存中的结束事件不会被共享。`at` 不是该数据的事件时，fork 以 `SessionForkError`（错误码 `INVALID_BOUNDARY`）拒绝；隔离域中没有 `sessionData` 服务时以 `SESSION_DATA_SERVICE_UNAVAILABLE` 拒绝。
 
 -----
 
 <a id="understand-the-implementation"></a>
-## Understand the implementation
+## 理解实现
 
 <details>
-<summary>Implementation internals — click to expand</summary>
+<summary>实现细节——点击展开</summary>
 
-This section explains how the service divides work with storage; the observable behavior is covered in [Use this package](#use-this-package).
+本节解释本服务如何与存储分工；可观察行为已在[使用本包](#use-this-package)中说明。
 
-### Design concept
+### 设计理念
 
-The service builds on the array-backed Session data in `dsh-session-data`. `ReadonlyPersistedSessionData` holds all persisted-data behavior: the creating context, an optional owned persistence write handle with a count of the events that handle already stores, `persistedEventCount` for data opened for reading, and the `fork` override, because forking needs the `sessionData` service of the creating context. `flush()` appends the unstored suffix, and a serial queue orders `flush()` and `close()`; both do nothing without a handle. The inherited `writable` flag separates the two kinds of instance: `PersistedSessionData`, which `create` and a write open return, only sets it. Crash repair runs above storage: the backend returns the physically valid log, and the service adds the interrupted-turn closers. After the Agent loop enters the Session into the store, the backend's `session/event` listener routes live events into the same write handle by Session id, so `flush()` covers only events appended before that point. Data keeps its creating context and resolves services in that isolation domain at call time, so it stays usable after this service's fiber reloads.
+本服务建立在 `dsh-session-data` 的数组支撑 Session 数据之上。`ReadonlyPersistedSessionData` 包含全部持久化数据行为：创建它的上下文、一个可选的自有持久化写句柄及该句柄已存储事件的计数、为读取而打开的数据的 `persistedEventCount`，以及对 `fork` 的覆写，因为 fork 需要创建上下文的 `sessionData` 服务。`flush()` 追加尚未存储的后缀，一个串行队列为 `flush()` 与 `close()` 排序；没有句柄时两者都不做任何事。继承来的 `writable` 标志区分两种实例：`create` 和写打开返回的 `PersistedSessionData` 只置位该标志。崩溃修复在存储之上运行：后端返回物理有效的日志，本服务添加中断轮次的结束事件。Agent 循环把 Session 放入 Store 之后，后端的 `session/event` 监听器按 Session id 把实时事件路由到同一个写句柄，因此 `flush()` 只覆盖该时刻之前追加的事件。数据保留其创建上下文，并在调用时于该隔离域中解析服务，因此本服务的 fiber 重载后数据仍可使用。
 
-`ReadonlyPersistedSessionData` and `PersistedSessionData` are defined in [`src/data.ts`](src/data.ts) and can be imported from the `@deepseek-ai/dsh-session-data-persisted/src/data.ts` subpath for implementation or test use. The plugin root exports only `PersistedSessionDataService`.
+`ReadonlyPersistedSessionData` 与 `PersistedSessionData` 定义在 [`src/data.ts`](src/data.ts)，实现或测试可从 `@deepseek-ai/dsh-session-data-persisted/src/data.ts` 子路径导入。插件根入口只导出 `PersistedSessionDataService`。
 
-### Source map
+### 源码地图
 
-| File | Role |
+| 文件 | 职责 |
 |---|---|
-| [`src/index.ts`](src/index.ts) | Plugin entry: `PersistedSessionDataService`, creation, and both open modes |
-| [`src/data.ts`](src/data.ts) | `ReadonlyPersistedSessionData` and its writable subclass `PersistedSessionData`: in-memory logs with forks and an optional owned write handle with ordered flush and close |
+| [`src/index.ts`](src/index.ts) | 插件入口：`PersistedSessionDataService`、创建与两种打开模式 |
+| [`src/data.ts`](src/data.ts) | `ReadonlyPersistedSessionData` 及其可写子类 `PersistedSessionData`：内存日志，支持 fork，带一个可选的自有写句柄，按序 flush 与 close |
 
 </details>
 
 -----
 
 <a id="further-exploration"></a>
-## Further Exploration
+## 进一步探索
 
-Read these pages when the package-level contract is not enough. They move from the Session data interfaces to the storage they reach.
+包级约定不够用时阅读以下页面。它们从 Session 数据接口延伸到其所访问的存储。
 
-- [Session data package](../../core/session-data/README.md) — the Session data interfaces, the service definition, incremental state evaluation, and fork at an event.
-- [Session persistence seam](../session-persistence/README.md) — the write and read handles this service opens.
-- [JSONL backend](../session-persistence-jsonl/README.md) — the shipped backend, its lazy materialization, and its live-event routing.
-- [Session persistence subsystem](../../../docs/subsystems/persistence.md) — backend-neutral storage semantics.
-- [Agent loop testkit](../../test-support/agent-loop-testkit/README.md) — the non-durable service for AgentLoop tests.
+- [Session 数据包](../../core/session-data/README.md)——Session 数据接口、服务定义、增量状态求值与按事件 fork。
+- [会话持久化 seam](../session-persistence/README.md)——本服务打开的写句柄与读句柄。
+- [JSONL 后端](../session-persistence-jsonl/README.md)——随产品交付的后端、其延迟物化与实时事件路由。
+- [会话持久化子系统](../../../docs/subsystems/persistence.md)——后端无关的存储语义。
+- [Agent 循环测试工具包](../../test-support/agent-loop-testkit/README.md)——供 AgentLoop 测试使用的非持久服务。
 
 -----
 
 <a id="model-experience"></a>
-## Model Experience
+## 模型体验
 
-Indirectly, through the interrupted-turn closers that `dsh-session` defines, which a write open stores and a read open adds in memory.
+通过 `dsh-session` 定义的中断轮次结束事件间接影响；写入打开会存储这些事件，读取打开则仅在内存中添加它们。
 
-#### KV Cache effect
+#### KV Cache 影响
 
-None of its own; closers append after the stored history, so the reusable request prefix stays intact.
+本身无影响；结束事件追加在已存储历史之后，因此可复用请求前缀保持不变。
 
-## Known Limitations and Deferred Work
+## 已知限制与延期工作
 
 <a id="known-limitations-and-deferred-work"></a>
 
-These limits define what the service does not yet own. They are current package constraints, not a task backlog.
+这些限制说明本服务尚未负责的内容。它们是当前包约束，不是任务积压。
 
-- **Live events reach storage through the backend, not through the data** — after the Session enters the store, the persistence backend's `session/event` listener stores each committed event; `flush()` writes only events appended before that point.
-- **Each open Session holds its complete log in memory** — both open modes read the whole stored log before returning.
-- **Memory-only data cannot be reopened** — without a backend, `open` reports `SessionPersistenceNotFoundError` even for a Session this service created.
+- **实时事件经由后端而非数据到达存储**——Session 进入 Store 后，持久化后端的 `session/event` 监听器存储每个已提交事件；`flush()` 只写入该时刻之前追加的事件。
+- **每个打开的 Session 在内存中持有完整日志**——两种打开模式都在返回前读取整个已存储日志。
+- **仅内存数据无法再次打开**——没有后端时，即使是本服务创建的 Session，`open` 也报告 `SessionPersistenceNotFoundError`。
 
 <a id="dev-note"></a>
-### Dev Note
+### 开发备注
 
 <details>
-<summary>Working context for maintainers — click to expand</summary>
+<summary>维护者的工作上下文——点击展开</summary>
 
-None.
+无。
 
 </details>

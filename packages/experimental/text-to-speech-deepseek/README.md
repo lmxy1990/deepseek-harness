@@ -1,86 +1,85 @@
 ---
-description: "Synthesize speech with the DeepSeek speech synthesis API, authenticated by the DeepSeek account or API key."
+description: "使用 DeepSeek 语音合成接口合成语音，以 DeepSeek 账号或 API Key 鉴权。"
 kind: "package-reference"
 ---
 
 # @deepseek-ai/dsh-text-to-speech-deepseek
 
-English | [中文](README.zh.md)
 
-## Summary
+## 概述
 
-This provider registers `deepseek-tts` with `text-to-speech` and sends each text to the DeepSeek speech synthesis API, `POST /v1/tools/tts`, which streams 24 kHz 16-bit mono PCM back. [`ctx.deepseekAuth`](../../account/deepseek-auth/README.md) authenticates each request with the DeepSeek account sign-in or, without one, the DeepSeek API key. Activation sends no text and contacts no service.
+此 Provider 向 `text-to-speech` 注册 `deepseek-tts`，把每段文本发送到 DeepSeek 语音合成接口 `POST /v1/tools/tts`，接口流式返回 24 kHz、16 位单声道 PCM。[`ctx.deepseekAuth`](../../account/deepseek-auth/README.md) 为每次请求提供鉴权：优先使用 DeepSeek 账号登录，没有登录时使用 DeepSeek API Key。启用时不发送文本，也不访问任何服务。
 
-## Table of Contents
+## 目录
 
-- [Use this package](#use-this-package)
-- [Understand the implementation](#understand-the-implementation)
-- [Further Exploration](#further-exploration)
-- [Model Experience](#model-experience)
-- [Known Limitations and Deferred Work](#known-limitations-and-deferred-work)
-- [Dev Note](#dev-note)
+- [使用此包](#use-this-package)
+- [理解实现](#understand-the-implementation)
+- [进一步探索](#further-exploration)
+- [模型体验](#model-experience)
+- [已知限制与后续工作](#known-limitations-and-deferred-work)
+- [开发备注](#dev-note)
 
 -----
 
 <a id="use-this-package"></a>
-## Use this package
+## 使用此包
 
-The [read-aloud bundle](../read-aloud-bundle/README.md) enables this row. The provider offers the voices `stella` (the default, a female voice) and `tide` (a male voice); `text-to-speech` chooses between them for each request. `idleTimeoutMs` (30,000) is the longest wait for the next audio bytes while a consumer is asking, the first bytes included. `providerId` (`deepseek-tts`) is the registration id that `text-to-speech` selects.
+[朗读 Bundle](../read-aloud-bundle/README.md) 启用这一行。Provider 提供 `stella`（默认，女声）和 `tide`（男声）两个音色；每次请求用哪一个由 `text-to-speech` 决定。`idleTimeoutMs`（30,000）是使用方等待下一段音频字节的最长时间，首段字节也计入。`providerId`（`deepseek-tts`）是 `text-to-speech` 选择的注册 id。
 
-The provider asks `ctx.deepseekAuth` for the account sign-in first and for the API key second, both bound to `/v1/tools/tts` under the origin of that credential's deployment. It is `ready` while either credential is configured and `unavailable` with `sign-in-required` while neither is. A deployment whose base URL points at a service without `/v1/tools/tts` fails each request as `service-unavailable`.
+Provider 先向 `ctx.deepseekAuth` 请求账号登录凭据，再请求 API Key，两者都绑定到该凭据所属部署 origin 下的 `/v1/tools/tts`。任一凭据已配置时为 `ready`，都没有时为带 `sign-in-required` 的 `unavailable`。部署的 base URL 指向没有 `/v1/tools/tts` 的服务时，每次请求以 `service-unavailable` 失败。
 
-The API bills each request by the characters submitted, where a Chinese character counts two, and accepts at most 10,000 such units per request, so the provider declares `maxCharacters: 5000`. The bundle details link DeepSeek's speech synthesis guide, which states the prices, in the UI language.
+接口按提交的字符数对每次请求计费，一个汉字计 2，并且每次请求最多接受 10,000 个这样的单位，所以 Provider 声明 `maxCharacters: 5000`。Bundle 详情以界面语言链接到 DeepSeek 的语音合成指南，其中列出价格。
 
 -----
 
 <a id="understand-the-implementation"></a>
-## Understand the implementation
+## 理解实现
 
 <details>
-<summary>Maintainer details — click to expand</summary>
+<summary>维护者细节 — 点击展开</summary>
 
-Each request carries `text`, `voice_id`, `format: "pcm"` and `filter_markdown: false`; the caller sends text that is already plain. Requests refuse redirects, and no request is retried, because every submitted character is billed.
+每次请求携带 `text`、`voice_id`、`format: "pcm"` 和 `filter_markdown: false`；调用方发送的已经是纯文本。请求拒绝重定向，并且不会重试，因为每个提交的字符都会计费。
 
-HTTP 401 is classified from the status alone: an account sign-in is invalidated through the authorization's `reject()` and the failure is `sign-in-required`; an API key fails as `api-key-invalid`. 400 and 413 map to `text-rejected`, 402 to `quota-exceeded`, 404 to `service-unavailable`, 408 and 504 to `timeout`, 429 and 503 to `rate-limited`, and any other status to `service-error`. A JSON body under status 200 is an error report. The service's error message is kept up to 200 characters from a body of at most 16 KiB.
+HTTP 401 只按状态码分类：账号登录凭据通过授权对象的 `reject()` 失效，失败为 `sign-in-required`；API Key 的失败为 `api-key-invalid`。400 与 413 对应 `text-rejected`，402 对应 `quota-exceeded`，404 对应 `service-unavailable`，408 与 504 对应 `timeout`，429 与 503 对应 `rate-limited`，其他状态码对应 `service-error`。状态码 200 下的 JSON 正文视为错误报告。从不超过 16 KiB 的正文中保留服务错误消息的前 200 个字符。
 
-Audio already yielded stays valid when a later pull fails. A body read that fails is `service-error`, a reply without audio is `service-error`, and a request that received no response is `service-unavailable`. The idle interval runs only while a pull is waiting, so a consumer that plays slower than synthesis does not time the request out. An account sign-out ends the request as `sign-in-required`, and the caller's cancellation ends it with the caller's reason. Failures log the endpoint path, status and the service's message with the `[text-to-speech-deepseek]` prefix, never the text or credentials.
+之后的拉取失败时，已经给出的音频仍然有效。读取正文失败为 `service-error`，没有音频的响应为 `service-error`，没有收到响应的请求为 `service-unavailable`。空闲计时只在有拉取等待时进行，所以播放比合成慢的使用方不会让请求超时。账号退出登录会以 `sign-in-required` 结束请求，调用方取消则以调用方给出的原因结束。失败时以 `[text-to-speech-deepseek]` 前缀记录 endpoint 路径、状态码和服务消息，不记录文本或凭据。
 
-Availability is re-inspected when a credential record or reference changes and when the account service is mounted or removed; the latest inspection wins, and disposal stops publication.
+凭据记录或引用变化时，以及账号服务挂载或移除时，会重新检查可用状态；以最新一次检查为准，销毁后停止发布。
 
 </details>
 
 -----
 
 <a id="further-exploration"></a>
-## Further Exploration
+## 进一步探索
 
-[Read-aloud subsystem](../../../docs/subsystems/read-aloud.md) · [Segment pacing decision](../../../.agents/notes/implemented/feature/2026-11-23-read-aloud-segment-pacing.md)
+[朗读子系统](../../../docs/subsystems/read-aloud.md) · [分段控速决策](../../../.agents/notes/implemented/feature/2026-11-23-read-aloud-segment-pacing.md)
 
 -----
 
 <a id="model-experience"></a>
-## Model Experience
+## 模型体验
 
-None, as synthesis reads text that was already produced and returns transient audio outside model requests.
+无，因为合成读取的是已经生成的文本，返回的临时音频不进入模型请求。
 
-#### KV Cache effect
+#### KV 缓存影响
 
-No effect; no model request, message, or Session event changes.
+没有影响；模型请求、消息和 Session 事件都不变。
 
-## Known Limitations and Deferred Work
+## 已知限制与后续工作
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- A reply that ends cleanly before all audio was sent cannot be told from a complete one, because the PCM stream carries no length. The service detects the language from the text and accepts no language choice. Speech rate cannot be changed.
+- 响应在音频没有发完时正常结束，无法与完整的响应区分，因为 PCM 流不带长度。语种由服务根据文本识别，不接受语种选择。不能调节语速。
 
 -----
 
 <a id="dev-note"></a>
-### Dev Note
+### 开发备注
 
 <details>
-<summary>Maintainer details — click to expand</summary>
+<summary>维护者细节 — 点击展开</summary>
 
-Tests run against `tests/service-double.ts`, a loopback double, with the real `DeepSeekAuth`. No test calls the production API. On 2026-11-23 the production endpoint answered an invalid `x-dsh-auth-token` as an invalid account token and a missing credential as a missing key, so it recognizes both credential kinds; a synthesis with a valid credential was not run from this repository.
+测试通过回环替身 `tests/service-double.ts` 配合真实的 `DeepSeekAuth` 运行。没有测试调用生产接口。2026-11-23 生产接口对无效的 `x-dsh-auth-token` 回答为无效的账号 token，对缺少凭据回答为缺少 key，说明它识别两种凭据；本仓库没有用有效凭据做过合成。
 
 </details>

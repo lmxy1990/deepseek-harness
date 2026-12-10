@@ -1,43 +1,42 @@
-# Agent Note: Right Sidebar drag restyle budget
+# Agent Note：右侧栏拖动样式重算预算
 
 Status: implemented
 
-English | [中文](2026-11-20-rightbar-drag-restyle-budget.zh.md)
 
-## Problem
+## 问题
 
-Dragging the right Sidebar beside a long transcript stalled for hundreds of milliseconds per frame. The Conversation body published measured widths as unregistered, inherited custom properties on an ancestor of the whole transcript, so every frame restyled every transcript element, even when the resolved content width did not change; later resize observers that read geometry forced that work synchronously. Existing browser benchmarks open, page, and stream a long Session, but none resizes it, so the regression had no gate.
+在长会话旁拖动右侧栏时，每帧会卡住数百毫秒。Conversation 主体把测得的宽度作为未注册、可继承的自定义属性写在整段记录的祖先元素上，因此即使解析后的正文宽度不变，每一帧也要重算整段记录所有元素的样式；随后读取几何值的 ResizeObserver 又迫使这些工作同步完成。现有浏览器基准覆盖打开、分页和流式输出长会话，但没有一个调整它的宽度，所以这一回归没有门禁。
 
-## Decision
+## 决定
 
-The [right Sidebar drag benchmark](../../../../benchmarks/rightbar-drag-browser/README.md) joins the serial browser inventory. It loads a 120-turn synthetic Session completely, opens the right Sidebar, and drags its handle 40 trusted 8px mouse steps outward and back in a 1680×1000 viewport, in two fresh scaffold worlds and browsers. At that width the transcript column stays below the 680px content-width floor, and each drag asserts it, so the drag changes the column but not the resolved content width.
+[右侧栏拖动基准](../../../../benchmarks/rightbar-drag-browser/README.md)加入串行浏览器清单。它完整加载一个 120 轮合成会话，打开右侧栏，在 1680×1000 视口中把拖拽条向外拖 40 个 8px 的真实鼠标步再拖回，在两个全新的脚手架环境和浏览器中各做一次。该宽度下正文列始终窄于 680px 的正文宽度下限，每次拖动都会断言这一点，因此拖动改变的是列宽，而不是解析后的正文宽度。
 
-The restyle ratio is a dimensionless count: the elements reported by every `UpdateLayoutTree` trace event during one drag, divided by the page's element count. The 1680px case budgets the upper median per direction at 1. A second case keeps the rendered column at 720px and crosses the hidden Session panel's reserve-room threshold. It budgets each direction at 0.10: a single transcript-wide recalculation matters even if it happens on only one of the 40 steps. Neither count scales with CPU speed, and no wall-clock endpoint is budgeted or passed to the scaling report.
+样式重算比值是一个无量纲计数：一次拖动期间所有 `UpdateLayoutTree` 追踪事件报告的元素数之和，除以页面元素数。1680px 用例按方向取上中位数，最多为 1。另一个用例让实际渲染的正文列保持 720px，同时跨越隐藏会话面板的空间预留阈值。其每个方向的比值不得超过 0.10：在 40 步中，即使只有一步重算整段记录的样式，也不能忽略。两种计数都不随 CPU 速度缩放；没有为墙钟终点设置预算，也不将其传给缩放报告。
 
-## Calibration
+## 校准
 
-Local Linux x64 Chromium samples, 40-step drags:
+本地 Linux x64 Chromium 样本，每次拖动 40 步：
 
-| Workload | Widen | Narrow |
+| 负载 | 加宽 | 缩窄 |
 |---|---:|---:|
-| 200 turns, before the width axis change | 1,479,947 / 28,895 = 51.2 | 1,909,568 / 28,895 = 66.1 |
-| 200 turns, after | 2,622 / 28,895 = 0.09 | 3,368 / 28,895 = 0.12 |
-| 120 turns, after (both samples) | 2,622 / 18,383 = 0.14 | 3,368 / 18,383 = 0.18 |
+| 200 轮，宽度轴改动前 | 1,479,947 / 28,895 = 51.2 | 1,909,568 / 28,895 = 66.1 |
+| 200 轮，改动后 | 2,622 / 28,895 = 0.09 | 3,368 / 28,895 = 0.12 |
+| 120 轮，改动后（两个样本相同） | 2,622 / 18,383 = 0.14 | 3,368 / 18,383 = 0.18 |
 
-The restyled count after the change is identical across samples and history lengths, so the ratio leaves more than five times headroom at 120 turns, while the pre-change behavior exceeds the budget fifty-fold. The case's first test replays these recorded values as its negative control.
+改动后重算的元素数在各样本和不同历史长度下完全相同，因此 120 轮时比值留有五倍以上余量，而改动前的行为超出预算五十倍。用例的第一个测试回放这些记录值作为负对照。
 
-In the 120-turn Chromium trace, 40 `Layout` events per direction ran inside script before the geometry-read fix and none afterwards. A second budget allows 20 script-nested layouts per drag: it rejects repeated synchronous layout without requiring every callback to be layout-free or penalizing normal reflow after script returns.
+在 120 轮负载的 Chromium 追踪中，几何读取修复前每个方向都有 40 次 `Layout` 发生在脚本执行期间，修复后均为 0 次。第二项预算允许每次拖动最多 20 次脚本内布局：它能拦住反复触发同步布局的回归，而不要求每个回调都没有布局，也不惩罚脚本返回后的正常重排。
 
-At 2560px with 120 turns and a 720px rendered column, the required benchmark traces the full drag against built Web artifacts, including the press and release. Before the fix, widening restyled 18,239 / 18,428 = 0.98974, failing the 0.10 budget. A diagnostic trace attributed 14,911 restyled elements to a single reserve-room flip. After the fix, widening restyled 380 / 18,428 = 0.02062 and narrowing restyled 379 / 18,428 = 0.02057. The Sidebar moved 80px each way, the column stayed at 720px, and the probe switched in both directions. The budget allows 1,842 restyles: nearly five times either passing count, but less than 40 updates of 82 elements even without the single large recalculation.
+在 2560px 视口中完整加载 120 轮、正文实际列宽固定为 720px 时，必需基准使用构建后的 Web 产物，追踪包含按下和松开鼠标的整个拖动过程。修复前，加宽方向的重算比值为 18,239 / 18,428 = 0.98974，超过 0.10 的预算。诊断追踪显示，仅一次预留状态翻转就重算了 14,911 个元素。修复后，加宽方向为 380 / 18,428 = 0.02062，缩窄方向为 379 / 18,428 = 0.02057。两个方向的侧栏都移动了 80px，正文列保持 720px，探针均发生翻转。预算允许重算 1,842 个元素，接近两个实测值的五倍；即使没有那次大幅重算，每步重算 82 个元素、连续 40 步也会超限。
 
-The fixed-column peak has an absolute budget of 512 elements in any one completed `UpdateLayoutTree` event. In a 120-turn local widening trace, 40 passes visited one element each, 40 visited three each, two visited four each, and one visited 212 (380 total). Restoring only inheritance of the dock probe's room value into the message flow in the same browser workload left the small buckets unchanged but replaced the 212-element peak with 14,911. The budget leaves more than twice the healthy peak without growing with the size of unrelated page content. A separate control with 600 total visits passes the cumulative budget either way: 200 passes of three pass the peak budget, one pass of 600 fails it.
+正文列固定时，单个完整 `UpdateLayoutTree` 事件最多可重算 512 个元素。在本地 120 轮的加宽追踪中，40 次各重算 1 个元素，40 次各重算 3 个，2 次各重算 4 个，1 次重算 212 个（累计 380 个）。在相同浏览器负载中，只恢复消息流对停靠探针空间标记的继承，小规模重算的分布不变，峰值却从 212 变为 14,911。预算为健康峰值留出两倍以上余量，且不随页面上无关内容的增多而放宽。另一组对照的累计计数同为 600，两者均满足累计预算：分成 200 次、每次 3 个满足峰值预算，集中在一次重算 600 个则失败。
 
-## Alternatives considered
+## 备选方案
 
-- Budget frame gaps or style milliseconds. Rejected for the gate: they need browser-runner calibration that does not exist yet, and they also include the transcript reflow at each new column width, which a resize legitimately pays. They remain diagnostics.
-- Add the drag to the manual `apps/web` performance lane. Rejected: that lane runs only on request, and this regression must fail CI.
-- Budget a viewport where the content width changes during the drag. Rejected: inherited width changes legitimately restyle descendants, so the count would measure the content width's consumers rather than the regression.
+- 为帧间隔或样式毫秒数设预算。门禁不采用：它们需要尚不存在的浏览器 runner 校准，而且还包含按每个新列宽重排正文的成本，这是缩放本应付出的。它们保留为诊断输出。
+- 把拖动加入 `apps/web` 的手动性能通道。不采用：该通道只按需运行，而这一回归必须让 CI 失败。
+- 选一个拖动中正文宽度会变化的视口设预算。不采用：继承的宽度变化本来就会重算后代样式，计数测到的会是正文宽度的使用者，而不是这一回归。
 
-## Consequences
+## 影响
 
-A regression that again publishes per-frame inputs to the transcript fails CI within one benchmark run, with no timing calibration. The case does not cap total layout or paint cost, nor does it cover window resizing, the Conversation's own width handles, or a docked Session panel, whose end reserve can change the content inset during a drag. Chromium's element counting may change across browser versions; an upgrade that moves the counts re-records the calibration values above and in the negative control.
+再次把逐帧变化的输入传给整段记录的回归会在一次基准运行内让 CI 失败，不需要任何计时校准。本用例不为布局或绘制的总成本设限，也不覆盖窗口缩放、Conversation 自身的宽度拖拽条，也不测量停靠的 Session 面板，因为它的末端预留可能在拖动中改变正文内边距。Chromium 的元素计数方式可能随浏览器版本变化；改变计数的升级需要重新记录上面的校准值和负对照中的值。

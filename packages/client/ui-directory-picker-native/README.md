@@ -1,92 +1,91 @@
 ---
-description: "Native directory-picker surface: provider of the directory.browser.native Component Factory, the renderless driver of the local Desktop or Host OS chooser for workspace-directory flows."
+description: "原生目录选择表面：directory.browser.native Component Factory 的提供者，即工作区目录流程中驱动本地 Desktop 或 Host 操作系统选择器的无渲染组件。"
 kind: "package-reference"
 ---
 
 # @deepseek-ai/dsh-client-ui-directory-picker-native
 
-English | [中文](README.zh.md)
 
-## Summary
+## 概述
 
-This package provides the native directory-picking surface as the reusable Component Factory `directory.browser.native`. Its renderless definition opens the operating system's own chooser on the local machine for each workspace directory request and reports one outcome: a picked path, a cancellation, or a failure. The web-app roster registers it in every browser; [`dsh-host-directory-picker-auto`](../../host/directory-picker-auto/README.md)'s browser half selects it and fills the three directory-flow holes declared by `ui-workspace` when the Host serves native picking.
+本包以可复用的 Component Factory `directory.browser.native` 形式提供原生目录拾取表面。它的无渲染定义在每次工作区目录请求时打开本地机器上操作系统自带的选择器，并回报唯一结果：拾取的路径、取消或失败。web-app 名册在每个浏览器里注册它；当 Host 提供原生拾取时，[`dsh-host-directory-picker-auto`](../../host/directory-picker-auto/README.md) 的浏览器半部选中它并填充 `ui-workspace` 声明的三个目录流程 slot。
 
-## Table of Contents
+## 目录
 
-- [Use this package](#use-this-package)
-- [Understand the implementation](#understand-the-implementation)
-- [Further Exploration](#further-exploration)
-- [Model Experience](#model-experience)
-- [Known Limitations and Deferred Work](#known-limitations-and-deferred-work)
-- [Dev Note](#dev-note)
+- [使用本包](#use-this-package)
+- [理解实现](#understand-the-implementation)
+- [进一步探索](#further-exploration)
+- [模型体验](#model-experience)
+- [已知限制与延期工作](#known-limitations-and-deferred-work)
+- [开发备注](#dev-note)
 
 -----
 
 <a id="use-this-package"></a>
-## Use this package
+## 使用本包
 
-Compose the web-app bundle only. Its roster already carries this Factory; the adaptive `directory-picker` row inside the bundle mounts a backend and the browser half of [`dsh-host-directory-picker-auto`](../../host/directory-picker-auto/README.md) selects this Factory on a host that resolves to `native`. Adding a concrete backend row beside the adaptive row fails loud (duplicate `directoryPicker` service). When a workspace add or picker flow opens a directory request, the user sees the operating system's folder dialog; the picked path is adopted by the workspace flow, and cancelling closes the dialog.
+只组合 web-app bundle。它的名册已经包含本 Factory；bundle 里的自适应 `directory-picker` 行负责挂载后端，[`dsh-host-directory-picker-auto`](../../host/directory-picker-auto/README.md) 的浏览器半部在解析为 `native` 的 Host 上选中本 Factory。在自适应行旁边再加一个具体后端行会立刻报错（`directoryPicker` 服务重复）。当工作区添加或选择器流程发起目录请求时，用户看到操作系统的文件夹对话框；拾取的路径被工作区流程采纳，取消则关闭对话框。
 
-In the local Electron application, this flow uses the narrow preload directory-picker bridge. Cancellation and failure never retry through the Host chooser. Ordinary Web uses the Host call; the separate browse composition always lists Host directories.
+在本地 Electron 应用中，此流程使用 preload 提供的窄目录选择接口。取消和失败都不会改用 Host 选择器重试。普通 Web 使用 Host 调用；独立的浏览组合始终列出 Host 目录。
 
-### When to choose it
+### 何时选择
 
-Choose this surface when the browser runs on the same machine as the Host, so an OS dialog can open there. Choose the [`-browse`](../ui-directory-picker-browse/README.md) surface when the browser is remote or in-process and no local chooser exists. Both provider Factories are always registered, and the adaptive picker's browser half chooses between them from host facts at boot; switching the interaction is not a composition change.
+当浏览器与 Host 运行在同一台机器上、操作系统对话框可以在那里打开时，选择此表面。当浏览器为远程或进程内、没有本地选择器时，选择 [`-browse`](../ui-directory-picker-browse/README.md) 表面。两个 provider Factory 永远都注册，由自适应选择器的浏览器半部在启动时依据 Host 事实二选一；切换交互方式不是组合改动。
 
-Access: the Factory definition is registered only while the current Peer may call `directoryPicker/pick`. The owner always has access. The package itself occupies no slot; without a selector such as the adaptive picker's browser half, the definition simply has no caller.
+访问控制：该 Factory 定义只在当前 Peer 可以调用 `directoryPicker/pick` 时注册。owner 始终有权限。本包自身不占用任何 slot；没有诸如自适应目录选择浏览器半部这样的选择器时，该定义只是没有调用方。
 
 -----
 
 <a id="understand-the-implementation"></a>
-## Understand the implementation
+## 理解实现
 
 <details>
-<summary>Implementation internals — click to expand</summary>
+<summary>实现细节——点击展开</summary>
 
-`ctx.slots.registerFactory()` installs the definition under the `remoteAccess.whenAccess('directoryPicker/pick', …)` grant; withdrawing the grant unregisters it and the next grant registers it again. The definition declares `DirectoryFlowOwnerProps` as its input props and `NativeFlowInjected` as its injected face, and takes the local Desktop preload bridge when present or the Host remote call otherwise. It arms once per rising `open` edge, so re-renders never launch a second chooser; settlements ride a ref so the answer reaches the owner's latest handlers. An unmount (HMR replacing the definition) discards the settlement wholesale: the wire carries no per-request abort, so the native chooser survives until answered and its answer lands nowhere. The node half is an empty `apply` that keeps the plugin on the host roster.
+`ctx.slots.registerFactory()` 在 `remoteAccess.whenAccess('directoryPicker/pick', …)` 授权内安装该定义；授权撤回即注销，下次授权再次注册。该定义以 `DirectoryFlowOwnerProps` 为入参 props、`NativeFlowInjected` 为注入面，存在本地 Desktop preload 桥时使用它，否则调用 Host。它在每个上升沿 `open` 时只武装一次，因此重渲染永远不会再拉起一个选择器；结算结果挂在 ref 上，让答复到达持有方最新的处理器。HMR（热模块替换）导致定义被替换时，卸载会整体丢弃结算：wire 没有按请求中止的机制，因此 Host 侧选择器会一直存活到被答复，而它的答复无处落地。node 半部是一个空 `apply`，让插件留在 Host 名单上。
 
 </details>
 
 -----
 
 <a id="further-exploration"></a>
-## Further Exploration
+## 进一步探索
 
-Read these pages when the picking surface is not enough. They move from the browser half to the host backend and the slots it fills.
+当拾取面不够用时阅读以下页面。它们从浏览器半部进入 Host 后端与它所填充的 slot。
 
-- [dsh-host-directory-picker-native](../../host/directory-picker-native/README.md) — the OS chooser backend this surface drives.
-- [ui-workspace](../ui-workspace/README.md) — declares the directory-flow slots and owns the picking conversation.
-- [ui-directory-picker-browse](../ui-directory-picker-browse/README.md) — the in-app browsing alternative for remote and in-process deployments.
-- [Web client architecture](../../../docs/subsystems/web-client.md) — how browser plugin rows load and register slots.
+- [dsh-host-directory-picker-native](../../host/directory-picker-native/README.md)——本表面驱动的操作系统选择器后端。
+- [ui-workspace](../ui-workspace/README.md)——声明目录流程 slot 并拥有拾取对话。
+- [ui-directory-picker-browse](../ui-directory-picker-browse/README.md)——面向远程与进程内部署的应用内浏览替代方案。
+- [Web 客户端架构](../../../docs/subsystems/web-client.md)——浏览器插件行如何加载并注册 slot。
 
 -----
 
 <a id="model-experience"></a>
-## Model Experience
+## 模型体验
 
-None, as the directory chooser is browser chrome; nothing here reaches a model request.
+无，因为目录选择器属于浏览器界面；本包中的任何内容都不会进入模型请求。
 
-#### KV Cache effect
+#### KV Cache 影响
 
-None; this package neither assembles nor sends a provider request.
+无；本包既不组装也不发送提供方请求。
 
-## Known Limitations and Deferred Work
+## 已知限制与延期工作
 
 <a id="known-limitations-and-deferred-work"></a>
 
 
-These limits define when the native chooser fits. They are current package constraints, not a general picker comparison or a task backlog.
+这些限制界定了原生选择器的适用时机。它们是当前包约束，不是通用选择器对比或任务积压。
 
-- **No cancellation of an open chooser** — the wire has no per-request abort, so a chooser already on the local display cannot be closed from the browser; a discarded settlement is ignored.
-- **Local carriers only** — the Electron dialog selects local paths; ordinary Web opens the Host chooser. Remote-browser and in-process deployments use the `-browse` composition. Platform failures surface through the owner's retryable folder dialog.
-- **Linux automatic selection** — without zenity or kdialog, the Host selects browse even in Desktop; the Electron dialog is not used.
+- **无法取消已打开的选择器**——wire 没有按请求中止的机制，因此已显示在本地的选择器无法从浏览器关闭；被丢弃的结算会被忽略。
+- **仅限本地承载**——Electron 对话框选择本地路径；普通 Web 打开 Host 选择器。远程浏览器与进程内部署使用 `-browse` 组合。平台失败经由持有方的可重试文件夹对话框呈现。
+- **Linux 自动选择**——缺少 zenity 或 kdialog 时，Host 即使在 Desktop 中也选择浏览模式，不使用 Electron 对话框。
 
 <a id="dev-note"></a>
-### Dev Note
+### 开发备注
 
 <details>
-<summary>Working context for maintainers — click to expand</summary>
+<summary>维护者的工作上下文——点击展开</summary>
 
-None.
+无。
 
 </details>

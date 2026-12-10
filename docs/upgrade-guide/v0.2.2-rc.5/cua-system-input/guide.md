@@ -1,20 +1,19 @@
 ---
 kind: upgrade-guide
-description: "CUA system input replaces the system-pointer option and approval setting."
+description: "CUA 系统输入选项取代系统指针选项和授权配置。"
 ---
 
-# CUA system input
+# CUA 系统输入
 
-English | [中文](guide.zh.md)
 
-## Change
+## 变更
 
-CUA replaces `useSystemPointer` with `useSystemInput`, the `systemPointer` capability with `systemInput`, and `requireSystemPointerApproval` with `requireSystemInputApproval`. macOS supports the option on `mouseMove`, `toggleMouse`, `click`, `drag`, `pressKey`, and `sendKeyEvent`. Explicit system clicks and drags send keyboard modifier down and up events as well as mouse events. Omitted or false retains the default input route. Windows does not expose this capability yet.
+CUA 将 `useSystemPointer` 改为 `useSystemInput`，能力字段 `systemPointer` 改为 `systemInput`，配置项 `requireSystemPointerApproval` 改为 `requireSystemInputApproval`。macOS 的 `mouseMove`、`toggleMouse`、`click`、`drag`、`pressKey` 和 `sendKeyEvent` 支持此选项。显式系统点击和拖动同时发送鼠标事件及键盘修饰键的按下、松开事件。省略或传 `false` 保留默认输入方式。Windows 暂不开放此能力。
 
-System-input approval now covers keyboard and mouse operations. Errors use `SYSTEM_INPUT_*` and `SYSTEM_INPUT_APPROVAL_*` instead of `MOUSE_CONTROL_*` and `MOUSE_APPROVAL_*`.
+系统输入授权覆盖键盘和鼠标操作。错误码由 `MOUSE_CONTROL_*`、`MOUSE_APPROVAL_*` 改为 `SYSTEM_INPUT_*`、`SYSTEM_INPUT_APPROVAL_*`。
 
-## Migration
+## 迁移
 
-1. Replace `useSystemPointer` with `useSystemInput` in CUA programs and raw requests. Keep matching options on directional down and up calls. Pass keyboard options as the third argument of `pressKey(key, modifiers, options)` or `sendKeyEvent(key, direction, options)`.
-2. Rename `requireSystemPointerApproval` in profile or home patches to `requireSystemInputApproval`, and update capability checks to `systemInput`. Update error-code handling to the new prefixes.
-3. Rebuild or upgrade the macOS helper with the Host. Confirm `cua.getCapabilities().systemInput` before selecting system input, activate and observe the target, then verify a modified click or keystroke and inspect its result. `typeText`, `paste`, `scroll`, and AX methods do not accept this option.
+1. 将 CUA 程序和原始请求中的 `useSystemPointer` 替换为 `useSystemInput`。单独按下和松开时使用相同选项。键盘选项放在 `pressKey(key, modifiers, options)` 或 `sendKeyEvent(key, direction, options)` 的第三个参数。
+2. 将 profile 或 home patch 中的 `requireSystemPointerApproval` 改为 `requireSystemInputApproval`，能力检查改为 `systemInput`，并更新错误码前缀。
+3. 随 Host 一起重建或升级 macOS helper。选择系统输入前确认 `cua.getCapabilities().systemInput`，激活并观察目标，验证一次带修饰键的点击或按键并检查结果。`typeText`、`paste`、`scroll` 和 AX 方法不接受此选项。

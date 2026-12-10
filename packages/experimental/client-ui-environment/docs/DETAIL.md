@@ -1,11 +1,11 @@
-Enable **Environment** to run a Session's tool calls in a registered execution environment. Open the option at the right of the New Session row, which shows **Local machine** until an environment is chosen. The menu states where tool calls run now and lists the local machine and the registered environments.
+启用**环境**后，会话的工具调用可以在一个已注册的执行环境中运行。点开新建会话行右侧的选项，未选择环境时它显示**本机**。菜单说明工具调用当前在哪里运行，并列出本机和已注册的执行环境。
 
-Choosing an environment names it and lists its directories, starting at the Session's own local directory, so an environment that holds the same project at the same path is one click away. A directory row descends into it, **Parent directory** goes up, and the pinned row at the bottom records the directory the menu shows. A directory this environment does not have, or an environment the window cannot reach, is reported beside **Retry** and **Parent directory**, so there is always a way to an existing directory.
+选择一个执行环境时，菜单会写出它的名称并列出它的目录，起点是会话自己的本地目录，所以该环境上同一路径放着同一个项目时只差一次点击。点目录行会进入该目录，**上级目录**返回上一级，底部固定的那一行记录菜单当前显示的目录。这个环境没有的目录，或窗口连不上的环境，会在**重试**和**上级目录**旁报告出来，所以总能走到一个确实存在的目录。
 
-The project in this window does not move: the file tree, terminals, and diffs keep showing the checkout on the local machine, and the Session keeps its local directory. What changes is where tool calls execute. Files, shell commands, and searches then run in the chosen environment with that environment's filesystem and permissions. On a host where the command sandbox cannot start, shell commands run only with **Full access**.
+这个窗口里的项目不会移动：文件树、终端和 diff 仍显示本机上的检出，会话也保留它的本地目录。改变的只是工具调用在哪里执行。文件、shell 命令和搜索随之在选定的环境中按该环境自己的文件系统和权限运行。在命令沙箱无法启动的主机上，shell 命令只能在**完全权限**下运行。
 
-The bundle brings everything the option needs: it adds the environments, connects to them over SSH, and runs the Session's tool calls in the chosen one. Each concrete `Host` entry of your SSH configuration, `~/.ssh/config`, becomes an environment named after it, so `Host dev` appears as **dev**. Each such host needs an SSH server, a POSIX shell, and a supported Node, and its host key must already be known, such as from one earlier `ssh` connection.
+这个 bundle 带来选项所需的一切：它添加执行环境，通过 SSH 连接它们，并在选定的环境中运行会话的工具调用。SSH 配置 `~/.ssh/config` 中的每个具体 `Host` 条目都会成为以它命名的执行环境，所以 `Host dev` 显示为 **dev**。每台这样的主机需要 SSH 服务器、POSIX shell 和受支持的 Node，它的主机密钥也必须已经是已知的，例如来自之前的一次 `ssh` 连接。
 
-Only a person chooses the environment, in this option; the model cannot switch hosts by itself. Choose **Local machine** in the same menu to bring the Session's tool calls back; a Session that has already started and cannot change them says so instead, and a new Session can choose an environment.
+只有人能在这个选项中选择执行环境；模型不能自行切换主机。在同一个菜单里选择**本机**即可让会话的工具调用回到本地；已经开始而无法更改的会话会改为说明这一点，新建会话则可以选择执行环境。
 
-**Plugins** has no card for this bundle: it is enabled in the profile's configuration.
+**插件**页没有这个 bundle 的卡片：它在 profile 的配置中启用。

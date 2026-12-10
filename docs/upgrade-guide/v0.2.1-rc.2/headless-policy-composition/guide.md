@@ -1,19 +1,18 @@
 ---
 kind: upgrade-guide
-description: "Headless compositions that disable the command-line provider must supply their sandbox policy configuration directly."
+description: "禁用命令行提供方的 Headless 组合必须直接提供沙箱策略配置。"
 ---
 
-# Configure policy when replacing headless startup
+# 替换 headless startup 时配置策略
 
-English | [中文](guide.zh.md)
 
-## Change
+## 变更
 
-The headless bundle reads `--add-dir` through `headlessStartup` before activating its sandbox policy. An overlay that disables `headless-startup` must also remove that dependency from `sandbox-policy`. Otherwise the policy and its dependent tools remain pending. Ordinary `dsh headless` invocations need no configuration change.
+headless 组合包在激活沙箱策略前，通过 `headlessStartup` 读取 `--add-dir`。禁用 `headless-startup` 的 overlay 也必须从 `sandbox-policy` 移除该依赖，否则策略及其依赖工具会保持 pending 状态。普通 `dsh headless` 调用无需修改配置。
 
-## Migration
+## 迁移
 
-1. In the overlay that disables `headless-startup`, supply the policy directly. Retain any existing policy settings in this replacement config:
+1. 在禁用 `headless-startup` 的 overlay 中直接提供策略。在此替换配置中保留已有策略设置：
 
    ```yaml
    - id: sandbox-policy
@@ -23,5 +22,5 @@ The headless bundle reads `--add-dir` through `headlessStartup` before activatin
        workspaceRoot: !!js process.cwd()
    ```
 
-2. If the overlay keeps command-line startup but replaces `headless-runner` or `sandbox-policy`, retain their `headlessStartup` bindings from the [headless bundle](../../../../packages/bundle/headless/cordis.patch.yml).
-3. Launch a small task through the custom profile and verify that its tools activate. If startup remains enabled, pass `--add-dir` and check that a write to the selected directory succeeds.
+2. 如果 overlay 保留命令行 startup，但替换了 `headless-runner` 或 `sandbox-policy`，请保留 [headless 组合包](../../../../packages/bundle/headless/cordis.patch.yml)中的 `headlessStartup` 绑定。
+3. 通过自定义配置档运行一个小任务并确认工具已激活。如果保留 startup，请传入 `--add-dir`，并检查对所选目录的写入是否成功。

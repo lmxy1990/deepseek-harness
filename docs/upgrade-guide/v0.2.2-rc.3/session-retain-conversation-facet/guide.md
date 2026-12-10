@@ -1,26 +1,25 @@
 ---
 kind: upgrade-guide
-description: "Client plugins that render a Session's Conversation retain it with the conversation facet."
+description: "渲染 Session Conversation 的 Client 插件需以 conversation 子要素 retain 该 Session。"
 ---
 
-# Request the `conversation` facet when rendering a Session
+# 渲染 Session 时请求 `conversation` 子要素
 
-English | [中文](guide.zh.md)
 
-## Change
+## 变更
 
-`sessions.retain()` in `@deepseek-ai/dsh-api-session-controller/client` accepts an optional `facets` record. Every reference still keeps the Session's history stream, but Conversation assembly now runs only while some reference retains the `conversation` facet that `@deepseek-ai/dsh-client-ui-conversation` declares. The existing call signature still compiles. A Client plugin that retains a Session under its own source to render it inside a `SessionProvider`, without that facet, shows the Conversation snapshot from the last time another view rendered the Session, or an empty one, and its quota notices stop. The shipped main view, right Sidebar Session views, and subagent Sidebar chat already request the facet; plugins that retain a Session only to call its operations are unaffected.
+`@deepseek-ai/dsh-api-session-controller/client` 中的 `sessions.retain()` 接受可选的 `facets` 记录。每个引用仍会保活 Session 的历史流，但 Conversation 组装现在只在某个引用保留了 `@deepseek-ai/dsh-client-ui-conversation` 声明的 `conversation` 子要素时才运行。原有调用签名仍可编译。若 Client 插件以自己的来源 retain Session、并在 `SessionProvider` 中渲染它，却未请求该子要素，它显示的是其他视图上次渲染该 Session 时的 Conversation 快照或空快照，quota 提示也不再出现。内置的主视图、右侧边栏 Session 视图和 subagent 侧栏聊天已经请求该子要素；仅为调用 Session 操作而 retain 的插件不受影响。
 
-`retain()` also accepts `connection`, `true` by default; `false` keeps the Session object and its local state, such as the composer draft, without its event connection or event window. `SessionRetainInfo`, read through `sessions.retainInfo(id)`, gains optional `retainedFacets` and `connectionCount` counts that are absent while zero.
+`retain()` 还接受 `connection`，默认 `true`；`false` 只保活 Session 对象及其本地状态（如输入框草稿），不保留事件连接和事件窗口。通过 `sessions.retainInfo(id)` 读取的 `SessionRetainInfo` 新增可选的 `retainedFacets` 与 `connectionCount` 计数，为零时字段不存在。
 
-## Migration
+## 迁移
 
-1. Find each `sessions.retain(target, { source: ... })` call whose reference you pass to a `SessionProvider` that renders Conversation content.
-2. Add the facet to those calls:
+1. 找出每个把引用交给渲染 Conversation 内容的 `SessionProvider` 的 `sessions.retain(target, { source: ... })` 调用。
+2. 为这些调用加上该子要素：
 
    ```ts ignore-check
    sessions.retain(target, { source: 'myPanel', facets: { conversation: true } })
    ```
 
-3. Leave `sessions.using()` calls and references that only call Session operations unchanged; pass `connection: false` only when the reference needs neither events nor history.
-4. Confirm the migration: open your view on a Session that the main view does not show, send a prompt from it, and check that the reply appears while you watch; `sessions.retainInfo(id).getSnapshot().retainedFacets?.conversation` reads a positive count while your view is open.
+3. `sessions.using()` 调用以及只调用 Session 操作的引用保持不变；只有在既不需要事件也不需要历史时才传 `connection: false`。
+4. 确认迁移：在你的视图中打开一个主视图未显示的 Session，从中发送一条 prompt，确认回复会在你查看时出现；视图打开期间，`sessions.retainInfo(id).getSnapshot().retainedFacets?.conversation` 读到正数。

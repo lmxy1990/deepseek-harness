@@ -1,31 +1,30 @@
 ---
-description: "The execution-environment filesystem for ctx.fs, for deployments and maintainers running file tools where a session's files live rather than on the host."
+description: "`ctx.fs` 的执行环境文件系统：面向在会话文件所在处而非宿主上运行文件工具的部署方与维护者。"
 kind: "package-reference"
 ---
 
 # @deepseek-ai/dsh-fs-env
 
-English | [中文](README.zh.md)
 
-## Summary
+## 概述
 
-Use `dsh-fs-env` to read, list, write, edit, patch, delete, and move files in a registered execution environment. An environment may be the host itself or another machine, so callers name a handle rather than a local path. The operations apply the file rules of `dsh-util-file-operations`, which `dsh-fs-local` also runs, on the machine where the files are; this keeps the two providers from diverging.
+使用 `dsh-fs-env` 可在已注册的执行环境中读取、列出、写入、编辑、打补丁、删除和移动文件。环境可能是宿主本身，也可能是另一台机器，因此调用方给出的是句柄而不是本地路径。这些操作在文件所在的机器上应用 `dsh-util-file-operations` 的文件规则，`dsh-fs-local` 也运行这些规则；因此两个提供方不会出现分歧。
 
-## Table of Contents
+## 目录
 
-- [Use this package](#use-this-package)
-- [Understand the implementation](#understand-the-implementation)
-- [Further Exploration](#further-exploration)
-- [Model Experience](#model-experience)
-- [Known Limitations and Deferred Work](#known-limitations-and-deferred-work)
-- [Dev Note](#dev-note)
+- [使用本包](#use-this-package)
+- [理解实现](#understand-the-implementation)
+- [进一步探索](#further-exploration)
+- [模型体验](#model-experience)
+- [已知限制与延期工作](#known-limitations-and-deferred-work)
+- [开发备注](#dev-note)
 
 -----
 
 <a id="use-this-package"></a>
-## Use this package
+## 使用本包
 
-Construct `EnvironmentFiles` over the environment registry, then ask it for the operations of one environment. The constructor defines each environment function once; it contacts no environment.
+在环境注册表之上构造 `EnvironmentFiles`，再向它请求某个环境的操作。构造函数只为每个环境函数定义一次，不接触任何环境。
 
 ```ts ignore-check
 import { EnvironmentFiles } from '@deepseek-ai/dsh-fs-env'
@@ -37,80 +36,80 @@ const text = await files.readText(target)
 await files.writeText(target, `${text}\n`, undefined, signal, { mode: 'workspace-write', workspaceRoot: '/srv/app' })
 ```
 
-`files(handle)` returns operations whose targets belong to that environment. A target's `targetKey` is the handle and the environment's realpath separated by NUL, so targets of different environments, and of the local filesystem, never share a key; `processPath` is that realpath. Relative paths resolve against `cwd`, then against the daemon's working directory; `~` is not expanded.
+`files(handle)` 返回的操作，其目标属于该环境。目标的 `targetKey` 是环境句柄与该环境的 realpath 以 NUL 分隔的组合，因此不同环境的目标与本地文件系统的目标绝不会共用同一个键；`processPath` 即该 realpath。相对路径先按 `cwd` 解析，再按守护进程的工作目录解析；`~` 不展开。
 
-### When to choose it
+### 何时选择
 
-Choose this package when a tool call names an execution environment that is not the process serving it, which is what `dsh-tool-fs`, `dsh-tool-fs-search`, `dsh-tool-bash`, and `dsh-skill-filesystem` do for a session that selected one. Choose [`fs-local`](../fs-local/README.md) for the host filesystem in the serving process, and [`fs-sandbox`](../fs-sandbox/README.md) when the session's writes must be confined.
+当工具调用指定的执行环境不是承载该调用的进程时，选择本包：会话选中某个环境后，`dsh-tool-fs`、`dsh-tool-fs-search`、`dsh-tool-bash` 与 `dsh-skill-filesystem` 正是这样做的。需要该承载进程内的宿主文件系统时选择 [`fs-local`](../fs-local/README.md)；会话的写入必须受到约束时选择 [`fs-sandbox`](../fs-sandbox/README.md)。
 
-### Sandbox policy
+### 沙箱策略
 
-A mutation takes its sandbox policy per call, through the same `sandboxPolicy` argument every `FileSystem` mutation has, and each of its runs carries it to the environment, which enforces it against its own paths: the daemon's file guard refuses a denied write before it touches the file, and the denial arrives here as `FS_SANDBOX_DENIED`. The policy's paths are that machine's, so a caller maps its workspace root onto the environment first, as `remoteSandboxPolicy` from `@deepseek-ai/dsh-sandbox` does; an omitted policy runs the mutation unconfined. Reads carry no policy, because no mode restricts reading.
+变更操作按调用接收沙箱策略，所用的是每个 `FileSystem` 变更操作都有的同一个 `sandboxPolicy` 参数；该操作的每次运行都把策略带到环境，由环境用自己的路径施加：守护进程的文件围栏在触碰文件之前就拒绝策略不允许的写入，该拒绝在此处表现为 `FS_SANDBOX_DENIED`。策略中的路径属于那台机器，因此调用方要先把自己的工作区根映射到该环境上，`@deepseek-ai/dsh-sandbox` 中的 `remoteSandboxPolicy` 就是这样做的；省略策略时，变更操作不加约束地运行。读取不携带策略，因为没有任何模式限制读取。
 
 -----
 
 <a id="understand-the-implementation"></a>
-## Understand the implementation
+## 理解实现
 
 <details>
-<summary>Implementation internals — click to expand</summary>
+<summary>实现细节——点击展开</summary>
 
-### Design concept
+### 设计理念
 
-The operations are the same function the local provider runs. This package hands `fileOperation` from `@deepseek-ai/dsh-util-file-operations` to `ctx.environments.define()`, so an environment's files and the local provider's cannot diverge: a rule fixed for one is fixed for both. What this package owns is the environment half — one runner per operation, the sandbox policy each mutation's runs carry, the result-size bound it passes as `maxTextUnits`, and turning a run's failure into an `FsError`.
+这些操作就是本地提供方运行的同一个函数。本包把 `@deepseek-ai/dsh-util-file-operations` 的 `fileOperation` 交给 `ctx.environments.define()`，因此环境的文件与本地提供方的文件不会出现分歧：为一方修正的规则即为双方修正的规则。本包负责的是环境那一半：每个操作一个运行器、每个变更操作的各次运行携带的沙箱策略、以 `maxTextUnits` 传入的结果大小上限，以及把运行的失败转换为 `FsError`。
 
-### Source map
+### 源码地图
 
-| File | Role |
+| 文件 | 职责 |
 |---|---|
-| [`src/index.ts`](src/index.ts) | `EnvironmentFiles`: one runner per operation, `files(handle)`, the per-mutation sandbox policy, target keys and `processPath`, result-size bound |
-| [`../../util/file-operations/src/index.ts`](../../util/file-operations/src/index.ts) | The portable rules this package runs: `fileOperation`, its request and result types |
+| [`src/index.ts`](src/index.ts) | `EnvironmentFiles`：每个操作一个运行器、`files(handle)`、每次变更的沙箱策略、目标键与 `processPath`、结果大小上限 |
+| [`../../util/file-operations/src/index.ts`](../../util/file-operations/src/index.ts) | 本包运行的通用规则：`fileOperation` 及其请求与结果类型 |
 
-### How one operation runs
+### 一次操作如何运行
 
-Each operation is one run against the environment, except that a patch or move loads its source, applies the hunks in the caller's process, and stores under the loaded version. No lock spans two runs, so another writer in the environment between a version check and publication is not detected. A result larger than half the connection's message limit fails `FS_TOO_LARGE`, because a string costs at most two bytes per UTF-16 code unit; `streamText` yields the whole text as one chunk.
+每个操作都是对该环境的一次运行，例外是补丁或移动：它先加载源文件，在调用方进程中应用 hunk，再以加载时的版本为防护存储。没有锁跨越两次运行，因此环境中的其他写入方在版本检查与发布之间写入时不会被发现。超过连接消息上限一半的结果以 `FS_TOO_LARGE` 失败，因为字符串每个 UTF-16 码元最多占两个字节；`streamText` 以单个块返回全部文本。
 
 </details>
 
 -----
 
 <a id="further-exploration"></a>
-## Further Exploration
+## 进一步探索
 
-- [Filesystem subsystem](../../../docs/subsystems/filesystem.md) — the `ctx.fs` contract, provider rules, and error taxonomy.
-- [util-file-operations](../../util/file-operations/README.md) — the `fileOperation` this package runs, which the local provider [fs-local](../fs-local/README.md) also runs.
-- [environment](../../experimental/environment/README.md) — the registry, its runners, and the daemon that serves them.
-- [tool-environment](../../experimental/tool-environment/README.md) — how a session selects an environment.
+- [文件系统子系统](../../../docs/subsystems/filesystem.md)——`ctx.fs` 约定、提供方规则与错误分类体系。
+- [util-file-operations](../../util/file-operations/README.md)——本包运行的 `fileOperation`，本地提供方 [fs-local](../fs-local/README.md) 也运行它。
+- [environment](../../experimental/environment/README.md)——注册表、它的运行器，以及为它们提供服务的守护进程。
+- [tool-environment](../../experimental/tool-environment/README.md)——会话如何选择环境。
 
 -----
 
 <a id="model-experience"></a>
-## Model Experience
+## 模型体验
 
-Indirectly, through `dsh-tool-fs`, which renders this provider's line-windowed UTF-8 content, mutation acknowledgements, and exact provider messages in capped retained results while versions, atomic-write attempts, and environment handles remain internal.
+通过 `dsh-tool-fs` 间接产生影响；该消费方把本提供方带行窗口的 UTF-8 内容、变更确认与提供方消息原文渲染为有保留上限的结果，而版本、原子写入尝试与环境句柄仍属内部细节。
 
-#### KV Cache effect
+#### KV Cache 影响
 
-No direct invalidation; the named consumer owns any request-prefix changes.
+不会直接使缓存失效；具名消费方负责请求前缀的任何变化。
 
-## Known Limitations and Deferred Work
+## 已知限制与延期工作
 
 <a id="known-limitations-and-deferred-work"></a>
 
 
-These limits define when this provider is a poor fit or needs special operational care. They are current package constraints, not a general filesystem comparison or a task backlog.
+这些限制说明本提供方何时不合适，或何时需要特别的运维注意。它们是当前包约束，不是通用文件系统对比或任务积压。
 
-- **No lock spans two runs** — a patch or move loads, applies, and stores across separate runs, so a concurrent writer in the environment between the version check and publication is not detected. Version tokens still catch a change that happened before the load.
-- **Large results fail instead of streaming** — a single result above half the connection's message limit fails `FS_TOO_LARGE`, and `streamText` yields the whole text as one chunk; a caller reading a very large file must window its own reads.
-- **Both providers change together** — the rules live in `dsh-util-file-operations`, so a change made for the local filesystem changes what runs in every environment, including the daemon shipped to another machine.
-- **`~` is not expanded** — relative paths resolve against `cwd` and then the daemon's working directory; the local provider's home-directory handling does not apply here.
+- **没有锁跨越两次运行**：补丁或移动在多次独立运行之间完成加载、应用与存储，因此环境中的并发写入方在版本检查与发布之间写入时不会被发现。版本令牌仍能发现加载之前发生的改动。
+- **大结果失败而非流式返回**：单个结果超过连接消息上限的一半即以 `FS_TOO_LARGE` 失败，且 `streamText` 以单个块返回全部文本；读取超大文件的调用方必须自行分窗读取。
+- **两个提供方一起变化**：规则位于 `dsh-util-file-operations`，因此为本地文件系统所做的改动会改变每个环境中运行的内容，包括发送到另一台机器的守护进程。
+- **`~` 不展开**：相对路径先按 `cwd`、再按守护进程的工作目录解析；本地提供方的主目录处理在这里不适用。
 
 <a id="dev-note"></a>
-### Dev Note
+### 开发备注
 
 <details>
-<summary>Working context for maintainers — click to expand</summary>
+<summary>维护者的工作上下文——点击展开</summary>
 
-None.
+无。
 
 </details>

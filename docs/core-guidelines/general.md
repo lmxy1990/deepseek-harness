@@ -1,17 +1,16 @@
-# G: General
+# G：通用
 
-English | [中文](general.zh.md)
 
-Rules for all code in this repository, and for these guidelines.
+适用于本仓库全部代码以及本准则本身的规则。
 
 <a id="g1"></a>
-## G.1: Write every rule in the standard format
+## G.1：每条规则都按标准格式编写
 
-### Reason
+### 原因
 
-A fixed format puts the requirement, its justification, and its limits in the same place in every rule. A stable ID lets reviews cite a rule without quoting it.
+固定格式让每条规则的要求、理由和适用范围都出现在同一位置。稳定编号让审查无需引述原文即可引用规则。
 
-### Example, bad
+### 反例
 
 ```md
 ## Callbacks
@@ -19,9 +18,9 @@ A fixed format puts the requirement, its justification, and its limits in the sa
 Callbacks caused bugs before, so prefer other designs where possible.
 ```
 
-No ID. No imperative title. The requirement is buried in the rationale, and nothing says how to detect a violation.
+没有编号，标题不是祈使句。要求埋在理由里，也没有说明如何发现违规。
 
-### Example
+### 示例
 
 ```md
 <a id="g9"></a>
@@ -33,39 +32,39 @@ No ID. No imperative title. The requirement is buried in the rationale, and noth
 ### Enforcement
 ```
 
-### Note
+### 注解
 
-A rule section is a bilingual pair in this directory other than `README.md`, named for the section, such as `general.md` and `general.zh.md`. Its level-1 heading is `<Letter>: <Name>`, followed by one paragraph that states its scope. `<Letter>` is one or more capital letters, unique among sections. [README.md](README.md) lists every section and rule; add each new rule there in the same change.
+一个规则分组是本目录中除 `README.md` 外、以分组命名的单个文件，例如 `general.md`。其一级标题为 `<字母>：<名称>`，后接一段说明该分组范围的文字。`<字母>` 由一个或多个大写字母组成，在各分组之间唯一。[README.md](README.md) 列出全部分组和规则。
 
-A rule is a level-2 heading `<Letter>.<n>: <Title>` in its section file. An `<a id>` anchor, the lowercased ID without the dot, precedes the heading. `<n>` counts from 1 in order of addition. A removed rule's number is never reused.
+一条规则是所属分组文件中的一个二级标题 `<字母>.<n>：<标题>`。标题前放一个 `<a id>` 锚点，取值为去掉点号的小写编号。`<n>` 按添加顺序从 1 开始计数。删除的规则编号不再复用。
 
-The title is one imperative sentence that states the requirement.
+标题是一句陈述要求的祈使句。
 
-The body is a sequence of level-3 headings in this order. `Reason` and `Enforcement` are required. Give at least one of `Example, bad` and `Example`. Omit any other heading that has no content.
+正文按以下顺序排列三级标题。`原因` 和 `检查方式` 必需。`反例` 与 `示例` 至少给出一个。其他标题没有内容时省略。
 
-- `Reason`: the defect or cost the rule prevents.
-- `Example, bad`: a violation.
-- `Example`: compliant code for the same case.
-- `Alternative`: what to use instead of a forbidden construct.
-- `Exception`: cases the rule does not cover.
-- `Note`: definitions and details.
-- `Enforcement`: the check that rejects a violation, or what a reviewer flags.
+- `原因`（`Reason`）：规则防止的缺陷或代价。
+- `反例`（`Example, bad`）：一处违规。
+- `示例`（`Example`）：同一场景下合规的代码。
+- `替代方案`（`Alternative`）：被禁止的写法应替换成什么。
+- `例外`（`Exception`）：规则不覆盖的情形。
+- `注解`（`Note`）：定义与细节。
+- `检查方式`（`Enforcement`）：拒绝违规的检查，或审查者需要标记的情形。
 
-Write short, direct sentences.
+句子简短直接。
 
-### Enforcement
+### 检查方式
 
-Review: flag a rule that deviates from this format. `verify-translation-pairing` rejects a section whose two language versions differ in structure.
+检查方式：对照本节格式阅读规则。
 
 <a id="g2"></a>
-## G.2: Avoid callbacks in public interface parameters
+## G.2：避免在公共接口参数中使用回调
 
-### Reason
+### 原因
 
-- Hard to read and reason about. The type of a callback parameter does not say when the callee calls it, how often, or what happens when it throws.
-- Not serializable. A function cannot cross a process boundary, so the interface cannot be a `@Remote` or SDK method.
+- 难以阅读和推理。回调参数的类型没有说明被调用方何时调用它、调用几次，以及它抛异常时会怎样。
+- 无法序列化。函数无法跨越进程边界，因此这样的接口不能作为 `@Remote` 方法或 SDK 方法。
 
-### Example, bad
+### 反例
 
 ```ts
 export interface UploadProgress { readonly loaded: number; readonly total?: number }
@@ -77,9 +76,9 @@ export declare function upload(
 ): Promise<string>
 ```
 
-Can `onProgress` run after the promise settles? What happens when it throws? The signature does not say.
+`onProgress` 会不会在 promise 落定后运行？它抛异常时会怎样？签名没有说明。
 
-### Example
+### 示例
 
 ```ts
 export type UploadEvent =
@@ -93,83 +92,40 @@ export type UploadEvent =
 export declare function upload(data: Uint8Array): AsyncIterable<UploadEvent>
 ```
 
-Order, failure, and cancellation follow the iteration protocol. The caller's exceptions stay in the caller's loop.
+顺序、失败和取消都遵循迭代协议。调用方的异常留在调用方自己的循环里。
 
-### Alternative
+### 替代方案
 
-- One result: return a `Promise`.
-- An intermediate result, such as the id of a created child before a later step: split the operation into calls that the caller sequences.
-- A sequence of values: return an `AsyncIterable`.
-- A notification for any number of listeners: emit a typed Cordis event that consumers subscribe to with `ctx.on()`.
-- A replaceable strategy or factory: declare a Cordis service that providers implement.
+- 单个结果：返回 `Promise`。
+- 中间结果，例如后续步骤之前创建的子项 id：把操作拆成由调用方按顺序发起的多次调用。
+- 一系列值：返回 `AsyncIterable`。
+- 面向任意数量监听器的通知：发出类型化 Cordis 事件，由消费方通过 `ctx.on()` 订阅。
+- 可替换的策略或工厂：声明一个由提供方实现的 Cordis 服务。
 
-### Exception
+### 例外
 
-- An event handler: a function or object that a caller registers to receive events, such as a `ctx.on()` listener (the registration returns its disposer), or a client component's event prop such as `onClick`. A waterfall `next()` passed to a handler is part of the handler's signature.
-- A function that the callee finishes calling before the call returns or its promise settles, whose exceptions reach the caller, and that the callee does not keep, such as a comparator or a task run under a lock.
+- 事件处理函数：调用方为接收事件而注册的函数或对象，例如 `ctx.on()` 的监听器（注册返回其 disposer），以及客户端组件的事件 prop，例如 `onClick`。传给处理函数的 waterfall `next()` 属于处理函数签名的一部分。
+- 被调用方在调用返回或其 promise 落定之前就已调用完毕、异常会传回调用方、且不会保留的函数，例如比较函数或在锁内运行的任务。
 
-### Note
+### 注解
 
-A public interface is a package entry-point export, a Cordis service method, a `@Remote` method, or an SDK method.
+公共接口指包入口导出、Cordis 服务方法、`@Remote` 方法或 SDK 方法。
 
-### Enforcement
+### 检查方式
 
-Review: flag a function-typed parameter, or a function-typed field of an options parameter, in a new or changed public interface that no exception covers.
+审查：在新增或修改的公共接口中，标记任何不属于例外的函数类型参数，或选项参数中的函数类型字段。
 
 <a id="g3"></a>
-## G.3: Add a gate with every new rule that a script can check
-
-### Reason
-
-Reviewers forget rules, so the same violation comes back. A gate rejects new violations automatically. It records existing violations in a list, so the rule takes effect now and the existing code can be fixed later.
-
-### Example, bad
-
-```md
-### Enforcement
-
-Review: flag a direct assertion to `unknown`.
-```
-
-A script can find every direct assertion to `unknown`, yet this rule relies on each reviewer remembering it.
-
-### Example
-
-```md
-### Enforcement
-
-`verify-no-unknown-casts` rejects a direct assertion to `unknown` that `scripts/no-unknown-casts.baseline.json` does not record.
-```
-
-### Note
-
-A script can check a rule when it finds violations without human judgment, such as a syntax form, an import, or a text pattern. A rule that needs judgment stays review-only, such as whether a callback falls under a [G.2](#g2) exception.
-
-In the same change as the rule:
-
-- Add the gate. It fails on any violation that its list does not record.
-- Write the list of existing violations. No command generates it.
-- Register the gate in `scripts/run-gates.ts`.
-- Name the gate in the rule's `Enforcement` section.
-
-The gate also fails when a list entry no longer matches any code. Reviewers reject changes that add entries to the list, so the list only shrinks.
-
-For a TypeScript or JavaScript syntax form, build the gate on `scripts/baseline-inventory.ts`. It records each violation by file and syntax fingerprint, and `--prune` removes entries that no longer match code.
-
-### Enforcement
-
-Review: flag a new rule that a script can check but that has no gate. Flag a change that adds an entry to a gate's list.
-
 <a id="g4"></a>
-## G.4: Store only state, and compute derived values with a function or method
+## G.4：只存储状态，用函数或方法计算派生值
 
-### Reason
+### 原因
 
-- Stale values. A stored derived value is correct only while every write to its sources also updates it. A new write path, an early return, or an exception between the two writes leaves it wrong, and nothing reports the difference.
-- Scattered invariants. The relation between the stored value and its sources must hold after every operation on every source, so each writer must maintain it. A function states the relation in one place.
-- Two answers. When the stored value and its sources disagree, a reader cannot tell which one is correct.
+- 值会陈旧。只有对来源的每次写入都同时更新存储的派生值，这个值才正确。新增的写入路径、提前返回，或两次写入之间抛出的异常，都会让它出错，而且没有任何地方报告这一差异。
+- 不变量分散。存储值与其来源之间的关系必须在对每个来源的每次操作之后都成立，因此每个写入方都必须维护它。函数在一处写明这一关系。
+- 出现两个答案。存储值与其来源不一致时，读取方无法判断哪一个正确。
 
-### Example, bad
+### 反例
 
 ```ts
 /** Tool calls of one turn. */
@@ -194,9 +150,9 @@ export class ToolCalls {
 }
 ```
 
-`pendingCount` means the number of unfinished calls in `finished`. A second `start` or `finish` for the same id, or a `finish` for an unknown id, changes it although that number does not change. Every later operation on `finished`, such as cancel or restore, must also update it.
+`pendingCount` 表示 `finished` 中未完成的调用数。对同一 id 第二次调用 `start` 或 `finish`，或对未知 id 调用 `finish`，都会改变它，而这个数量并没有变。以后每一种作用于 `finished` 的操作，例如取消或恢复，也都必须更新它。
 
-### Example
+### 示例
 
 ```ts
 /** Tool calls of one turn. */
@@ -218,53 +174,53 @@ export class ToolCalls {
 }
 ```
 
-`finished` is the only stored value. `pending()` is correct after any sequence of calls.
+`finished` 是唯一的存储值。任何调用序列之后，`pending()` 都正确。
 
-### Alternative
+### 替代方案
 
-- A value computed from the fields of one object: a method or getter of that object.
-- A value computed from several objects or from plain data: a free function that takes them as parameters ([C++ Core Guidelines C.4](https://isocpp.github.io/CppCoreGuidelines/CppCoreGuidelines#rc-member)).
-- A value that a React component renders: compute it during render, not in state or an effect. `useMemo` with complete dependencies is a cache under Exception. For a value that a parent renders, see [client components](../defensive-patterns/client-components.md#effects-never-push-render-derived-data-to-a-parent).
-- A computation that is too slow to repeat on every read: a cache that meets the conditions in Exception.
+- 由一个对象的字段计算出的值：该对象的方法或 getter。
+- 由多个对象或普通数据计算出的值：以它们为参数的自由函数（[C++ Core Guidelines C.4](https://isocpp.github.io/CppCoreGuidelines/CppCoreGuidelines#rc-member)）。
+- React 组件渲染的值：在渲染期间计算，而不是放在 state 或 effect 中。依赖完整的 `useMemo` 属于「例外」一节中的缓存。由父层渲染的值，见 [effect 绝不把渲染期可派生的数据推给父层](../defensive-patterns/client-components.md#effects-never-push-render-derived-data-to-a-parent)。
+- 太慢、无法在每次读取时重复执行的计算：满足「例外」一节条件的缓存。
 
-### Exception
+### 例外
 
-- A value computed once from sources that never change afterwards: a module constant built from another constant, or a `readonly` field computed in the constructor from `readonly` values. No later write can make it stale.
-- A value computed during one render and read by that render's output: a `const` that the returned elements and the handlers they carry use. The next render computes it again. A callback that a later render keeps alive instead of creating a new one reads the values of the render that created it, and keeping it is the defect.
-- A cache: a stored derived value kept only for performance, to avoid repeating a computation, a read of persisted data, or a render. A cache:
-  - Has one owner that writes it. When its inputs change, that owner recomputes or clears it, or applies one update function to it. Alternatively, the cache records the input versions it was computed from, and the owner recomputes it when they differ.
-  - Returns what a fresh computation returns, or a result labelled with the input version it reflects, such as the checkpoint a projection reached. A reader that does not handle the label reads the cache only through the owner's function.
-  - Can be dropped at a cost of time only.
+- 由此后永不改变的数据源计算一次的值：由另一个常量构造的模块常量，或由 `readonly` 值在构造函数中计算出的 `readonly` 字段。之后的写入无法让它陈旧。
+- 在一次渲染期间计算、被那次渲染的输出读取的值：返回的元素及其携带的处理函数所使用的 `const`。下一次渲染会重新计算它。如果之后的渲染让一个回调保持存活而不是新建它，该回调读取的就是创建它的那次渲染的值，缺陷在于保留它。
+- 缓存：仅为性能而保留的存储派生值，用于避免重复执行计算、重复读取持久化数据或重复渲染。缓存：
+  - 只有一个所有者写入它。输入变化时，由该所有者重新计算或清空它，或对它施加一个更新函数。或者，缓存记录计算它所用的输入版本，由所有者在输入版本不同时重新计算它。
+  - 返回重新计算所得的结果，或返回一个标注了它所反映的输入版本的结果，例如投影到达的检查点。不处理该标注的读取方只通过所有者的函数读取缓存。
+  - 可以去掉它，代价只是时间。
 
-### Note
+### 注解
 
-A stored value is a variable or property that a later call, render, or event handler reads: a class field, an object property, a module or closure variable, React state or a ref, a store entry, or a persisted record. A local variable that only the call that writes it reads is not a stored value.
+存储值是之后的调用、渲染或事件处理函数会读取的变量或属性：类字段、对象属性、模块变量或闭包变量、React state 或 ref、存储（store）中的条目，或持久化记录。只由写入它的那次调用读取的局部变量不是存储值。
 
-A stored value is derived when the code means it to equal, at every read, the result of a pure function of other state of the same program, whether that state is in memory or in the program's persisted records. What it is meant to equal shows in its name, its documentation, and its readers. A read that returns a different value is stale, and that is the defect this rule prevents.
+如果一个存储值按代码的意图，在每次读取时都等于同一程序中其他状态的纯函数的计算结果，它就是派生的，无论这些状态在内存中还是在程序的持久化记录中。代码意图它等于什么，体现在它的名称、文档和读取方中。返回不同值的读取就是陈旧，而这正是本规则要防止的缺陷。
 
-A stored value that is not derived is state. Examples are an input from a user or another program, such as a network response; the accumulated result of events that are not retained; the current time; a generated id; and a copy kept so that later changes to its source do not change it, such as an initial value or the content before an edit.
+不是派生的存储值就是状态。示例包括来自用户或其他程序的输入，例如网络响应；未保留的事件的累积结果；当前时间；生成的 id；以及为使来源后续的变化不影响它而保留的副本，例如初始值或编辑前的内容。
 
-Related work:
+相关工作：
 
-- E. F. Codd, [A Relational Model of Data for Large Shared Data Banks](https://doi.org/10.1145/362384.362685) (1970), section 2.2: a relation is derivable when operations on other relations yield it "for all time". Keeping such a relation stored costs "extra storage space and update time" for "a potential drop in query time".
-- Bertrand Meyer, Object-Oriented Software Construction (second edition, 1997), the [uniform access principle](https://en.wikipedia.org/wiki/Uniform_access_principle): a module does not reveal whether a value comes from storage or from computation, so an owner can add or drop a cache without its readers noticing.
-- Andrew Hunt and David Thomas, The Pragmatic Programmer (1999), [DRY](https://en.wikipedia.org/wiki/Don%27t_repeat_yourself) in "The Evils of Duplication": a line's length is computed from its end points, and a cache kept for performance stays inside the class. "Every piece of knowledge must have a single, unambiguous, authoritative representation within a system."
-- Martin Fowler, Refactoring, second edition (2018), [Replace Derived Variable with Query](https://refactoring.com/catalog/replaceDerivedVariableWithQuery.html).
-- Ben Moseley and Peter Marks, [Out of the Tar Pit](https://curtclifton.net/papers/MoseleyMarks06a.pdf) (2006), sections 7.1.1 and 7.3.1: derived data is accidental state. Where performance requires it, the logic declares it and separate infrastructure maintains it.
-- React, [avoid redundant state](https://react.dev/learn/choosing-the-state-structure#avoid-redundant-state) and [caching expensive calculations](https://react.dev/learn/you-might-not-need-an-effect#caching-expensive-calculations). Redux, [keep state minimal and derive additional values](https://redux.js.org/style-guide/#keep-state-minimal-and-derive-additional-values). MobX, [computed values](https://mobx.js.org/computeds.html).
+- E. F. Codd，[A Relational Model of Data for Large Shared Data Banks](https://doi.org/10.1145/362384.362685)（1970），第 2.2 节：当某个关系「在任何时刻」（for all time）都能由对其他关系的运算得出时，它就是可推导的。把这样的关系存起来，代价是「额外的存储空间和更新时间」，换来的是「查询时间可能降低」。
+- Bertrand Meyer，Object-Oriented Software Construction（第二版，1997），[统一访问原则（uniform access principle）](https://en.wikipedia.org/wiki/Uniform_access_principle)：模块不暴露一个值来自存储还是来自计算，因此所有者可以增加或去掉缓存，而读取方察觉不到。
+- Andrew Hunt 和 David Thomas，The Pragmatic Programmer（1999），「The Evils of Duplication」一节中的 [DRY](https://en.wikipedia.org/wiki/Don%27t_repeat_yourself)：一条线的长度由它的两个端点计算得出，为性能而保留的缓存留在类内部。「系统中的每一项知识都必须有唯一、无歧义、权威的表示。」
+- Martin Fowler，Refactoring 第二版（2018），[Replace Derived Variable with Query](https://refactoring.com/catalog/replaceDerivedVariableWithQuery.html)。
+- Ben Moseley 和 Peter Marks，[Out of the Tar Pit](https://curtclifton.net/papers/MoseleyMarks06a.pdf)（2006），第 7.1.1 节和第 7.3.1 节：派生数据是偶然状态（accidental state）。在性能需要时，由逻辑部分声明它，由独立的基础设施维护它。
+- React，[avoid redundant state](https://react.dev/learn/choosing-the-state-structure#avoid-redundant-state) 和 [caching expensive calculations](https://react.dev/learn/you-might-not-need-an-effect#caching-expensive-calculations)。Redux，[keep state minimal and derive additional values](https://redux.js.org/style-guide/#keep-state-minimal-and-derive-additional-values)。MobX，[computed values](https://mobx.js.org/computeds.html)。
 
-### Enforcement
+### 检查方式
 
-Review: flag a new or changed stored value that is derived and that no Exception covers. Flag a cache with no single owner, with no way to tell the inputs it reflects, or whose stale result reaches a reader that does not handle it. Whether a value is derived needs judgment, so no gate checks this rule ([G.3](#g3)).
+审查：标记新增或修改的、属于派生值且没有例外覆盖的存储值。标记没有单一所有者、无法判断它反映哪次输入，或陈旧结果到达了不处理它的读取方的缓存。一个值是否派生需要判断，因此没有门禁检查这条规则（[G.3](#g3)）。
 
 <a id="g5"></a>
-## G.5: Never nest a conditional expression, and keep its operands literal-level
+## G.5：不要嵌套条件表达式，操作数保持字面量级别
 
-### Reason
+### 原因
 
-A conditional expression reads at a glance because it pairs one test with two values. Another conditional inside its test or a branch hides a second decision inside a value: the reader must work out which test owns which value, and a chain such as `a ? x : b ? y : z` reads as a case list whose last case silently covers every remaining value. An operand that computes, calls or builds a value hides a step the same way.
+条件表达式之所以一眼能读懂，是因为它把一个测试和两个值配在一起。测试或分支里再放一个条件表达式，就把第二个判断藏进了一个值里：读者必须推断哪个测试对应哪个值，而 `a ? x : b ? y : z` 这样的链读起来像一份分支清单，最后一项却悄悄覆盖了其余所有值。操作数如果自行计算、调用或构造出一个值，同样藏起了一步。
 
-### Example, bad
+### 反例
 
 ```ts
 export type Status = 'ok' | 'warn' | 'error'
@@ -274,9 +230,9 @@ export function statusLabel(status: Status): string {
 }
 ```
 
-The second test is the first expression's false branch, so the reader meets it only after settling the first test.
+第二个测试是第一个表达式的假分支，读者要先判定第一个测试才能读到它。
 
-### Example
+### 示例
 
 ```ts
 export type Status = 'ok' | 'warn' | 'error'
@@ -288,39 +244,39 @@ export function statusLabel(status: Status): string {
 }
 ```
 
-Each test stands alone, and the last line is visibly the remaining case.
+每个测试各自独立，最后一行明显是剩下的情形。
 
-### Alternative
+### 替代方案
 
-- A sequence of tests: `if` statements that return or assign, or a `switch` on the discriminant.
-- One value per case: a lookup table typed over the discriminant, such as `Record<Status, string>`.
-- A branch that computes, calls or builds a value: an `if` statement that computes it inside the branch it takes, so only the taken branch runs.
+- 一串测试：返回或赋值的 `if` 语句，或对判别字段使用 `switch`。
+- 每个分支一个值：按判别字段索引的查表，例如 `Record<Status, string>`。
+- 需要计算、调用或构造值的分支：在 `if` 选中的那个分支里计算，只有被选中的分支才运行。
 
-### Exception
+### 例外
 
-Code that an operand contains runs when it is called or constructed rather than when the operand evaluates: a function body, a class property initializer, a static block. A conditional expression there is not another nesting level.
+操作数中包含的代码在被调用或被构造时才运行，而不是在操作数求值时运行：函数体、类属性初始化器、静态块。这些位置里的条件表达式不算又一层嵌套。
 
-### Note
+### 注解
 
-An allowed conditional expression reads `condition ? A : B`, such as `enabled ? 'on' : 'off'`.
+允许的条件表达式形式是 `condition ? A : B`，例如 `enabled ? 'on' : 'off'`。
 
-- `A` and `B` are literal-level: a literal, a reference such as `undefined`, `this` or `count`, or a property or element access over one, such as `entry.label`.
-- `condition` is one of those expressions, or one operator over two of them, such as `a === b` or `x || y`, optionally behind one `!`.
+- `A` 和 `B` 是字面量级别：字面量、对值的引用（例如 `undefined`、`this` 或 `count`），或对它们的属性访问、下标访问，例如 `entry.label`。
+- `condition` 是这类表达式之一，或对两个这样的表达式施加一个运算符，例如 `a === b` 或 `x || y`，前面最多加一个 `!`。
 
-An operand past these forms is a judgment about reading: review decides whether it still counts as literal-level ([G.3](#g3)).
+超出这些形式的操作数需要判断读起来是否仍一目了然，由审查决定它是否还算字面量级别（[G.3](#g3)）。
 
-### Enforcement
+### 检查方式
 
-`verify-no-nested-ternary` rejects a nested conditional expression that `scripts/no-nested-ternary.baseline.json` does not record. Review: flag an operand past the forms the Note allows.
+阅读嵌套条件表达式时，留意操作数是否超出本节注解列出的简单形式。
 
 <a id="g6"></a>
-## G.6: Do not implement a specific business need inside infrastructure
+## G.6：不在基础设施中实现特定业务的诉求
 
-### Reason
+### 原因
 
-Infrastructure is shared by every business, so a branch, call or parameter added for one business enters the behaviour and contracts of every consumer, and after the business retires leaves code nobody can judge safe to delete. A reverse dependency also makes infrastructure depend on the business, so infrastructure cannot start, be tested or be replaced on its own, and the dependency graph may cycle.
+基础设施被所有业务共用，为单个业务加的分支、调用或参数会进入所有消费方的行为与契约，业务下线后还留下无法判断能否删除的代码。反向依赖还让基础设施依赖业务，使其无法独立启动、测试和替换，依赖图可能成环。
 
-### Example, bad
+### 反例
 
 ```ts
 export declare function prepareForBusinessA(source: string): void
@@ -334,9 +290,9 @@ export async function handle(source: string, id: string, node: unknown): Promise
 }
 ```
 
-The three lines branch on a business source, call a business member directly and carry a switch for a single business; each makes infrastructure know one concrete business. Removing it means changing all three, and the next business grows the branches again.
+三段分别按业务来源分支、直接调用业务成员、为单一业务加开关，都让基础设施知道了一个具体业务：删掉它时三段都要改，新增业务时分支会再长一遍。
 
-### Example
+### 示例
 
 ```ts
 export interface Publisher { onSessionArchived(id: string): Promise<void> }
@@ -349,35 +305,35 @@ export declare const publisherA: Publisher
 ctx.effect(() => ctx.session.registerPublisher(publisherA))
 ```
 
-Infrastructure provides a registration surface or an event; the business attaches at load time through ctx.effect and leaves with its disposer. A client Slot, an event and a service registry are all forms of this dependency inversion.
+基础设施提供注册面或事件，业务在加载时经 ctx.effect 接入、随 disposer 移除；客户端 Slot、事件与服务注册表都是这种依赖反转的形式。
 
-### Alternative
+### 替代方案
 
-- Reverse calls: a registry whose register(entry) returns a disposer; infrastructure holds only the interface and the list.
-- Broadcasting results or chaining a decision: typed events, subscribed with ctx.on() and chained with ctx.waterfall().
-- if/else and dedicated control parameters: no replacement; delete them, and let the capability live in the business package, reattached through a registration surface or an event.
+- 反向调用：注册表提供 register(entry) 并返回 disposer，基础设施只持有接口与列表。
+- 广播结果或串联决策：类型化事件，用 ctx.on() 订阅，用 ctx.waterfall() 串联。
+- if/else 与专用控制参数：没有替代写法，直接删除；能力留在业务包，经注册面或事件接回。
 
-### Exception
+### 例外
 
-- Generic mechanisms that apply to every business alike, such as ordering, virtualization and accessibility, are not specific business needs.
-- A configuration-driven switch is not a branch on a business name; a switch named after one business is still a dedicated parameter.
+- 对所有业务同等生效的通用机制，例如排序、虚拟化、可访问性，不属于特定业务诉求。
+- 配置值驱动的开关不算按业务名称分支；为单个业务命名的开关仍属于专用参数。
 
-### Note
+### 注解
 
-Infrastructure means modules shared by several businesses whose behaviour every consumer inherits, including core Host services and shared client packages. A specific business need appears as: branching on a business source, business or product name; calling a module or member of one business directly; or adding a control parameter or switch for a single business. A business, product, external system or experiment codename in the code is the signal. Known defect lists live in the [defensive patterns](../defensive-patterns/general.md#a-business-capability-owns-itself); where a more specific defensive pattern conflicts, it wins.
+基础设施指被多个业务共用、其行为被所有消费方继承的模块，包括 Host 核心服务与客户端公共包。特定业务诉求表现为：按业务来源、业务名或产品名分支；直接调用某个业务的模块或成员；为单一业务新增控制参数或开关。代码中出现业务名、产品名、外部系统名或实验代号，是识别信号。已知缺陷清单见[防御性模式](../defensive-patterns/general.md#a-business-capability-owns-itself)，冲突时以更具体的规则为准。
 
-### Enforcement
+### 检查方式
 
-Review: flag decisions in infrastructure that branch on a business source or name, new dependencies that call a business module or member directly, and control parameters or switches added for a single business. Implementations of registration surfaces and events do not count.
+审查：标记基础设施中按业务来源或名称分支的判断、直接调用业务模块或成员的新依赖，以及只为单一业务新增的控制参数或开关；注册面与事件的实现不算。
 
 <a id="g7"></a>
-## G.7: Translate external data into domain types at the integration point
+## G.7：在集成处将外部数据转换为领域类型
 
-### Reason
+### 原因
 
-An external system can change its fields, status values, or defaults without changing what DeepSeek Harness does. Translate these differences where the systems interact so domain code applies the same rules to every source.
+外部系统可以更改字段、状态值或默认值，而不改变 DeepSeek Harness 的行为。在系统交互处处理这些差异，领域代码就能对所有来源应用同一套规则。
 
-### Example, bad
+### 反例
 
 ```ts
 export type Server = { url: string; disabled?: 'Y' | 'N' }
@@ -387,9 +343,9 @@ export function isEnabled(server: Server): boolean {
 }
 ```
 
-The shared `Server` type exposes the vendor’s flag even to callers that use `isEnabled`.
+即使调用方用 `isEnabled`，共享类型 `Server` 仍暴露供应商的标志。
 
-### Example
+### 示例
 
 ```ts
 type VendorServer = { url: string; disabled?: 'Y' | 'N' }
@@ -400,32 +356,32 @@ export function fromVendor(server: VendorServer): Server {
 }
 ```
 
-The adapter takes a validated vendor value. The importer sees only the domain field `enabled`.
+适配器接收已校验的供应商数据。导入流程只看到领域字段 `enabled`。
 
-### Note
+### 注解
 
-Convert back to the external format at the same integration point when writing to it. For a single source, a conversion function can be enough; add an interface or registry only when needed. See the [LLM adapter cookbook](../cookbook/adding-an-llm-adapter.md) for a repository example.
+写入外部系统时，在同一集成处转回外部格式。只有一个来源时，转换函数就可能够用；确有需要时再加接口或注册表。仓库实例见 [LLM 适配器实操手册](../cookbook/adding-an-llm-adapter.md)。
 
-### Enforcement
+### 检查方式
 
-Review: flag domain types that expose source-specific fields, and domain code that interprets source-specific codes or defaults. Passing a source identifier as data, for example for diagnostics, does not violate this rule.
+审查：标记暴露来源专属字段的领域类型，以及解释来源专属状态码或默认值的领域代码。把来源标识当作数据传递，例如用于诊断，不违反此规则。
 
 <a id="g8"></a>
-## G.8: Make invalid states unrepresentable
+## G.8：让类型无法表示无效状态
 
-### Reason
+### 原因
 
-When a type admits invalid combinations, every consumer has to know which ones to reject. Encode the invariant in the type so consumers can rely on it.
+如果一个类型允许无效组合，每个消费方都得知道应该拒绝哪些组合。让类型表达必须成立的约束，消费方就可以依赖它。
 
-### Example, bad
+### 反例
 
 ```ts
 export type Upload = { phase: 'idle' | 'running'; abort?: AbortController }
 ```
 
-An upload can be `running` without an `abort` controller.
+上传任务可以处于 `running` 阶段，却没有 `abort` 控制器。
 
-### Example
+### 示例
 
 ```ts
 export type Upload =
@@ -433,12 +389,12 @@ export type Upload =
   | { readonly phase: 'running'; readonly abort: AbortController }
 ```
 
-The `running` variant requires a controller. A transition replaces the variant instead of changing its tag in place.
+`running` 变体要求有控制器。转换时替换整个变体，而不是原地改标签。
 
-### Note
+### 注解
 
-When input needs runtime validation, parse it into a type that expresses the checked constraints, or reject it. For a lifecycle transition, check the current phase unless the input type already guarantees it, then construct a valid next variant. Keep independent facts in separate fields.
+输入需要运行时校验时，将它解析成能表达已校验约束的类型；无法得到合法值时，拒绝该输入。生命周期转换时，若输入类型未保证当前阶段合法，先检查阶段，再构造合法的下一变体。相互独立的事实用不同字段表示。
 
-### Enforcement
+### 检查方式
 
-Review: flag types that admit invalid combinations, parsers that return a type too broad to express what they checked, and transitions that accept an invalid source phase.
+审查：标记允许无效组合的类型、返回类型无法表达校验结果的解析函数，以及允许从非法阶段发起的转换。

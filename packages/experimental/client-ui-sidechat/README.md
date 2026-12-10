@@ -1,94 +1,93 @@
 ---
-description: "The /side command forks the conversation at its latest event into a side conversation in the right Sidebar, as an optional experimental plugin."
+description: "/side 命令在对话最新事件处分支出侧栏对话并在右侧栏打开，作为可选的实验插件。"
 kind: "package-bundle"
 ---
 
 # @deepseek-ai/dsh-client-ui-sidechat
 
-English | [中文](README.zh.md)
 
-## Summary
+## 概述
 
-Add the **/side** command to the composer. It forks the conversation at its latest event through the plugin's own `sidechat.fork` Remote and opens the child as a tab in the right Sidebar of the conversation on screen, with the Chat view, composer and message actions. The child Session records `origin: 'side'` and its source Session, so the left sidebar does not list it and the source's Session panel does. Default profiles do not install this plugin.
+为输入框添加 **/side** 命令。它通过插件自己的 `sidechat.fork` Remote 在最新事件处创建分支，并在当前屏幕上对话的右侧栏中以 tab 打开子对话，包含 Chat 视图、输入框和消息操作。子对话 Session 记录 `origin: 'side'` 及其来源 Session，因此左侧栏不列出它，而来源的会话面板会列出它。默认 profile 不安装此插件。
 
-## Table of Contents
+## 目录
 
-- [Use this package](#use-this-package)
-- [Understand the implementation](#understand-the-implementation)
-- [Further Exploration](#further-exploration)
-- [Model Experience](#model-experience)
-- [Known Limitations and Deferred Work](#known-limitations-and-deferred-work)
-- [Dev Note](#dev-note)
+- [使用此包](#use-this-package)
+- [了解实现](#understand-the-implementation)
+- [延伸阅读](#further-exploration)
+- [模型体验](#model-experience)
+- [已知限制与待办事项](#known-limitations-and-deferred-work)
+- [开发备注](#dev-note)
 
 -----
 
 <a id="use-this-package"></a>
-## Use this package
+## 使用此包
 
-Add the plugin to an initialized Web profile:
+将插件加入已初始化的 Web profile：
 
 ```sh
 dsh plugin --profile web add @deepseek-ai/dsh-client-ui-sidechat
 ```
 
-The [patch](cordis.patch.yml) adds the `ui-sidechat` row after the Web layers; it has no configuration. Remove it with `dsh plugin --profile web remove @deepseek-ai/dsh-client-ui-sidechat`; created Sessions remain available through ordinary history.
+[补丁](cordis.patch.yml)在 Web 各层之后加入 `ui-sidechat` 行；没有配置项。用 `dsh plugin --profile web remove @deepseek-ai/dsh-client-ui-sidechat` 移除；已创建的 Session 仍可通过普通历史访问。
 
-**/side** appears in the composer's command menu and is always consumed as a command, so a typed `/side` never reaches the model as a message. It forks through the plugin's `sidechat.fork` Remote, which cuts at the last event the Host observes: a running Turn is inherited through its completed steps and closed in the child with the fork's synthetic results, and input queued in the source is canceled in the child. The Host refuses a conversation without a started Turn, such as a blank Session, which the plugin reports as having no started turn. A subagent conversation reports that it cannot start a side conversation: its child would inherit the delegated approval policy and preset without the delegation itself. A side conversation reports the same: side conversations do not nest, so a side conversation's source is the main conversation that lists it, and the Host refuses both sources as well. Each `/side` creates its own side conversation. The side conversation opens as a tab in the right Sidebar of the conversation on screen. **Branch into a new conversation** keeps its existing behavior and navigates the main area to the child.
+**/side** 出现在输入框的命令菜单中，并且始终作为命令被消费，因此输入的 `/side` 不会作为消息发给模型。它通过插件的 `sidechat.fork` Remote 分支，该 Remote 在 Host 观察到的最后一个事件处切分：正在运行的回合以其已完成的步骤被继承，并在子对话中由 fork 的合成结果收口，来源中排队的输入在子对话中被取消。Host 拒绝没有已开始回合的对话（例如空会话），插件提示当前会话还没有开始的轮次。子智能体会话会提示不能创建侧栏对话：它的子对话会继承委派的审批策略和 preset，却没有委派关系本身。侧栏对话也会提示同样的拒绝：侧栏对话不嵌套，侧栏对话的来源就是列出它的主对话，Host 同样拒绝这两种来源。每次 `/side` 都创建各自的侧栏对话。侧栏对话作为 tab 在屏幕上对话的右侧栏中打开。**分支到新对话**保持原有行为，并把主区域导航到子对话。
 
-The side tab shows the child's live title with the branch glyph and renders the Chat view with its composer and message actions, like the subagent Sidebar chat; it has no Session header or view switch. The tab opens at the divider, and while the first page reaches past the marker the inherited rows stay hidden. A side conversation whose own messages exceed the loaded page keeps **Load earlier**, and paging back past the divider shows the inherited rows. While the tab is open, the same child opened in the main area is folded too. The child receives a numbered title like an ordinary fork. Closing the tab closes only this window's tab; the Session and its history remain stored, but the left sidebar does not list them. Saved tabs reopen after reload; a tab whose Session can no longer be retained shows a failure message in place.
+侧栏 tab 以分支图标显示子对话的实时标题，并像 subagent 侧栏聊天一样渲染 Chat 视图、输入框和消息操作；没有 Session 头部和视图切换。tab 打开在分隔线处；首页回溯到标记之前时，继承的消息保持隐藏。子对话自己的消息超过已加载的一页时保留**加载更早**，翻过分隔线后会显示继承的消息。tab 打开期间，在主区域打开同一个子对话也会被折叠。子对话像普通 fork 一样获得带编号的标题。关闭 tab 只关闭当前窗口的 tab；Session 及其历史仍然保存，但左侧栏不列出它们。已保存的 tab 在重新加载后重新打开；无法再保留其 Session 的 tab 会就地显示失败信息。
 
-The source conversation's Session panel lists its side conversations in the **Side conversations** section, after Subagents, like the Subagents section lists subagents. Each row shows the branch glyph, the child's live title, and a spinner while it runs, with running conversations first and then the most recently updated. The list shows five rows and then a control that shows the rest, once that holds back two rows or more; hovering a row shows its full title and whether it runs. Pressing a row opens the side conversation as a tab in the right Sidebar, or reveals its open tab, and closes the panel's overlay, so a closed tab can be reopened from there. The section hides while the conversation has no side conversation; side conversations created before the source was recorded never appear there.
+来源对话的会话面板在「子智能体」之后的「侧栏对话」分区中列出它的侧栏对话，方式与「子智能体」分区列出子智能体相同。每行显示分支图标、子对话的实时标题，运行时显示加载指示；正在运行的排在前面，其余按最近更新排序。列表显示五行，其余的行由收起控件收起，前提是这样能收起两行或更多；悬停一行会显示其完整标题以及是否在运行。点击一行会在右侧栏以 tab 打开该侧栏对话，或显示已打开的 tab，并关闭面板的浮层，因此关闭的 tab 可以从这里重新打开。对话没有侧栏对话时该分区隐藏；在记录来源之前创建的侧栏对话不会出现在这里。
 
-A failed creation shows a transient notice at the top of the window; the source conversation stays unchanged. A child whose numbered title could not be set still opens.
+创建失败时在窗口顶部显示短暂通知；来源对话保持不变。编号标题设置失败的子对话仍会打开。
 
 -----
 
 <a id="understand-the-implementation"></a>
-## Understand the implementation
+## 了解实现
 
 <details>
-<summary>Implementation internals — click to expand</summary>
+<summary>实现内部细节 — 点击展开</summary>
 
-[`src/index.ts`](src/index.ts) is the Host half, the `sidechat` Remote service. Its `fork` ([`src/fork.ts`](src/fork.ts)) copies the Session Controller's fork with side semantics: it observes the source through `sessionQuery`, refuses a subagent or side source, cuts at the last stored event once a `turn/start` exists (the closers a cold read appends in memory stay out of the inherited prefix), builds the fork seed, resolves the source's Workspace, composes the Agent preset, and creates the child with `origin: 'side'` and the source as `parentSession`; the child's setup clears its inbox before mounting the preset, so the `agent/created` injections that follow are kept and a failed cancel rolls the creation back. It also registers the `sideConversations` [projection](src/projection.ts) and, when a side conversation's Agent is first created (`agent/created` with the `startup` source; a resume, clear, or compaction announces an already recorded one), appends a `plugin:client-ui-sidechat/forked` record to the source Session — at once when the source is resident, after resuming it through the Session Controller when it is cold — so the source's log is the one durable account of its side conversations; the record is appended after the creation returns, a source that already lists the side conversation is left alone, and a source that cannot be resumed is logged while its side conversation stays unlisted. Each record names its source, and the projection folds only the records naming the Session itself, so an ordinary fork of a conversation, which inherits the records with the rest of the log, does not list the source's side conversations; the value reaches the Client through the ordinary projection channels: the Session list row's summary block and the control stream's frames. The [Client entry](src/client/index.ts) mounts the generated `sidechat` Remote, then [`mount.ts`](src/client/mount.ts) registers the `/side` command through `commandUi`, the root failure notice in `shell.overlay`, the `sidechat` resource provider, the `sidechat` Sidebar tab type and its body and title, and, while the `uiSession.sessionStatus` service exists, the [Session panel section](src/client/section.tsx), which reads its Session's `sideConversations` value from `projectionsBySession`, selects only those members' rows and statuses by value so other rows never re-render it, and opens a row through `sidebarRight.openResource`. A Session held before the plugin loaded received its projections without that key, so the Client entry reads the projections of every held Session once more at load. The [control](src/client/control.ts) calls `sidechat.fork`, numbers the child's title after the source's through `session.rename`, skipping numbers Host-listed titles already use, then `sidebarRight.openResourceIn` for the Session that was on screen when the user asked; a released main Session store makes that open a no-op while the source's Session panel still lists the child. The [resource provider](src/client/resource.ts) retains the child Session with its `conversation` facet for the tab's lifetime, folds its inherited history through the [Conversation binding](../../client/ui-conversation/README.md#inherited-history-fold) until release, and yields a failure frame for malformed addresses or acquisition failures. The [tab body](src/client/views.tsx) binds the retained reference through `SessionProvider` and renders the `conversation.content` Factory from [`ui-conversation`](../../client/ui-conversation/README.md) in its `embedded` variant with a fixed Chat view and no Hero.
+[`src/index.ts`](src/index.ts) 是 Host 一半，即 `sidechat` Remote 服务。它的 `fork`（[`src/fork.ts`](src/fork.ts)）复制了 Session Controller 的 fork 并改为 side 语义：通过 `sessionQuery` 观察来源，拒绝子智能体或侧栏对话作为来源，在已有 `turn/start` 时切在最后一个已存储事件处（冷读在内存里补的收口事件不进入继承前缀），构建 fork seed，解析来源的 Workspace，组合 Agent preset，并以 `origin: 'side'` 和来源作为 `parentSession` 创建子对话；子对话的 setup 在挂载 preset 之前清空自己的 inbox，因此之后的 `agent/created` 注入得以保留，清空失败则整个创建回滚。它还注册 `sideConversations` [投影](src/projection.ts)，并在侧栏对话的 Agent 首次创建时（`agent/created` 且来源为 `startup`；恢复、清空或压缩宣布的是已记录过的侧栏对话）向来源 Session 追加一条 `plugin:client-ui-sidechat/forked` 记录——来源驻留时立即追加，来源为冷会话时先通过 Session Controller 恢复它——因此来源的日志是其侧栏对话唯一的持久记录；记录在创建返回之后追加，已经列出该侧栏对话的来源不再写入，无法恢复的来源会记入日志，其侧栏对话则不被列出。每条记录写明自己的来源，投影只折叠来源是本 Session 的记录，所以对话的普通 fork（随日志一起继承了这些记录）不会列出来源的侧栏对话；投影值通过普通的投影通道到达客户端：Session 列表行的 summary 块和控制流的帧。[Client 入口](src/client/index.ts)挂载生成的 `sidechat` Remote，然后由 [`mount.ts`](src/client/mount.ts) 通过 `commandUi` 注册 `/side` 命令、`shell.overlay` 中的根失败通知、`sidechat` 资源提供者、`sidechat` 侧栏 tab 类型及其正文和标题，并在 `uiSession.sessionStatus` 服务存在时注册[会话面板分区](src/client/section.tsx)，它从 `projectionsBySession` 读取自己 Session 的 `sideConversations` 值，只按值选取这些成员的行与状态，因此其他行不会让它重渲染，并通过 `sidebarRight.openResource` 打开其中一行。在插件加载之前就被持有的 Session 收到的投影没有这个键，所以 Client 入口在加载时把每个被持有的 Session 的投影再读一次。[控制器](src/client/control.ts)调用 `sidechat.fork`，通过 `session.rename` 按来源标题为子对话编号并跳过 Host 列出的标题已用的编号，然后对用户操作时屏幕上的 Session 调用 `sidebarRight.openResourceIn`；若该主 Session 的 store 已释放，打开操作不做任何事，源对话的会话面板仍列出该子对话。[资源提供者](src/client/resource.ts)在 tab 生命周期内带 `conversation` facet 保留子 Session，通过 [Conversation 绑定](../../client/ui-conversation/README.md#inherited-history-fold)折叠其继承历史直到释放，并对格式错误的地址或获取失败产生失败帧。[tab 正文](src/client/views.tsx)通过 `SessionProvider` 绑定保留的引用，并以 `embedded` 变体、固定 Chat 视图且不显示 Hero 渲染 [`ui-conversation`](../../client/ui-conversation/README.md) 的 `conversation.content` Factory。
 
 </details>
 
 -----
 
 <a id="further-exploration"></a>
-## Further Exploration
+## 延伸阅读
 
-- [Experimental packages](../README.md) — publication and isolation policy.
-- [Conversation UI](../../client/ui-conversation/README.md) — the `conversation.content` Factory the side tab renders.
-- [Session panel](../../client/ui-session-panel/README.md) — the section, row marks and fold control the side conversation list uses.
-- [Right Sidebar](../../client/ui-sidebar-right/README.md) — tab types, resource addresses and the saved window layout.
+- [实验包](../README.md) — 发布与隔离策略。
+- [Conversation UI](../../client/ui-conversation/README.md) — 侧栏 tab 渲染的 `conversation.content` Factory。
+- [会话面板](../../client/ui-session-panel/README.md) — 侧栏对话列表使用的分区、行标记和收起控件。
+- [右侧栏](../../client/ui-sidebar-right/README.md) — tab 类型、资源地址与保存的窗口布局。
 
 -----
 
 <a id="model-experience"></a>
-## Model Experience
+## 模型体验
 
-None, as this plugin adds no model-facing input: the child's inherited prefix, including the synthetic results that close a running Turn, is recorded by the fork like an ordinary fork's, and the `plugin:client-ui-sidechat/forked` record the Host half appends to the source is an ignorable plugin record outside the model-visible surface.
+无，此插件不添加面向模型的输入：子对话的继承前缀（包括收口运行中回合的合成结果）由 fork 像普通 fork 一样记录；Host 一半追加到来源的 `plugin:client-ui-sidechat/forked` 记录是可忽略的插件记录，不在模型可见的表面之内。
 
-#### KV Cache effect
+#### KV Cache 影响
 
-None; the package does not modify model requests.
+无；此包不修改模型请求。
 
-## Known Limitations and Deferred Work
+## 已知限制与待办事项
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- **Window-local tabs** — open side tabs are part of this window's saved Sidebar layout; another window connected to the same Host does not show the child.
-- **Earlier side conversations stay unlisted** — a side conversation created before this Host half recorded it on its source has no record there, so no Session panel lists it; once its tab is closed, nothing offers a way back to it.
-- **Lost fork response** — if the fork response is lost after the Host created the child, the child remains stored without an open tab or a left sidebar row, and the notice reports a failure.
-- **Enabling the plugin on an open page** — the Host does not push a newly registered projection to a connected Client, so the Client entry reads the projections of every held Session again at load. A Session whose projections the page already read in full before the plugin was enabled, such as one whose subagent switcher was opened, is served from that earlier read and lists its side conversations only after the page is reloaded.
+- **窗口本地 tab** — 打开的侧栏 tab 属于当前窗口保存的侧栏布局；连接同一 Host 的另一个窗口不显示子对话。
+- **更早的侧栏对话不会列出** — 在本 Host 一半把侧栏对话记录到来源之前创建的侧栏对话，在来源上没有记录，因此没有会话面板会列出它；关闭其 tab 之后没有回到它的入口。
+- **fork 响应丢失** — 如果 Host 创建子对话后响应丢失，子对话仍然保存，但没有打开的 tab 和左侧栏行，通知会报告失败。
+- **在已打开的页面上启用插件** — Host 不会把新注册的投影推送给已连接的客户端，所以 Client 入口在加载时把每个被持有的 Session 的投影再读一次。启用插件之前页面已经完整读取过投影的 Session（例如打开过其子智能体切换菜单的会话）会沿用那次读取，要刷新页面之后才列出它的侧栏对话。
 
 <a id="dev-note"></a>
-### Dev Note
+### 开发备注
 
 <details>
-<summary>Working context for maintainers — click to expand</summary>
+<summary>维护者的工作上下文 — 点击展开</summary>
 
-None.
+无。
 
 </details>

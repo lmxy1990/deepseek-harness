@@ -1,145 +1,144 @@
 ---
-description: "Host Office rendering, conversion, and recalculation with the independently published kit."
+description: "通过独立发布的 kit 在 Host 渲染、转换 Office 文档和重算工作簿。"
 kind: "package-reference"
 ---
 
 # @deepseek-ai/dsh-office-kit
 
-English | [中文](README.zh.md)
 
-## Summary
+## 概述
 
-Render Office documents as PDFs or PNG images, convert them between formats, and recalculate workbooks on the Host computer. Conversions use the native LibreOffice engine declared by the kit for the target (`linux-<arch>-glibc` on Linux); targets without a declared engine install no engine package. Previews accept DOC, DOCX, XLS, XLSX, PPT, and PPTX; operations also accept the OpenDocument formats, and image rendering accepts PDF, which it renders with Poppler's `pdftoppm` when the subprocess provider finds it. OOXML operations return missing-font names; binary Office operations return an empty list.
+在宿主计算机上将 Office 文档渲染为 PDF 或 PNG 图片、在格式之间转换，以及重算工作簿。转换使用 kit 为目标声明的原生 LibreOffice 引擎（Linux 上为 `linux-<arch>-glibc`）；未声明原生引擎的目标不安装引擎包。预览支持 DOC、DOCX、XLS、XLSX、PPT 和 PPTX；操作还支持 OpenDocument 格式，图片渲染还支持 PDF，subprocess 提供方能找到 Poppler 的 `pdftoppm` 时用它渲染 PDF。OOXML 操作返回缺失字体名称；二进制 Office 操作返回空列表。
 
-## Table of Contents
+## 目录
 
-- [Use this package](#use-this-package)
-- [Understand the implementation](#understand-the-implementation)
-- [Further Exploration](#further-exploration)
-- [Model Experience](#model-experience)
-- [Known Limitations and Deferred Work](#known-limitations-and-deferred-work)
-- [Dev Note](#dev-note)
+- [使用此包](#use-this-package)
+- [理解实现](#understand-the-implementation)
+- [延伸阅读](#further-exploration)
+- [模型体验](#model-experience)
+- [已知限制与延后工作](#known-limitations-and-deferred-work)
+- [开发备注](#dev-note)
 
 -----
 
 <a id="use-this-package"></a>
-## Use this package
+## 使用此包
 
-The [Web bundle](../../bundle/web-app/README.md) and the [SDK bundle](../../bundle/sdk-app/README.md) mount this provider as `office-kit`; the [Office tools](../tool-document/README.md) are its model-facing consumers. Independent compositions mount `@deepseek-ai/dsh-office-kit` as a `cordis.yml` row.
+[Web bundle](../../bundle/web-app/README.md)和 [SDK bundle](../../bundle/sdk-app/README.md)以 `office-kit` 条目挂载此提供方；[Office 工具](../tool-document/README.md)是其面向模型的消费方。独立组合通过 `cordis.yml` 条目挂载 `@deepseek-ai/dsh-office-kit`。
 
-Callers submit authorized source identity, version, optional byte size, a deferred bounded read, and input extension; PDF conversions also name a scheduling priority, and image rendering, format conversion, and recalculation run at foreground priority. A changed source version rejects the operation. Cancellation rejects with its reason; failures use `OfficeKitError`, whose lowercase `code` is also the `document-render/failed` reason; [`dsh-tool-document`](../tool-document/README.md#use-this-package) maps it to `OfficeToolError` codes for tool results. Every result carries the missing fonts; PDF results also carry the conversion generation, which changes on configuration replacement.
+调用方提交已授权源的标识、版本、可选字节数、延迟的有界读取、输入扩展名；PDF 转换还指定调度优先级，图片渲染、格式转换和重算以前台优先级运行。源版本变化会拒绝操作。取消以原因为拒绝值，失败使用 `OfficeKitError`，其小写 `code` 也是 `document-render/failed` 的原因；[`dsh-tool-document`](../tool-document/README.md#use-this-package) 在工具结果中把它映射为 `OfficeToolError` 的代码。每个结果都携带缺失字体；PDF 结果还携带转换 generation（配置替换后随之改变）。
 
-| Method | Operation | Result |
+| 方法 | 操作 | 结果 |
 |---|---|---|
-| `convert()` | Office to PDF for previews | caller-owned PDF bytes and a cache key |
-| `renderImages()` | selected pages, slides, or worksheet areas to PNG | images in document order with their page, sheet, or range, plus the document page count, DPI, and the renderer used |
-| `convertTo()` | conversion to the format of `format`; CSV takes a `sheet` | the saved file's Host path, size, and PDF page count |
-| `recalculate()` | XLS, XLSX, or ODS recalculation to XLSX or ODS | the saved workbook's Host path and size |
-| `discoverRuntime()` | inspect installed Kit runtime metadata without starting an engine | `RuntimeInfo`, or `undefined` when unavailable |
-| `openDocument()` | open an interactive native document outside the conversion queue and cache | caller-owned `EditorDocument` (caller calls `close()`) |
+| `convert()` | 为预览把 Office 转为 PDF | 调用方拥有的 PDF 字节和缓存键 |
+| `renderImages()` | 把选定的页、幻灯片或工作表区域渲染为 PNG | 按文档顺序排列的图片及其页码、工作表或区域，以及文档页数、DPI 和实际使用的渲染后端 |
+| `convertTo()` | 转换为 `format` 指定的格式；CSV 需要 `sheet` | 已保存文件的 Host 路径、大小和 PDF 页数 |
+| `recalculate()` | 把 XLS、XLSX 或 ODS 重算为 XLSX 或 ODS | 已保存工作簿的 Host 路径和大小 |
+| `discoverRuntime()` | 不启动引擎即探测已安装 Kit 的运行时元数据 | `RuntimeInfo`，不可用时返回 `undefined` |
+| `openDocument()` | 在转换队列与缓存之外打开交互式原生文档 | 调用方拥有的 `EditorDocument`（由调用方调用 `close()`） |
 
-`renderImages()` requires `maxImages`, `maxPixels`, `maxDimension`, and `maxBytes`. The engine rejects a selection with more images than `maxImages` or an image above the pixel or dimension limit; the provider rejects images whose total PNG bytes exceed `maxBytes` with `output-too-large`, before and while reading them. A page, sheet, range, resolution, or format selection the engine rejects fails with `invalid-request` and the engine's description. Converted and recalculated files obey `maxOutputBytes`. The provider never writes into a workspace: it saves each output in its own owner-only directory under `outputDirectory`, grouped by the request's `output.owner` (`document_convert` and `document_recalculate` pass the root Session of the caller's subagent tree), and returns the absolute Host path. A file is deleted after `outputRetentionMs`, when newer outputs need room within `maxOutputStoreBytes` (oldest first), when the Session whose id equals the owner is disposed, or when the provider unloads; a file larger than `maxOutputStoreBytes` fails with `output-too-large`. A file counts toward `maxOutputStoreBytes` until its deletion succeeds; a failed deletion is logged and retried by later eviction, release, and unload, and a save that cannot free enough room fails with `unavailable`. Unload waits for deletions in progress. Startup also removes expired output directories of earlier processes, considering only real directories, not links or junctions, with the names the provider generates: `session-` and 24 lowercase hexadecimal digits directly under `outputDirectory`, each holding lowercase UUID v4 output directories. Other entries are left untouched. `outputDirectory` is exposed on the service so consumers can check that their execution world reads it.
+`renderImages()` 要求提供 `maxImages`、`maxPixels`、`maxDimension` 和 `maxBytes`。图片数超过 `maxImages`，或单张图片超过像素或尺寸上限时，引擎拒绝该选择；图片 PNG 总字节数超过 `maxBytes` 时，提供方在读取前和读取过程中以 `output-too-large` 拒绝。引擎拒绝的页、工作表、区域、分辨率或格式选择以 `invalid-request` 失败，并附带引擎的说明。转换和重算的文件受 `maxOutputBytes` 限制。提供方从不写入工作区：它把每个输出保存在 `outputDirectory` 下各自仅属主可访问的目录中，按请求的 `output.owner`（`document_convert` 和 `document_recalculate` 传入调用方 subagent 树的根 Session）分组，并返回绝对 Host 路径。文件在 `outputRetentionMs` 到期、较新的输出需要 `maxOutputStoreBytes` 内的空间（最旧的先删）、id 等于 owner 的 Session 卸载或提供方卸载时删除；单个文件超过 `maxOutputStoreBytes` 时以 `output-too-large` 失败。文件在删除成功之前一直计入 `maxOutputStoreBytes`；删除失败时记录日志，并在之后的淘汰、释放和卸载时重试，腾不出足够空间的保存以 `unavailable` 失败。卸载会等待进行中的删除结束。启动时还会删除之前进程留下的、超过保留期的输出目录，但只处理名字符合提供方生成格式的真实目录，不处理链接或 junction：`outputDirectory` 下一级为 `session-` 加 24 位小写十六进制数字，其下为小写 UUID v4 的输出目录。其他条目保持不动。服务公开 `outputDirectory`，供消费方检查其执行环境能否读取。
 
-`renderImages()` selects its renderer before admission. A request's `renderer` is used exclusively: `poppler` with non-PDF input fails with `unsupported-format`, and an unavailable renderer fails with `unavailable`. Without `renderer`, the provider takes the first available entry of `renderers.pdf` for PDF input or `renderers.office` otherwise, and uses the last entry without checking it. Only unavailability moves selection to the next entry; a selected renderer that fails, times out, or produces invalid output rejects the request. LibreOffice is available when Kit imports. Poppler is available when the `subprocess` service exists and resolves both configured executables in its execution world, which is the SSH host when SSH providers are composed. The result names the renderer, and cached renderings are kept per renderer.
+`renderImages()` 在准入前选定渲染后端。请求的 `renderer` 只使用该后端：`poppler` 用于非 PDF 输入时以 `unsupported-format` 失败，后端不可用时以 `unavailable` 失败。未指定 `renderer` 时，PDF 输入取 `renderers.pdf`、其他输入取 `renderers.office` 中第一个可用的后端，最后一项不预先检查，直接使用。只有「不可用」才会换下一项；选中的后端运行失败、超时或输出无效时直接拒绝请求。Kit 能导入时 LibreOffice 可用。`subprocess` 服务存在，且能在其执行环境中找到两个已配置的可执行文件时，Poppler 可用；组合了 SSH 提供方时，该执行环境是 SSH 主机。结果注明所用后端，缓存的渲染结果按后端分别保存。
 
-Poppler renders PDF pages without a LibreOffice converter slot and still shares queue admission, concurrency, and source-byte reservations. Each process reads the PDF from stdin, so no file passes between the provider and the process. One `pdfinfo` reports the page count, taken from its last `Pages:` line because document properties such as the title print earlier. The provider then applies the LibreOffice codes to the selection: more pages than `maxImages` is `output-too-large`, and a page outside the document is `invalid-request`. One `pdftoppm -cropbox` per run of consecutive pages renders at the requested DPI (default 144) and writes the PNG images to stdout one after another. The provider splits them at PNG chunk boundaries as they arrive, terminates `pdftoppm` with `output-too-large` once the bytes exceed the remaining `maxBytes`, and requires one image per page of the run. Page pixels and dimensions are checked only after rendering, against each PNG header: an image above `maxPixels` or `maxDimension` fails with `output-too-large`. The result has an empty `missingFonts` list. Exit code 1 maps to `invalid-document`, the `timeoutMs` deadline to `timeout`, and other failures to `failed`.
+Poppler 渲染 PDF 页面时不占用 LibreOffice 转换器槽位，但仍共用队列准入、并发和源字节预留。每个进程从 stdin 读取 PDF，提供方与进程之间不传递任何文件。一个 `pdfinfo` 报告页数，取其最后一行 `Pages:`，因为标题等文档属性先输出。随后提供方按 LibreOffice 路径的错误码检查选择：页数超过 `maxImages` 为 `output-too-large`，页码超出文档为 `invalid-request`。每段连续页码由一个 `pdftoppm -cropbox` 按所请求的 DPI（默认 144）渲染，把 PNG 图片首尾相接写到 stdout。提供方在数据到达时按 PNG chunk 边界切分，字节数超过剩余的 `maxBytes` 时终止 `pdftoppm` 并报 `output-too-large`，并要求该段每页恰好一张图片。页面像素与尺寸上限只在渲染后按每张图片的 PNG 头校验：超过 `maxPixels` 或 `maxDimension` 的图片以 `output-too-large` 失败。结果的 `missingFonts` 为空列表。退出码 1 映射为 `invalid-document`，超过 `timeoutMs` 期限映射为 `timeout`，其他失败映射为 `failed`。
 
-The provider depends on the independently published [`@deepseek-ai/libreoffice-kit`](https://github.com/deepseek-ai/dsh-libreoffice-kit) npm API at kit version `0.2.4`. Application packaging selects the matching native package declared in the kit’s `optionalDependencies` (`linux-<arch>-glibc` for Linux targets) and rejects packaging when the target engine is undeclared or missing, without falling back to WASM. Source installations on hosts without a declared native engine install no engine package. The [release ownership decision](../../../.agents/notes/implemented/architecture/2026-09-14-independent-libreoffice-kit.md) defines the independent kit and Harness responsibilities.
+此 provider 依赖独立发布的 [`@deepseek-ai/libreoffice-kit`](https://github.com/deepseek-ai/dsh-libreoffice-kit) npm API，kit 版本为 `0.2.4`。应用打包选择 kit 的 `optionalDependencies` 中为目标声明的匹配原生包（Linux 目标按架构选择 `linux-<arch>-glibc`）；目标引擎未声明或缺失时拒绝打包，不回退到 WASM。未声明原生引擎的宿主从源码安装时不安装引擎包。[发布归属决策](../../../.agents/notes/implemented/architecture/2026-09-14-independent-libreoffice-kit.md)定义独立 kit 与 Harness 各自的职责。
 
-The provider registers even when its Kit is absent, such as a Python SDK executable launched without a downloaded Office sidecar. A conversion that needs a new converter then rejects with `OfficeKitError` code `unavailable`, and the provider logs each distinct failure once through `ctx.logger`. A Kit entry that fails to import behaves the same way. The provider retains only a successful import, so a later conversion locates and imports Kit again. The Office preview shows its localized `unavailable` message for the `document-render/failed` reason.
+Kit 缺失时提供方照常注册，例如未下载 Office sidecar 就启动的 Python SDK 可执行程序。此时需要新转换器的转换以代码为 `unavailable` 的 `OfficeKitError` 拒绝，提供方通过 `ctx.logger` 对每种不同的失败只报告一次。Kit 入口导入失败时行为相同。提供方只保留成功的导入，因此之后的转换会重新定位并导入 Kit。Office 预览对 `document-render/failed` 原因显示本地化的 `unavailable` 提示。
 
-Browsers request PDFs through the `officeKit.render` Remote method with a Session identity, Office path, and priority. This entry uses `workspaceFiles` for authorization and source versions, then reads raw bytes through `fs.readBytes` within the conversion reservation. In-process `convert()` does not require those services. Responses retain the source path and version and carry native PDF bytes through the binary Remote multipart transport, plus missing fonts and conversion generation. The `officeKit.generation` Remote method returns the current provider generation; `api/remotes` mounts the generated Client descriptor.
+浏览器通过 `officeKit.render` Remote 方法请求 PDF，参数为 Session 标识、Office 路径和优先级。此入口使用 `workspaceFiles` 完成授权和源版本检查，再通过 `fs.readBytes` 在转换预留容量内读取原始字节。进程内 `convert()` 不要求这些服务。响应保留源文件路径与版本，通过二进制 Remote 的 multipart 传输携带原生 PDF 字节，并携带缺失字体和转换 generation。`officeKit.generation` Remote 方法返回当前提供方 generation；`api/remotes` 负责挂载生成的 Client 描述符。
 
-| Field | Default | Meaning |
+| 字段 | 默认值 | 含义 |
 |---|---|---|
-| `maxConcurrentConversions` | `2` | Maximum active converters; queued calls remain cancellable. |
-| `timeoutMs` | `60000` | Conversion deadline after a converter is acquired; for Poppler, the deadline of all processes of one rendering. |
-| `maxInputBytes` | `52428800` | Maximum source bytes. |
-| `maxOutputBytes` | `104857600` | Maximum complete PDF, converted, or recalculated file bytes. |
-| `outputDirectory` | `$DSH_HOME/office-kit/outputs` | Absolute directory for converted and recalculated files. |
-| `outputRetentionMs` | `86400000` | Milliseconds an output is kept. |
-| `maxOutputStoreBytes` | `536870912` | Maximum bytes across retained outputs. |
-| `maxImageResolution` | `192` | Image resolution in DPI of PDF exports; overrides the kit default of `144`. `renderImages()` uses each request's `dpi` instead. |
-| `fontFallbacks` | Kit defaults | Ordered font-family preference groups; each group requires at least two names containing non-whitespace characters. |
-| `renderers` | `{ office: [libreoffice], pdf: [poppler, libreoffice] }` | Renderer order per input type for requests without `renderer`; each list is nonempty and duplicate-free, and `office` excludes `poppler`. Load rejects other values. |
-| `poppler` | `{ pdftoppm: pdftoppm, pdfinfo: pdfinfo }` | Poppler executables, each a name looked up on the subprocess provider's `PATH` or an absolute path in its execution world. |
+| `maxConcurrentConversions` | `2` | 最大活跃转换器数量；排队调用仍可取消。 |
+| `timeoutMs` | `60000` | 获取转换器后的转换期限；对 Poppler 是一次渲染全部进程的期限。 |
+| `maxInputBytes` | `52428800` | 最大源字节数。 |
+| `maxOutputBytes` | `104857600` | 最大完整 PDF、转换或重算文件字节数。 |
+| `outputDirectory` | `$DSH_HOME/office-kit/outputs` | 转换和重算文件的绝对目录。 |
+| `outputRetentionMs` | `86400000` | 输出保留的毫秒数。 |
+| `maxOutputStoreBytes` | `536870912` | 保留输出的最大总字节数。 |
+| `maxImageResolution` | `192` | PDF 导出中图像的 DPI；覆盖 kit 的默认值 `144`。`renderImages()` 改用每个请求的 `dpi`。 |
+| `fontFallbacks` | kit 默认值 | 有序字体族优先组；每组至少包含两个含非空白字符的名称。 |
+| `renderers` | `{ office: [libreoffice], pdf: [poppler, libreoffice] }` | 未指定 `renderer` 的请求按输入类型尝试的后端顺序；每个列表非空、不重复，`office` 不含 `poppler`。其他值在加载时被拒绝。 |
+| `poppler` | `{ pdftoppm: pdftoppm, pdfinfo: pdfinfo }` | Poppler 可执行文件，可以是在 subprocess 提供方的 `PATH` 上查找的名称，也可以是其执行环境中的绝对路径。 |
 
-The [configuration catalog](../../../docs/config-catalog.md#deepseek-aidsh-office-kit) owns the full font, archive, and image settings. `fontDirectories` accepts absolute directories; omission uses the kit platform defaults. Explicit `fontFallbacks` replaces the kit's default groups. Installed requested fonts retain precedence, and other system fonts remain eligible for uncovered glyphs. Native engines can select installed metric-compatible fonts before these preferences.
+[配置目录](../../../docs/config-catalog.md#deepseek-aidsh-office-kit)定义全部字体、归档和图像设置。`fontDirectories` 接受绝对目录；省略时使用 kit 的平台默认值。显式 `fontFallbacks` 替换 kit 的默认分组。已安装的请求字体仍优先使用，缺失字形仍可由其他系统字体提供。原生引擎可能在应用这些优先规则前选中已安装的度量兼容字体。
 
-The [bounded conversion decision](../../../.agents/notes/implemented/architecture/2026-09-15-bounded-office-conversion.md) explains queue admission, cache limits, and shared cancellation.
+[有界转换决策](../../../.agents/notes/implemented/architecture/2026-09-15-bounded-office-conversion.md)说明队列准入、缓存限额与共享取消的设计依据。
 
-All four methods share one admission queue, so tool operations and previews compete for the same converters, reservations, and cache. The provider retains successful outputs by converter generation, input extension, the operation and its parameters, and SHA-256 of the exact source bytes. A bounded source-version index avoids rereading known content after an authorized stat; content identity also shares conversion across different source paths. Least-recently-used outputs leave at either retention limit, together with their aliases. Failures and oversized cache entries are not retained. Every result has independent byte and font buffers. Ready alias hits consume no reader slot; active source locators are released when their last reader leaves. Reopening a source after its final reader cancels rereads its bytes before sharing by digest, even if another source kept the conversion alive or its PDF is ready.
+四个方法共用一个准入队列，因此工具操作与预览竞争同一组转换器、预留容量和缓存。提供方按转换 generation、输入扩展名、操作及其参数和精确源字节的 SHA-256 保留成功输出。有界的源版本索引在授权 stat 后避免重读已知内容；内容标识也会在不同源路径之间共享转换。达到任一保留上限时，最近最少使用的输出及其别名一同移除。不保留失败或超过缓存上限的结果。每个结果具有独立的字节与字体缓冲区。已就绪别名命中不占用读取方名额；同一源的最后一个读取方离开时，立即释放其在途定位信息。源的最后一个读取方取消后，再次打开该源会重新读取字节，再按内容摘要共享转换，即使其他源仍保持该转换运行或其 PDF 已就绪。
 
-Admission bounds queued metadata, outstanding readers, active source-byte reservations, and conversions before invoking a source read. Unknown source sizes reserve `maxInputBytes`; known sizes reserve their stat size. Reads receive that capacity and may read one overflow sentinel byte. `maxSourceBytes` must cover `maxInputBytes`. The final reader allowance is reserved for foreground work. Setting `maxBackgroundConversions` to zero rejects background joins to queued and running work; completed alias hits remain available. Background jobs wait while any foreground job is queued, including when it awaits source capacity. Foreground joins promote queued prewarming; when its last foreground reader leaves, the queued job returns to background priority and eligible work can start immediately. Foreground admission can evict queued speculation. Background concurrency leaves a foreground slot when total concurrency exceeds one. A running prewarm keeps its background admission slot until settlement, even after promotion. The final reader cancels shared work. Removing a queued foreground blocker immediately admits other eligible work; active reservations remain held until actual read/conversion cleanup settles.
+准入在调用源读取前限制排队元数据、未完成读取方、活动源字节预留和转换。未知源大小预留 `maxInputBytes`；已知大小预留 stat 字节数。读取收到该容量，最多额外读取一个超限哨兵字节。`maxSourceBytes` 必须覆盖 `maxInputBytes`。最后一个读取方额度预留给前台。`maxBackgroundConversions` 设为零时，拒绝后台读取方加入排队或运行中的工作；仍可命中已完成的别名缓存。只要仍有前台任务排队，后台任务就继续等待，包括前台正在等待源容量的情况。前台加入会提升排队预热；最后一个前台读取方离开后，排队任务恢复后台优先级，符合条件的工作可立即开始。前台准入也可移除排队推测工作。总并发大于一时，后台并发为前台保留一个槽位。正在运行的预热即使被提权，也保留后台准入槽位直至结束。最后一个读取方取消共享工作。移除排队的前台阻塞任务后，其他符合条件的工作立即准入；实际读取、转换和清理完成前仍保留活动预留容量。
 
-The defaults retain 8 outputs/128 MiB and 64 source aliases, admit 32 readers and 8 queued jobs, reserve at most 100 MiB of source bytes, and allow one background conversion. These limits bound owned requests and binary payloads, not engine RSS, multipart framing, caller-retained results, or PDF.js page rendering.
+默认保留 8 个输出、128 MiB 和 64 个源别名，准入 32 个读取方与 8 个排队任务，最多预留 100 MiB 源字节，并允许一个后台转换。这些限制约束拥有的请求和二进制载荷，不约束引擎 RSS、multipart 封装、调用方保留的结果或 PDF.js 页面渲染。
 
-`discoverRuntime()` and `openDocument()` run outside the conversion queue, converter slots, and cache so long-lived interactive sessions do not block batch conversions. `discoverRuntime()` returns `undefined` when the provider is disposed, Kit is absent or unloadable, or Kit reports its runtime unavailable (logging each distinct failure once) and propagates unexpected discovery errors. `openDocument()` lazily loads Kit's editor entry, applies the provider's configured font and archive settings under caller overrides, supplies the provider's engine package resolver, and returns a caller-owned `EditorDocument`.
+`discoverRuntime()` 与 `openDocument()` 在转换队列、转换器槽位和缓存之外运行，因此长生命周期的交互会话不会阻塞批处理转换。提供方已卸载、Kit 缺失或无法加载、或 Kit 报告运行时不可用时，`discoverRuntime()` 返回 `undefined`（对每种不同失败只记录一次告警），其余意外探测错误原样抛出。`openDocument()` 延迟加载 Kit 的编辑器入口，将提供方配置的字体和归档设置与调用方覆盖项合并，传入提供方的引擎包解析器，并返回由调用方拥有的 `EditorDocument`。
 
 -----
 
 <a id="understand-the-implementation"></a>
-## Understand the implementation
+## 理解实现
 
 <details>
-<summary>Implementation internals — click to expand</summary>
+<summary>实现内部细节 — 点击展开</summary>
 
-Until a Kit import succeeds, each converter request passes a lookup that returns the provider's own `import.meta.resolve('@deepseek-ai/libreoffice-kit')` to [`resolveKitModule`](src/locate.ts), which returns the Kit entry with an engine-package resolver anchored there, or `missing`. The provider then dynamically imports that entry; it has no static Kit value import. This anchors engine lookup to the Kit installation used by the provider.
+在 Kit 导入成功之前，每次需要转换器时，提供方都把返回自身 `import.meta.resolve('@deepseek-ai/libreoffice-kit')` 的查找函数传给 [`resolveKitModule`](src/locate.ts)，它返回 Kit 入口和以其为起点的引擎包解析器，或返回 `missing`。随后提供方动态导入该入口；提供方没有静态导入 Kit 的值。这使引擎查找以提供方实际使用的 Kit 安装为起点。
 
-The engine-package resolver is created from the Kit entry; each resolver is independent. A successful call returns an absolute engine `package.json` path. An absent package preserves Node's original `MODULE_NOT_FOUND`, allowing Kit's native-to-WASM fallback. If a package directory exists, including a dangling symlink, but its manifest cannot resolve, the resolver throws an incomplete-installation error with the Node error as `cause`; reinstall that package. Other resolution and filesystem inspection errors propagate unchanged. Kit owns validation of the returned manifest and required assets.
+引擎包解析器以 Kit 入口为起点创建；每个解析器互相独立。解析成功时返回引擎 `package.json` 的绝对路径。包不存在时保留 Node 原始的 `MODULE_NOT_FOUND`，允许 Kit 从原生引擎回退到 WASM。如果包目录存在（包括断开的符号链接），但清单无法解析，解析器抛出安装不完整错误，并将 Node 错误保存在 `cause` 中；此时应重新安装该包。其他解析错误和文件系统检查错误原样传播。Kit 负责验证返回的清单和必需资源。
 
-The locate functions call the provider's lookup once per resolution and treat any thrown value as an absent Kit. Native engine paths use one mapping that replaces only the first `.asar` archive segment with `.asar.unpacked`, regardless of whether the process runs in Electron. Already-unpacked paths and paths outside an archive remain unchanged. `@deepseek-ai/libreoffice-kit-wasm` always keeps Node's logical path for archive-aware filesystem access. These functions do not import Kit, load engine code, register services, mutate module resolution, or retain module-level state; [Desktop packaging](../../../apps/desktop/packaging/README.md#runtime-file-selection) owns which packages are unpacked.
+定位函数每次解析调用一次提供方的查找函数，并把任何抛出的值视为 Kit 缺失。原生引擎路径使用同一映射，只将第一个 `.asar` 归档段替换为 `.asar.unpacked`，不论进程是否运行在 Electron 中。已解包路径及归档外路径保持不变。`@deepseek-ai/libreoffice-kit-wasm` 始终保留 Node 逻辑路径，供支持归档的文件系统访问。这些函数不导入 Kit、不加载引擎代码、不注册服务、不修改模块解析，也不保留模块级状态；[Desktop 打包](../../../apps/desktop/packaging/README.md#runtime-file-selection)负责决定解包哪些包。
 
-Invalid engine metadata, missing required assets, and conversion errors reject the request instead of switching engines. The shared WASM engine uses LibreOffice's CPU image filter. Native conversion uses its separate platform engine.
+引擎元数据无效、必需资源缺失和转换错误会拒绝请求，不会切换引擎。共享的 WASM 引擎使用 LibreOffice 的 CPU 图像过滤器。原生转换使用独立的平台引擎。
 
-Each concurrent slot lazily creates and reuses one kit converter. The provider writes authorized input into a private temporary directory, reads bounded regular output files from it, refuses image paths outside its image directory, and removes the directory before settling. Canceling an admitted reader does not block later queued work. Reader cancellation releases only that reader; the final reader and provider disposal cancel shared work. Disposal reports `unavailable` to outstanding readers and joins conversions and converter teardown.
+每个并发槽按需创建并复用一个 kit 转换器。提供方将已授权输入写入私有临时目录，从中读取有大小上限的普通输出文件，拒绝位于图片目录之外的图片路径，并在完成前删除目录。取消已准入的读取方不会阻塞后续排队工作。读取方取消只会释放该读取方；最后一个读取方和提供方卸载会取消共享工作。卸载向未完成读取方报告 `unavailable`，并等待转换及转换器清理结束。
 
-Remote file reads recheck content authorization and source version before consulting the conversion cache. Deferred reads run after conversion admission and verify the source version after reading. Source-read failures pass through; conversion failures return `document-render/failed` with a classified reason and no engine diagnostics. Unload cancels and joins authorization reads, Remote requests, and conversion work.
+Remote 文件读取在查询转换缓存前重新检查内容读取授权和源版本。延迟读取在取得转换容量后执行，并在读取后验证源版本。源读取失败直接传递；转换失败返回 `document-render/failed` 及分类原因，不暴露引擎诊断。卸载会取消并等待授权读取、Remote 请求和转换工作全部结束。
 
-Poppler processes receive argv through the `subprocess` service, never a shell command or a caller-supplied path, and run in the directory of their resolved executable, which exists wherever the provider found it. The provider writes stdin with backpressure; a write error such as EPIPE ends the input, and the process's exit status decides the outcome. Their stderr is kept as a bounded tail in the failure cause. Cancellation, the deadline, and provider disposal terminate the running process; each call waits until the process has exited before it settles.
+Poppler 进程通过 `subprocess` 服务以 argv 启动，从不经过 shell 命令，也不带调用方给出的路径；工作目录是解析出的可执行文件所在目录，提供方在哪里找到可执行文件，该目录就在哪里存在。提供方写入 stdin 时处理背压；EPIPE 等写入错误会结束输入，结果以进程的退出状态为准。其 stderr 以有上限的尾部保存在失败原因中。取消、超过期限和提供方卸载都会终止正在运行的进程；每次调用都等进程退出后才结束。
 
 </details>
 
 -----
 
 <a id="further-exploration"></a>
-## Further Exploration
+## 延伸阅读
 
-- [Office Kit](../../../docs/subsystems/office-kit.md) — composition and input/result ownership.
-- [Office tool](../tool-document/README.md) — the model-facing render, convert, and recalculate tool.
-- [Workspace Files](../../api/workspace-files/README.md) — Session file authorization and bounded reads.
+- [Office Kit](../../../docs/subsystems/office-kit.md) — 组合与输入、结果所有权。
+- [Office 工具](../tool-document/README.md) — 面向模型的渲染、转换和重算工具。
+- [工作区文件](../../api/workspace-files/README.md) — Session 文件授权与有界读取。
 
 -----
 
 <a id="model-experience"></a>
-## Model Experience
+## 模型体验
 
-Indirectly, through [the Office tools](../tool-document/README.md#model-experience), which return rendered images and converted files from this service.
+间接地，通过 [Office 工具](../tool-document/README.md#model-experience)，这些工具返回此服务渲染的图片和转换的文件。
 
 #### KV Cache effect
 
-None; this service does not construct or modify model requests.
+无；此服务不会构造或修改模型请求。
 
-## Known Limitations and Deferred Work
+## 已知限制与延后工作
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- Conversion fidelity and installed native/WASM assets belong to `@deepseek-ai/libreoffice-kit`; this provider neither searches for system LibreOffice nor downloads an engine at runtime.
-- Queue waiting time is not bounded by `timeoutMs`, which starts only when kit conversion begins.
-- The provider locates only the Kit installation it resolves itself; it does not search other locations or install Kit or engines.
-- Rendered images are returned as bytes. Converted and recalculated files are stored in the provider's output directory, not in the workspace; the caller copies each file to its destination.
-- Mapping a native path does not verify that the unpacked copy exists. Kit rejects missing manifests or assets instead of treating them as an absent native package.
-- Poppler runs as an ordinary process of the subprocess provider, outside the DSH sandbox and without a memory limit; only `timeoutMs` bounds it. The provider neither installs Poppler nor checks its version.
-- Each Poppler process receives the complete PDF on stdin, so a rendering sends the source to one `pdfinfo` process and to one `pdftoppm` process per run of consecutive pages; with SSH providers each copy crosses the SSH connection.
-- Page size limits are checked after `pdftoppm` renders a page, so an oversized page is rasterized before it is refused and briefly occupies memory in `pdftoppm` and in the provider's PNG buffer.
-- Poppler and LibreOffice rasterize PDF pages differently, so images of the same page can differ between renderers.
+- 转换保真度和已安装的原生/WASM 资产由 `@deepseek-ai/libreoffice-kit` 负责；此提供方不查找系统 LibreOffice，也不在运行时下载引擎。
+- `timeoutMs` 仅在 kit 开始转换时计时，不限制队列等待时间。
+- 提供方只定位自身解析到的 Kit 安装；不搜索其他位置，也不安装 Kit 或引擎。
+- 渲染的图片以字节返回。转换和重算后的文件存放在提供方的输出目录中，不写入工作区；由调用方把每个文件复制到目标位置。
+- 映射原生路径时不验证解包副本是否存在。Kit 会拒绝缺失的清单或资源，而不会将其视为原生包缺失。
+- Poppler 作为 subprocess 提供方的普通进程运行，不受 DSH 沙箱约束，也没有内存上限；只有 `timeoutMs` 约束它。提供方既不安装 Poppler，也不检查其版本。
+- 每个 Poppler 进程都从 stdin 接收完整的 PDF，因此一次渲染会把源文件发给一个 `pdfinfo` 进程，并为每段连续页码发给一个 `pdftoppm` 进程；使用 SSH 提供方时，每份副本都经过 SSH 连接。
+- 页面尺寸上限在 `pdftoppm` 渲染之后才检查，因此超限的页面会先被栅格化再被拒绝，期间短暂占用 `pdftoppm` 和提供方 PNG 缓冲区的内存。
+- Poppler 与 LibreOffice 光栅化 PDF 页面的方式不同，同一页由不同后端渲染的图片可能有差异。
 
 <a id="dev-note"></a>
-### Dev Note
+### 开发备注
 
 <details>
-<summary>Working context for maintainers — click to expand</summary>
+<summary>维护者工作上下文 — 点击展开</summary>
 
-None.
+无。
 
 </details>

@@ -1,25 +1,24 @@
 ---
 kind: upgrade-guide
-description: "`@deepseek-ai/dsh-client-hmr` removes `GET /plugins/events` and `EVENTS_ENDPOINT` for the authenticated `pluginEvents/follow` Remote stream, and browser plugins receive synced configuration in `apply`."
+description: "`@deepseek-ai/dsh-client-hmr` 删除 `GET /plugins/events` 和 `EVENTS_ENDPOINT`，改用经过鉴权的 `pluginEvents/follow` Remote 流，浏览器插件在 `apply` 中接收同步配置。"
 ---
 
-# Plugin events stream and synced browser configuration
+# 插件事件流与浏览器同步配置
 
-English | [中文](guide.zh.md)
 
-## Change
+## 变更
 
-`@deepseek-ai/dsh-client-hmr` no longer registers the anonymous Server-Sent Events route `GET /plugins/events` and no longer exports `EVENTS_ENDPOINT`. Graph and rebuilt frames travel on the authenticated Typert Remote stream `pluginEvents/follow`: each stream generation opens with a `baseline` frame holding the full graph, followed by `graph` and `rebuilt` frames. Frame types come from `@deepseek-ai/dsh-client-hmr/types`. The browser face opens the stream over Connection and the API Gateway Client face while `remoteAccess` allows `pluginEvents/follow`; it no longer reads `window.__DSH_TRANSPORT__.fetch` or uses `EventSource`. A Peer whose Remote access does not allow `pluginEvents/follow` no longer receives live graph or rebuilt updates. A live-share viewer is granted the action and follows the graph; like every non-owner Peer it receives each plugin's schema defaults in place of the configured values.
+`@deepseek-ai/dsh-client-hmr` 不再注册匿名 Server-Sent Events 路由 `GET /plugins/events`，也不再导出 `EVENTS_ENDPOINT`。图帧与重建帧改由经过鉴权的 Typert Remote 流 `pluginEvents/follow` 传递：每一代流先发一个包含完整图的 `baseline` 帧，之后发送 `graph` 与 `rebuilt` 帧。帧类型来自 `@deepseek-ai/dsh-client-hmr/types`。浏览器半侧在 `remoteAccess` 允许 `pluginEvents/follow` 时，经 Connection 与 API Gateway Client 半侧打开这条流；它不再读取 `window.__DSH_TRANSPORT__.fetch`，也不再使用 `EventSource`。Remote access 不允许 `pluginEvents/follow` 的 Peer 不再收到实时的图更新与重建更新。live share 观看者被授予了该动作，可以跟随插件图；与所有非 owner Peer 一样，它收到的是各插件的 schema 默认值，而不是实际配置的值。
 
-Each graph row carries the plugin's [synced configuration](../../../../packages/client/modules/README.md#synced-plugin-configuration). A browser plugin whose Client face exports no `Config` schema receives a `SyncedConfig` object in `apply`, empty when its Host face declares no volatile fields, where it previously received `undefined`. A Client face that exports its own `Config` schema fails to activate when its graph row also carries synced values.
+图的每一行携带该插件的[同步配置](../../../../packages/client/modules/README.md#synced-plugin-configuration)。Client 半侧未导出 `Config` schema 的浏览器插件在 `apply` 中接收一个 `SyncedConfig` 对象，Host 半侧未声明 volatile 字段时该对象为空，此前接收的是 `undefined`。Client 半侧导出自己 `Config` schema 的插件，若其图行同时携带同步值，则激活失败。
 
-Affected: custom shells, scripts, and tests that read `/plugins/events` or import `EVENTS_ENDPOINT`; shells that supplied the plugin-events transport through `__DSH_TRANSPORT__.fetch`; deployments whose non-owner Peers follow plugin changes without a `pluginEvents/follow` grant; browser plugins that test their `apply` config for `undefined` or export a Client `Config` alongside volatile Host fields.
+受影响者：读取 `/plugins/events` 或导入 `EVENTS_ENDPOINT` 的自定义 shell、脚本和测试；通过 `__DSH_TRANSPORT__.fetch` 提供插件事件传输的 shell；非 owner Peer 未获 `pluginEvents/follow` 授权却需要跟随插件变更的部署；检查 `apply` 配置是否为 `undefined`，或在 Host volatile 字段之外还导出 Client `Config` 的浏览器插件。
 
-## Migration
+## 迁移
 
-1. Replace reads of `/plugins/events` and imports of `EVENTS_ENDPOINT` with a Remote client that mounts `@deepseek-ai/dsh-client-hmr/remote` and follows `pluginEvents.follow(signal)`; treat each `baseline` frame as a replacement of all earlier state, as [`src/client/index.ts`](../../../../packages/client/hmr/src/client/index.ts) does.
-2. In a custom shell, provide the Remote carrier through Connection and the API Gateway Client face instead of a `__DSH_TRANSPORT__.fetch` handler for this endpoint.
-3. Grant `pluginEvents/follow` in the Remote access policy of every Peer that must follow plugin changes; Peers without it reload the page to see them.
-4. In browser plugins, stop treating an `undefined` `apply` config as "no configuration"; read fields through `SyncedConfig` from `@deepseek-ai/dsh-client-config/types`.
-5. For a plugin with volatile Host fields, remove the Client face `Config` schema export and keep the only schema on the Host face, with the shared interface in `src/types.ts`.
-6. Confirm: open the Web page, enable or disable a plugin, and check that the page updates without reload and that the browser sends no `/plugins/events` request.
+1. 把对 `/plugins/events` 的读取和 `EVENTS_ENDPOINT` 的导入替换为挂载 `@deepseek-ai/dsh-client-hmr/remote` 并跟随 `pluginEvents.follow(signal)` 的 Remote 客户端；与 [`src/client/index.ts`](../../../../packages/client/hmr/src/client/index.ts) 一样，把每个 `baseline` 帧视为对之前全部状态的替换。
+2. 在自定义 shell 中，经 Connection 与 API Gateway Client 半侧提供 Remote carrier，而不是为该端点提供 `__DSH_TRANSPORT__.fetch` 处理函数。
+3. 在每个需要跟随插件变更的 Peer 的 Remote access 策略中授予 `pluginEvents/follow`；没有该权限的 Peer 需重新加载页面才能看到变更。
+4. 在浏览器插件中，不再把 `undefined` 的 `apply` 配置当作“没有配置”；通过 `@deepseek-ai/dsh-client-config/types` 中的 `SyncedConfig` 读取字段。
+5. 对带有 Host volatile 字段的插件，删除 Client 半侧的 `Config` schema 导出，只在 Host 半侧保留 schema，共享接口放在 `src/types.ts`。
+6. 确认：打开 Web 页面，启用或禁用一个插件，检查页面无需重新加载即更新，且浏览器不再发出 `/plugins/events` 请求。

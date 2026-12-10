@@ -1,84 +1,83 @@
 ---
-description: "Named experimental transcription providers and cancellation ownership."
+description: "具名实验性转写 Provider 及取消操作的所有权。"
 kind: "package-reference"
 ---
 
 # @deepseek-ai/dsh-experimental-speech-to-text
 
-English | [中文](README.zh.md)
 
-## Summary
+## 概述
 
-This Service Definition selects named speech recognizers through `ctx.speechToText`. Consumers resolve their request before execution; providers register independently.
+此服务定义通过 `ctx.speechToText` 选择具名语音识别器。消费者先解析请求再执行，Provider 独立注册。
 
-## Table of Contents
+## 目录
 
-- [Use this package](#use-this-package)
-- [Understand the implementation](#understand-the-implementation)
-- [Further Exploration](#further-exploration)
-- [Model Experience](#model-experience)
-- [Known Limitations and Deferred Work](#known-limitations-and-deferred-work)
-- [Dev Note](#dev-note)
+- [使用此包](#use-this-package)
+- [理解实现](#understand-the-implementation)
+- [进一步探索](#further-exploration)
+- [模型体验](#model-experience)
+- [已知限制与后续工作](#known-limitations-and-deferred-work)
+- [开发备注](#dev-note)
 
 -----
 
 <a id="use-this-package"></a>
-## Use this package
+## 使用此包
 
-Load through the [voice input bundle](../voice-input-bundle/README.md), or compose the service with a provider and consumer. `defaultProvider` is required and selects an exact registered id, or `auto`; the bundle supplies `auto` with `autoOrder: [deepseek-asr, sensevoice-local]`. Automatic selection takes the first registered `autoOrder` provider that records without preparation (`ready`, `standby` or `waking`), otherwise the first one that is neither `unavailable` nor `failed`, otherwise the first registered one so that its state explains the refusal; the choice is made before recording and never replaces a provider after a failure. `language` supplies the omitted language hint, and a provider that does not list it receives `auto`, so one saved hint serves every provider. A requested hint must be listed by at least one registered provider; a saved hint that no registered provider lists, as after its provider is removed, is reported and used as `auto`. Every provider must list `auto`. A missing or duplicate provider, an `auto` preference without `autoOrder`, and a provider registering the reserved id `auto` fail explicitly.
+通过[语音输入 Bundle](../voice-input-bundle/README.md)加载，或组合此服务、Provider 与消费者。`defaultProvider` 为必填项，选择确切的注册 id 或 `auto`；Bundle 提供 `auto`，并配置 `autoOrder: [deepseek-asr, sensevoice-local]`。自动选择取 `autoOrder` 中第一个无需准备即可录音（`ready`、`standby` 或 `waking`）的已注册 Provider；没有时取第一个既不是 `unavailable` 也不是 `failed` 的；仍没有时取第一个已注册的 Provider，由它的状态说明拒绝原因。选择在录音前确定，失败后也不会换用其他 Provider。`language` 提供省略的语言提示，未列出该提示的 Provider 收到 `auto`，因此一份保存的提示适用于所有 Provider。请求中指定的提示必须至少被一个已注册的 Provider 列出；保存的提示没有任何已注册 Provider 列出时（例如其 Provider 已移除），按 `auto` 报告和使用。每个 Provider 都必须列出 `auto`。缺失或重复的 Provider、没有 `autoOrder` 的 `auto` 偏好，以及注册保留 id `auto` 的 Provider 都会明确报错。
 
-Providers advertise preparation origins through `downloadSources`. `prepare(id, options)` forwards an optional `downloadSource` for one task; the provider validates the choice and refuses source changes during active preparation. Omission retains provider policy. Source choices are not persisted recognition preferences.
+提供方通过 `downloadSources` 公布准备阶段可用的源。`prepare(id, options)` 为单次任务转发可选的 `downloadSource`；提供方校验选择，并拒绝在准备期间改源。省略时沿用提供方策略。下载源选择不属于持久化的识别偏好。
 
-Providers publish readiness as `SpeechPreparationState`; `unavailable` with `sign-in-required` marks a provider that refuses recordings until the user signs in to DeepSeek or configures a DeepSeek API key. Expected recognition failures throw `SpeechTranscriptionError`, whose `SpeechFailureCode` Consumers localize; its message stays a Host diagnostic.
+Provider 通过 `SpeechPreparationState` 发布就绪状态；带 `sign-in-required` 的 `unavailable` 表示在用户登录 DeepSeek 或配置 DeepSeek API Key 之前拒绝录音。可预期的识别失败抛出 `SpeechTranscriptionError`，消费者按其中的 `SpeechFailureCode` 本地化提示；错误消息只作为 Host 诊断信息。
 
 -----
 
 <a id="understand-the-implementation"></a>
-## Understand the implementation
+## 理解实现
 
 <details>
-<summary>Maintainer details — click to expand</summary>
+<summary>维护者信息 — 点击展开</summary>
 
-`resolve()` captures the provider instance, recording and language. `transcribe()` rejects a withdrawn or replaced registration. A registration disposer closes admission, aborts accepted requests and joins provider settlement; providers must honor cancellation. No fallback selects a different recognizer or uploads audio.
+`resolve()` 捕获 Provider 实例、录音和语言。`transcribe()` 拒绝已撤销或替换的注册。注册的清理函数先拒绝新请求，再取消已接收的请求并等待 Provider 完成；Provider 必须响应取消。服务不会回退到其他识别器或上传音频。
 
-`defaultProvider` and `language` are volatile Config fields: `configure()` writes the supplied fields into this plugin's profile entry through the `settings` service, and the running instance reads the updated values without remounting; composition defaults apply until an override is saved. Settings addresses the entry by its configured id (`entry.options.id`), without the Loader's Include path. `configure()` fails without `settings` or a profile entry, and rejects, before saving, a language no registered provider lists. Providers advertise accepted language hints through `languages`; `resolve()` validates the selected hint before transcription. Provider-owned preparation is observed through complete `SpeechSnapshot` values; closing an observer never cancels preparation.
+`defaultProvider` 与 `language` 是 volatile Config 字段：`configure()` 通过 `settings` 服务把传入的字段写入本插件的 profile 条目，运行中的实例无需重挂载即可读到更新值；保存覆盖值之前使用组合配置默认值。Settings 使用条目配置中的 id（`entry.options.id`）定位条目，不包含 Loader 的 Include 路径。没有 `settings` 或 profile 条目时 `configure()` 失败，并在保存前拒绝没有任何已注册 Provider 列出的语言。Provider 通过 `languages` 公布支持的语言提示；`resolve()` 在转写前校验所选提示。观察者通过完整 `SpeechSnapshot` 接收 Provider 拥有的准备状态；关闭观察者不会取消准备。
 
-The `./wave` helper validates canonical 16 kHz mono PCM16 WAV for the Remote consumer and the native recognition process. Both reject inconsistent headers and lengths before decoding samples.
+`./wave` 辅助函数为 Remote 消费者与原生识别进程校验规范的 16 kHz 单声道 PCM16 WAV。两者均在解码采样前拒绝不一致的头部和长度。
 
 </details>
 
 -----
 
 <a id="further-exploration"></a>
-## Further Exploration
+## 进一步探索
 
-[Voice input subsystem](../../../docs/subsystems/voice-input.md)
+[语音输入子系统](../../../docs/subsystems/voice-input.md)
 
 -----
 
 <a id="model-experience"></a>
-## Model Experience
+## 模型体验
 
-None, as recordings and preparation remain outside model requests; ordinary user submission owns any later text.
+无，因为录音与准备不进入模型请求；之后的文字由普通用户提交拥有。
 
-#### KV Cache effect
+#### KV 缓存影响
 
-No direct effect; ordinary submission owns the message content.
+没有直接影响；普通提交拥有消息内容。
 
-## Known Limitations and Deferred Work
+## 已知限制与后续工作
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- Only complete-recording transcription is supported. Streaming recognition and speech synthesis have no service methods.
+- 仅支持完整录音转写。服务没有流式识别或语音合成方法。
 
 -----
 
 <a id="dev-note"></a>
-### Dev Note
+### 开发备注
 
 <details>
-<summary>Maintainer details — click to expand</summary>
+<summary>维护者信息 — 点击展开</summary>
 
-None.
+无。
 
 </details>

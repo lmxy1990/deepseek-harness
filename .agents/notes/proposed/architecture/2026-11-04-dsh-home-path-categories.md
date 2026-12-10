@@ -1,83 +1,82 @@
-# Agent Note: Harness home path categories
+# Agent Note: harness home 路径类别
 
 Status: proposed
 
-English | [中文](2026-11-04-dsh-home-path-categories.zh.md)
 
-## Problem
+## 问题
 
-Each package builds its own path under `$DSH_HOME` (default `~/.dsh`), so the home root mixes user configuration, durable records, logs, indexes, and downloads. A new service or plugin has no rule for where its files belong, and some owners resolve the home by hand: [liveshare](../../../../packages/experimental/liveshare/src/host/share-host.ts) reads `process.env.DSH_HOME` directly, and [migrate-sessions-to-v4](../../../../scripts/migrate-sessions-to-v4.ts) defaults to `~/.dsh/sessions` without reading `DSH_HOME`.
+各个包在 `$DSH_HOME`（默认 `~/.dsh`）下自行构造路径，因此 home 根目录混杂着用户配置、持久记录、日志、索引和下载内容。新的服务或插件没有规则可以确定其文件应放在哪里，部分负责方还会手动解析 home：[liveshare](../../../../packages/experimental/liveshare/src/host/share-host.ts) 直接读取 `process.env.DSH_HOME`，[migrate-sessions-to-v4](../../../../scripts/migrate-sessions-to-v4.ts) 默认使用 `~/.dsh/sessions`，不读取 `DSH_HOME`。
 
-## Proposal
+## 方案
 
-Group paths under `$DSH_HOME` by the kinds the [XDG Base Directory Specification](https://specifications.freedesktop.org/basedir/latest/) uses. Every category stays inside `$DSH_HOME`; the harness does not read `XDG_*` variables.
+按照 [XDG Base Directory Specification](https://specifications.freedesktop.org/basedir/latest/) 使用的类型，对 `$DSH_HOME` 下的路径分组。每个类别都位于 `$DSH_HOME` 内；harness 不读取 `XDG_*` 变量。
 
-| Category | Holds | Losing it |
+| 类别 | 存放内容 | 丢失后果 |
 |---|---|---|
-| `config` | Files a person writes or edits to configure the harness | Loses the user's configuration |
-| `data` | Durable records: user work, sign-ins, installed software | Loses user work, sign-ins, or installed software |
-| `state` | Records that persist across runs but are not user work: logs, indexes, ids, retained outputs | Resets history; the harness keeps working |
-| `cache` | Content the harness can rebuild or download again | Costs time or bandwidth only |
-| `backup` | Backup archives the harness writes, such as compressed copies of the home or a profile | Nothing; the archives are not read during normal operation |
+| `config` | 用户为配置 harness 而编写或编辑的文件 | 丢失用户配置 |
+| `data` | 持久记录：用户工作成果、登录信息、已安装的软件 | 丢失用户工作成果、登录信息或已安装的软件 |
+| `state` | 跨运行保留但不属于用户工作成果的记录：日志、索引、id、保留的输出 | 历史被重置；harness 仍可正常工作 |
+| `cache` | harness 可以重新构建或重新下载的内容 | 仅耗费时间或带宽 |
+| `backup` | harness 写入的备份压缩包，例如 home 或 profile 的压缩副本 | 无影响；正常运行时不会读取这些压缩包 |
 
-There is no `runtime` category, the XDG kind for sockets and pid files, because no owner needs one under the home: locks sit beside the file they protect, and live sockets stay in the operating-system temporary directory because Unix socket paths have a length limit. `backup` is not an XDG kind: it gives backup archives one directory that users and cleanup tools can empty at any time without affecting a running harness or the records the archives copy.
+不设 `runtime` 类别（XDG 中用于 socket 和 pid 文件的类型），因为没有负责方需要在 home 下使用它：锁文件放在其保护的文件旁边，而活动的 socket 留在操作系统临时目录中，因为 Unix socket 路径有长度限制。`backup` 不是 XDG 的类型：它为备份压缩包提供一个目录，用户和清理工具可以随时清空，不影响运行中的 harness，也不影响被备份的记录。
 
-### Path helper
+### 路径辅助函数
 
-[`dshPath(category, ...segments)`](../../../../packages/util/home-paths/src/index.ts) in `@deepseek-ai/dsh-home-paths` returns `<home>/<category>/<segments>` without creating directories; `dshPath({ category, dshHome }, ...segments)` resolves an explicit configured home. Loader `!!js` config expressions receive the same function beside `dshHomePath`. A new path under the home uses `dshPath` and passes its owner's directory name, normally the package name without the `@deepseek-ai/dsh-` prefix, as the first segment. `dshHomePath` remains for the existing top-level entries, and `dshCachePath` is `dshPath('cache', ...)`.
+`@deepseek-ai/dsh-home-paths` 中的 [`dshPath(category, ...segments)`](../../../../packages/util/home-paths/src/index.ts) 返回 `<home>/<category>/<segments>`，不创建目录；`dshPath({ category, dshHome }, ...segments)` 基于显式配置的 home 解析路径。Loader `!!js` 配置表达式在 `dshHomePath` 之外也可以使用同一个函数。home 下的新路径使用 `dshPath`，并把负责方的目录名作为第一个路径段传入，该目录名通常是去掉 `@deepseek-ai/dsh-` 前缀的包名。`dshHomePath` 继续用于现有的顶层条目，`dshCachePath` 等同于 `dshPath('cache', ...)`。
 
-### Conventional top-level entries
+### 约定的顶层条目
 
-Users open, edit, and script against these entries directly, and documentation across the repository names them, so they keep their current top-level locations and are not candidates for moving:
+用户会直接打开、编辑这些条目并在脚本中引用它们，仓库中的文档也提到它们，因此它们保留当前的顶层位置，不在迁移候选之列：
 
-| Path under `$DSH_HOME` | Owner | Kind |
+| `$DSH_HOME` 下的路径 | 负责方 | 类型 |
 |---|---|---|
-| `.env` | [app-boot](../../../../packages/boot/app-boot/README.md) environment layer | config |
-| `cordis.patch.yml` | [app-boot](../../../../packages/boot/app-boot/README.md) home patch layer | config |
+| `.env` | [app-boot](../../../../packages/boot/app-boot/README.md) 环境层 | config |
+| `cordis.patch.yml` | [app-boot](../../../../packages/boot/app-boot/README.md) home patch 层 | config |
 | `AGENTS.md` | [agent-instructions](../../../../packages/context/agent-instructions/README.md) | config |
 | `skills/` | [skill-filesystem](../../../../packages/skill/skill-filesystem/README.md) | config |
 | `.credentials.yaml` | [credentials-local](../../../../packages/credentials/credentials-local/README.md) | data |
-| `profiles/<name>/` | [app-boot](../../../../packages/boot/app-boot/README.md), plugin-manager, Desktop (`desktop` profile and its `lock`) | data |
-| `sessions/` | session-persistence-jsonl root in the base and sdk-minimal bundles | data |
-| `cache/` | already the `cache` category | cache |
+| `profiles/<name>/` | [app-boot](../../../../packages/boot/app-boot/README.md)、plugin-manager、Desktop（`desktop` profile 及其 `lock`） | data |
+| `sessions/` | base 和 sdk-minimal bundle 中的 session-persistence-jsonl 根目录 | data |
+| `cache/` | 已经是 `cache` 类别 | cache |
 
-Files inside a profile directory, such as `node_modules/`, `pnpm-lock.yaml`, `compatibility.json`, `.plugin-manager/`, `.plugin-market/repositories/`, `created-plugins/`, and `cua-*.lock`, stay with their profile because pnpm and the profile tools address them relative to it. The legacy `settings.yaml` importer keeps reading the home root because that file is the import source.
+profile 目录内的文件，例如 `node_modules/`、`pnpm-lock.yaml`、`compatibility.json`、`.plugin-manager/`、`.plugin-market/repositories/`、`created-plugins/` 和 `cua-*.lock`，随所属 profile 保留，因为 pnpm 和 profile 工具按相对于 profile 的路径访问它们。旧版 `settings.yaml` 导入器继续读取 home 根目录，因为该文件是导入来源。
 
-### Other existing entries
+### 其他现有条目
 
-These entries have no user-facing convention. Each row names the category it belongs to; moving it is a separate change that needs a data migration plan:
+这些条目没有面向用户的约定。每一行给出该条目所属的类别；迁移它属于单独的变更，需要数据迁移方案：
 
-| Current path under `$DSH_HOME` | Category | Owner | Why |
+| `$DSH_HOME` 下的当前路径 | 类别 | 负责方 | 原因 |
 |---|---|---|---|
-| `storages/` | `data` | storage-json root in the base bundle | Workspace, schedule, and other domain records; its `session_projcache` unit is a rebuildable cache, but storage-json has one root |
-| `attachments/v1/` | `data` | [attachment-local](../../../../packages/attachment/attachment-local/README.md) | User attachments; Session history records their absolute paths |
-| `dsh-runtimes/` | `data` | Desktop offline runtimes ([workspace-dependencies](../../../../packages/bundle/web-app/cordis.patch.yml)) | Installed software that may hold user additions |
-| `liveshare/` | `data` | [liveshare](../../../../packages/experimental/liveshare/README.md) owner state and credential | Holds management tokens |
-| `.anonymous-user-id` | `state` | [anonymous-user-id](../../../../packages/identity/anonymous-user-id/README.md) | Losing it only issues a new id |
-| `logs/` | `state` | CLI startup failure reports | Logs |
-| `llm-deepseek/files-v3.json` | `state` | [llm-deepseek](../../../../packages/llm/llm-deepseek/README.md) upload index | Derived index |
-| `office-kit/outputs/` | `state` | [office-kit](../../../../packages/document/office-kit/README.md) | Retained conversion outputs removed after their retention period |
-| `speech-to-text/sensevoice/` | `cache` | voice-input-bundle | Downloadable models |
-| `cache/attachments/` | `cache` | attachment-local request images | Already in `cache` |
+| `storages/` | `data` | base bundle 中的 storage-json 根目录 | Workspace、schedule 及其他领域记录；其中 `session_projcache` 单元是可重建的缓存，但 storage-json 只有一个根目录 |
+| `attachments/v1/` | `data` | [attachment-local](../../../../packages/attachment/attachment-local/README.md) | 用户附件；Session 历史记录了它们的绝对路径 |
+| `dsh-runtimes/` | `data` | Desktop 离线运行时（[workspace-dependencies](../../../../packages/bundle/web-app/cordis.patch.yml)） | 已安装的软件，可能包含用户添加的内容 |
+| `liveshare/` | `data` | [liveshare](../../../../packages/experimental/liveshare/README.md) 的所有者状态和凭据 | 存放管理令牌 |
+| `.anonymous-user-id` | `state` | [anonymous-user-id](../../../../packages/identity/anonymous-user-id/README.md) | 丢失后只会生成新的 id |
+| `logs/` | `state` | CLI 启动失败报告 | 日志 |
+| `llm-deepseek/files-v3.json` | `state` | [llm-deepseek](../../../../packages/llm/llm-deepseek/README.md) 上传索引 | 派生索引 |
+| `office-kit/outputs/` | `state` | [office-kit](../../../../packages/document/office-kit/README.md) | 保留的转换输出，超过保留期后删除 |
+| `speech-to-text/sensevoice/` | `cache` | voice-input-bundle | 可下载的模型 |
+| `cache/attachments/` | `cache` | attachment-local 请求图片 | 已位于 `cache` 中 |
 
-### Outside the home
+### home 之外
 
-These locations are out of scope: `~/.agents` (`DSH_AGENTS_HOME`), shared with other agent tools; Electron `userData` and `logs`, managed by Electron; the Python SDK resource cache `~/.cache/deepseek-harness/resources` (`DSH_RESOURCE_CACHE`), shared across homes; spill and subprocess output directories under the operating-system temporary directory; and developer or release script state such as `~/.dsh-desktop-signing`.
+以下位置不在本提案范围内：`~/.agents`（`DSH_AGENTS_HOME`），与其他 agent 工具共享；Electron 的 `userData` 和 `logs`，由 Electron 管理；Python SDK 资源缓存 `~/.cache/deepseek-harness/resources`（`DSH_RESOURCE_CACHE`），在多个 home 之间共享；操作系统临时目录下的 spill 和子进程输出目录；以及开发者或发布脚本的状态，例如 `~/.dsh-desktop-signing`。
 
-## Alternatives considered
+## 备选方案
 
-**Move every entry now.** A first draft moved all entries, including the conventional ones, into category directories with no fallback. It made every existing home look empty after an upgrade, broke absolute attachment paths recorded in Sessions, and renamed files users edit by hand. The conventional entries above now stay, and the remaining moves wait for a migration plan.
+**立即迁移所有条目。** 最初的草案把所有条目（包括约定的条目）都移入类别目录，且不提供回退。这样做会使每个现有 home 在升级后看起来为空，使 Session 中记录的附件绝对路径失效，并重命名用户手动编辑的文件。上述约定条目现在保持不动，其余迁移等待迁移方案。
 
-**Read `XDG_*` variables.** Splitting the home across `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, and similar roots would scatter one installation across several directories and break the single `DSH_HOME` override that tests, the SDK, and Desktop rely on; the [single harness home resolver](../../implemented/architecture/2026-07-24-single-harness-home-resolver.md) already rejected separate roots. The proposal borrows only the classification, inside that one root.
+**读取 `XDG_*` 变量。** 把 home 拆分到 `XDG_CONFIG_HOME`、`XDG_DATA_HOME` 等多个根目录，会让一次安装分散到多个目录，并破坏测试、SDK 和 Desktop 所依赖的单一 `DSH_HOME` 覆盖；[单一 harness home 解析器](../../implemented/architecture/2026-07-24-single-harness-home-resolver.md)已经否决了拆分根目录。本提案只借用分类方式，并且仍在这一个根目录之内。
 
-**Add a `runtime` category.** No current owner needs one; adding it would publish an unused value.
+**增加 `runtime` 类别。** 当前没有负责方需要它；增加它会发布一个未使用的值。
 
-## Acceptance criteria
+## 验收标准
 
-- New paths under `$DSH_HOME` are built with `dshPath` and land in one category directory.
-- Each move of an entry from "Other existing entries" ships with a migration that preserves existing user data, plus an upgrade guide.
-- The conventional top-level entries keep their locations.
+- `$DSH_HOME` 下的新路径使用 `dshPath` 构造，并落在某一个类别目录中。
+- 每次迁移“其他现有条目”中的条目时，都附带一个保留现有用户数据的迁移，以及一份升级指南。
+- 约定的顶层条目保留其位置。
 
-## Risks
+## 风险
 
-Until migrations land, the home holds both category directories and legacy top-level entries. Moving `attachments/` invalidates absolute paths in Session history unless the migration keeps the old location readable. Owners that resolve the home by hand do not pick up the helper until they are changed.
+在迁移落地之前，home 中同时存在类别目录和旧的顶层条目。迁移 `attachments/` 会使 Session 历史中的绝对路径失效，除非迁移保持旧位置可读。手动解析 home 的负责方在被修改之前不会使用该辅助函数。

@@ -1,20 +1,19 @@
 ---
 kind: upgrade-guide
-description: "Windows getState returns a marked partial accessibility tree when a descendant disappears during a read."
+description: "读取期间有后代元素消失时，Windows getState 返回部分辅助功能树，并标记未读到的位置。"
 ---
 
-# Windows accessibility reads can return partial trees
+# Windows 辅助功能读取可能返回部分树
 
-English | [中文](guide.zh.md)
 
-## Change
+## 变更
 
-In v0.2.3-alpha.2, Windows `getState` failed with `STALE_SNAPSHOT` if a descendant disappeared during the read. It now returns the rows it could read. If the window’s accessibility root disappears before the helper can read it, the call fails with `STALE_SNAPSHOT`.
+在 v0.2.3-alpha.2 中，只要读取期间有后代元素消失，Windows `getState` 就会返回 `STALE_SNAPSHOT`。现在调用会成功返回已读到的行。如果窗口的辅助功能根节点在读取前已经消失，调用会返回 `STALE_SNAPSHOT`。
 
-Every successful raw Windows `getState` result includes the boolean `hasUnreadableElements`. When it is `true`, `tree` marks a single unreadable element with `[One child could not be read.]` or the unread remainder of a child list with `[Child list incomplete.]`. Neither marker has an element ID. When the read produces no markers, the field is `false`. The separate `truncated` flag reports omissions caused by element or depth limits.
+Windows `getState` 每次成功返回的原始结果都包含布尔字段 `hasUnreadableElements`。值为 `true` 时，`tree` 用 `[One child could not be read.]` 标记单个未读到的元素，用 `[Child list incomplete.]` 标记子项列表中剩余未读到的部分。两种标记都没有元素 ID。读取过程中没有产生标记时，该字段为 `false`。另一个字段 `truncated` 单独表示因元素数量或深度上限而省略了内容。
 
-## Migration
+## 迁移
 
-1. Preserve `hasUnreadableElements` when forwarding raw results, and display the markers as plain text. If a control could be in a marked branch, read the tree again or use `window.getScreenshot()` before concluding that the control is absent.
-2. With `showDiff: true`, a read with unreadable elements returns all observed rows. Replace the displayed tree with those rows. Only a complete read establishes a baseline for later notifications.
-3. To verify, follow a marked read with a complete read of the same window using the same options. Check that both responses show their observed trees in full and that the second reports `hasUnreadableElements: false`.
+1. 转发原始结果时保留 `hasUnreadableElements`，并将标记行显示为普通文本。如果控件可能位于有标记的分支，先重新读取树，或用 `window.getScreenshot()` 查看窗口，再判断控件是否存在。
+2. 启用 `showDiff: true` 后，遇到不可读元素时，本次读取会返回所有已读到的行。用这些行替换当前显示的树。只有一次完整读取才能为后续通知建立比较基准。
+3. 验证时，在一次带标记的读取后，用相同选项完整读取同一窗口。确认两次响应都显示当次读到的所有行，且第二次返回 `hasUnreadableElements: false`。

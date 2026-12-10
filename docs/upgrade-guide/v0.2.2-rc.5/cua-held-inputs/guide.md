@@ -1,17 +1,16 @@
 ---
 kind: upgrade-guide
-description: Explicit CUA input on macOS and Windows persists across programs and turns, with system reminders after successful programs.
+description: macOS 和 Windows 的 CUA 显式输入跨程序和回合保持，成功结束的程序通过 system reminder 报告持有状态。
 ---
-# CUA reports held input after programs
+# CUA 在程序结束后报告持有输入
 
-English | [中文](guide.zh.md)
 
-## Change
+## 变更
 
-On macOS and Windows, explicit `sendKeyEvent('down')` and `toggleMouse('down')` remain held across programs and turns until an explicit `up`. Normal completion does not release them. After a successful `run_code` or `cua_run_code`, a system reminder lists any remaining keys and mouse buttons, their application or window and actual input mode. Program failure, user stop, environment reset and disposal request release in reverse dispatch order. On disconnect the helper attempts a final release. Windows silently discards the disconnected owner’s records if that attempt fails or times out. Complete `pressKey`, `typeText`, `click` and `drag` actions keep their operation-local cleanup. DSH and MCP both preserve input after successful programs. A client pause between completed MCP calls is not observable by the server and can leave input held. On Windows, cleanup sends an up for each input the helper still holds. If you also hold the same key or button, that up may interrupt your press. A focus change sends the up to the desktop without reactivating the original window.
+macOS 和 Windows 的显式 `sendKeyEvent('down')` 和 `toggleMouse('down')` 跨程序、跨回合保持，直到显式 `up`。正常结束不释放它们。成功结束的 `run_code` 或 `cua_run_code` 通过 system reminder 列出剩余键盘键和鼠标按钮、所属应用或窗口及实际输入方式。程序失败、用户停止、环境重置和销毁时会请求按派发顺序的反序释放。断连时，helper 会最后尝试释放。若失败或超时，Windows helper 会静默丢弃该连接的持有记录。完整的 `pressKey`、`typeText`、`click` 和 `drag` 保持操作内清理。DSH 和 MCP 都在程序成功后保持输入。客户端在两次 MCP 调用之间暂停时，服务端无法观察到，输入可能继续按住。Windows 清理时会为 helper 仍持有的输入发送 up。如果你也按住同一个键或按钮，这次 up 可能打断你的按压。焦点变化后，up 发往当前桌面，原窗口不会被重新激活。
 
-## Migration
+## 迁移
 
-1. Pair explicit downs with ups when input should stop. Read the reminder before continuing; no reminder is added when no input remains held.
-2. Upgrade the platform package and helper together. A custom `helperPath` must accept `getHeldInputs({})` and `releaseHeldInputs({})` on the same connection that dispatched the input.
-3. Verify that one successful program can hold a key, receive its reminder, and release it in a later program. When a program fails or is cancelled during execution, it waits for cleanup. If the program succeeds but a post-execute policy rejects the output, the tool returns the policy error and CUA finishes cleanup independently. If the model is thinking when DSH stops or fails, the Agent can finish before native release is confirmed. Subsequent CUA calls wait for the outcome. If cleanup cannot be confirmed, CUA disables further operations for that task; inspect the desktop manually before starting another task.
+1. 输入不再需要保持时，将显式 down 与 up 配对。继续操作前阅读提醒；没有持有输入时不添加提醒。
+2. 同步升级平台包和 helper。自定义 `helperPath` 必须在派发输入的同一条连接上接受 `getHeldInputs({})` 和 `releaseHeldInputs({})`。
+3. 验证成功结束的程序能持有按键、收到提醒，并在后续程序中释放。程序执行中失败或取消时，会等待自身的清理。如果程序执行成功，但后置策略拒绝结果，工具返回策略错误，CUA 单独等待原生释放确认。模型思考期间停止或报错，Agent 可以先结束，原生释放随后确认。后续 CUA 调用会等待清理结果。清理无法确认时，CUA 禁用该任务后续操作；请手动检查桌面后再创建其他任务。

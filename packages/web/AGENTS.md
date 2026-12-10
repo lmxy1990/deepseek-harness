@@ -1,5 +1,3 @@
-# AGENTS.md — Web Packages
+# 目录说明
 
-These rules supplement the package conventions in [packages/AGENTS.md](../AGENTS.md).
-
-- **Reject redirects on credential-bearing provider requests.** Configure the HTTP client to fail before following any redirect response. Regression coverage must prove that the redirect target is not contacted and that every credentialed provider opts into the policy. The configured endpoint necessarily receives the initial request; this prevents automatic forwarding of credentials or request data to another origin, not compromise of the configured endpoint.
+本目录属于个人学习用源码副本。内容供阅读和本地实验，不要求遵循项目维护、双语文档、贡献审查或发布流程。

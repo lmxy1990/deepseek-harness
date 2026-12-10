@@ -1,86 +1,85 @@
 ---
-description: "Read assistant replies aloud from the message action row, requesting synthesis as playback advances."
+description: "在消息操作栏朗读助手回复，随播放进度请求合成。"
 kind: "package-reference"
 ---
 
 # @deepseek-ai/dsh-client-ui-read-aloud
 
-English | [中文](README.zh.md)
 
-## Summary
+## 概述
 
-This Client plugin adds a Read aloud control to the action row under each finalized assistant reply. A click reads the reply through the [`readAloud` Remote](../read-aloud/README.md) and plays the audio in the browser. The plugin requests one segment at a time, each only when little of the received audio is still unplayed, so stopping early leaves the later segments unsynthesized and unbilled.
+此 Client 插件在每条已完成的助手回复下方的操作栏添加朗读按钮。点击后通过 [`readAloud` Remote](../read-aloud/README.md) 朗读该回复，并在浏览器中播放音频。插件每次只请求一段，并且只在已收到的音频所剩不多时才请求，所以提前停止后，后面的段不会被合成，也不会计费。
 
-## Table of Contents
+## 目录
 
-- [Use this package](#use-this-package)
-- [Understand the implementation](#understand-the-implementation)
-- [Further Exploration](#further-exploration)
-- [Model Experience](#model-experience)
-- [Known Limitations and Deferred Work](#known-limitations-and-deferred-work)
-- [Dev Note](#dev-note)
+- [使用此包](#use-this-package)
+- [理解实现](#understand-the-implementation)
+- [进一步探索](#further-exploration)
+- [模型体验](#model-experience)
+- [已知限制与后续工作](#known-limitations-and-deferred-work)
+- [开发备注](#dev-note)
 
 -----
 
 <a id="use-this-package"></a>
-## Use this package
+## 使用此包
 
-The [read-aloud bundle](../read-aloud-bundle/README.md) enables this row. The control shows a speaker while idle, four pulsing bars from the click until sound and while playback waits for audio, and a moving waveform in the business color while the reply is read. Its tooltip is Read aloud, or Stop reading during a reading, and a second click stops. Starting another reply stops the one in progress.
+[朗读 Bundle](../read-aloud-bundle/README.md) 启用这一行。按钮空闲时显示喇叭；从点击到出声之间，以及播放等待音频时，显示四根依次闪动的短条；朗读时显示业务色的跳动波形。悬浮提示为「朗读」，朗读中为「停止朗读」，再点一次即停止。开始朗读另一条回复会停止当前的朗读。
 
-The control appears only while the Host reports synthesis `ready` and the current Peer may call `readAloud/synthesize`; without a DeepSeek account sign-in or API key it is absent. It stays for the message being read, so a reading can always be stopped. A row that is otherwise shown on hover or focus stays visible while its reply is read.
+只有在 Host 报告合成为 `ready`，并且当前 Peer 可以调用 `readAloud/synthesize` 时，按钮才出现；没有 DeepSeek 账号登录或 API Key 时不显示。正在朗读的那条消息始终保留按钮，所以朗读总能被停止。原本只在悬停或聚焦时显示的操作栏，在其回复被朗读期间保持显示。
 
-A failure ends the reading after the audio already received has played, and a toast over the composer names the cause. After a failure that may pass (a busy or unreachable service, a timeout, an interrupted reply), the next click on the same reply continues at the failed segment. Leaving the Session stops its reading and discards its notice.
+失败时，已收到的音频播完后朗读结束，并在输入框上方弹出提示说明原因。对于可能恢复的失败（服务繁忙或无法访问、超时、响应中断），再次点击同一条回复会从失败的那一段继续。离开 Session 会停止它的朗读并丢弃它的提示。
 
-The bundle's details hold the voice preference: a field lists the provider's voices, and choosing one saves it on the Host for readings started afterwards; a choice that was not saved is reported under the field. The speaker beside the field plays a short sample sentence in the saved voice with the same three states as the control, and its failure is reported as a toast; it is disabled while no credential is available, and leaving the details stops it. A reading and a sample replace each other. The details also state that synthesis is billed per submitted character, list the languages the service reads and that it detects the language from the text, link DeepSeek's speech synthesis guide in the UI language, and offer sign-in while no credential is available.
+Bundle 详情里有音色偏好：一个字段列出 Provider 的音色，选中即保存到 Host，之后开始的朗读使用它；没有保存成功时在字段下方说明。字段旁边的喇叭用保存的音色播放一句简短的试听，状态与朗读按钮的三种状态相同，失败以弹出提示报告；没有可用凭据时它不可点，离开详情会停止试听。朗读和试听会互相打断。详情还说明合成按提交的字符计费，列出服务支持朗读的语种并说明语种按文字自动识别，以界面语言链接到 DeepSeek 的语音合成指南，并在没有可用凭据时提供登录入口。
 
 -----
 
 <a id="understand-the-implementation"></a>
-## Understand the implementation
+## 理解实现
 
 <details>
-<summary>Maintainer details — click to expand</summary>
+<summary>维护者细节 — 点击展开</summary>
 
-`Reader` owns one reading. It asks the Host for the plan, then for each segment waits until the player holds at most `dispatchBelowMs` of unplayed audio, opens the segment's stream, and queues each frame. A timer wakes when the queue should have run out: if more audio is expected, the phase returns to `loading`. A run that was stopped is recognized by identity, so frames and failures that arrive afterwards change nothing.
+`Reader` 拥有一次朗读。它向 Host 请求规划，然后对每一段：等到播放器中未播放的音频不超过 `dispatchBelowMs`，打开这一段的流，并把每一帧排入队列。一个定时器在队列应当播完时唤醒：如果后面还有音频，阶段回到 `loading`。已停止的运行通过对象标识识别，所以之后到达的帧和失败不会改变任何状态。
 
-`createPcmPlayer` opens one `AudioContext` per reading while the click is handled, converts each frame to a buffer, and starts it exactly where the previous one ends. Closing stops the queued sources and releases the output.
+`createPcmPlayer` 在处理点击时为每次朗读打开一个 `AudioContext`，把每一帧转换成缓冲区，并让它恰好从上一帧结束的位置开始播放。关闭时停止排队的音源并释放输出。
 
-The control registers as `read-aloud` in `conversation.chat.assistant-actions` (order 20, after the rating pair), the notice as `read-aloud-notice` in `conversation.input.overlay`, and the details under the bundle's key in `plugins.bundle.config`. All three share one `Reader` and one availability mirror. The control carries `data-action-ongoing` during a reading, the attribute `ui-chat` reads to keep a hover-revealed row visible.
+按钮以 `read-aloud` 注册到 `conversation.chat.assistant-actions`（order 20，排在评价按钮之后），提示以 `read-aloud-notice` 注册到 `conversation.input.overlay`，详情以 Bundle 的 key 注册到 `plugins.bundle.config`。三者共享一个 `Reader` 和一个可用状态镜像。朗读期间按钮带有 `data-action-ongoing`，`ui-chat` 读取这个属性，让悬停才显示的操作栏保持可见。
 
 </details>
 
 -----
 
 <a id="further-exploration"></a>
-## Further Exploration
+## 进一步探索
 
-[Read-aloud subsystem](../../../docs/subsystems/read-aloud.md) · [Segment pacing decision](../../../.agents/notes/implemented/feature/2026-11-23-read-aloud-segment-pacing.md)
+[朗读子系统](../../../docs/subsystems/read-aloud.md) · [分段控速决策](../../../.agents/notes/implemented/feature/2026-11-23-read-aloud-segment-pacing.md)
 
 -----
 
 <a id="model-experience"></a>
-## Model Experience
+## 模型体验
 
-None, as the control plays transient audio in the browser and submits nothing to the Agent.
+无，因为按钮在浏览器中播放临时音频，不向 Agent 提交任何内容。
 
-#### KV Cache effect
+#### KV 缓存影响
 
-No effect; no model request, message, or Session event changes.
+没有影响；模型请求、消息和 Session 事件都不变。
 
-## Known Limitations and Deferred Work
+## 已知限制与后续工作
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- There is no pause, progress display, or speed control, and one reading runs at a time. A reading stops when its Session leaves the screen, which includes layouts that unmount the composer. Playback needs a browser that lets the page open an audio output after a click. The notice is shown only while its Session is on screen.
+- 没有暂停、进度显示和语速控制，同一时间只有一次朗读。Session 离开屏幕时朗读会停止，包括输入框被卸载的布局。播放需要浏览器允许页面在点击后打开音频输出。提示只在其 Session 位于屏幕上时显示。
 
 -----
 
 <a id="dev-note"></a>
-### Dev Note
+### 开发备注
 
 <details>
-<summary>Maintainer details — click to expand</summary>
+<summary>维护者细节 — 点击展开</summary>
 
-`tests/reader.client.spec.ts` drives the pacing loop with fake timers and an audio clock tied to them. `tests/player.client.spec.ts` uses a stand-in `AudioContext`. `tests/components.client.spec.tsx` renders the control, the notice and the details, and `tests/mount.client.spec.ts` covers registration and disposal. `src/client/index.ts` imports generated Remote definitions and is exercised by `apps/web/tests/read-aloud.e2e.ts`.
+`tests/reader.client.spec.ts` 用假定时器和与之绑定的音频时钟驱动控速循环。`tests/player.client.spec.ts` 使用 `AudioContext` 替身。`tests/components.client.spec.tsx` 渲染按钮、提示和详情，`tests/mount.client.spec.ts` 覆盖注册和销毁。`src/client/index.ts` 导入生成的 Remote 定义，由 `apps/web/tests/read-aloud.e2e.ts` 运行。
 
 </details>

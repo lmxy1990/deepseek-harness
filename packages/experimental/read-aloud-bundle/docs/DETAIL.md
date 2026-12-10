@@ -1,1 +1,1 @@
-![Read aloud feature preview](preview.svg)
+![语音朗读功能预览](preview.zh.svg)

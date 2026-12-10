@@ -1,39 +1,38 @@
-# Agent Note: The sidebar scrollbar's delay and fade live in a CSS transition
+# Agent Note: 侧栏滚动条的延迟与淡出由 CSS 过渡实现
 
 Status: implemented
 
-English | [中文](2026-11-17-sidebar-scrollbar-fade-in-css.zh.md)
 
-## Problem
+## 问题
 
-The sidebar draws its scrollbar thumb only while the pointer is over the column. [The pointer-revealed scrollbar note](../../archived/feature/2026-08-04-pointer-revealed-sidebar-scrollbars.md) shipped this with a 2-second JavaScript timer after the leave, and the thumb then vanished in one step. Product review asked for a 500ms hold followed by a visible fade (Issue #7921). That note rejected expressing the delay as a CSS transition; this note reverses that rejection.
+侧栏只在指针位于栏内时绘制滚动条滑块。[指针显示滚动条的 Agent Note](../../archived/feature/2026-08-04-pointer-revealed-sidebar-scrollbars.md) 以离开后 2 秒的 JavaScript 定时器实现了这一行为，之后滑块一步消失。产品评审要求离开后保留 500ms，再明显地淡出（Issue #7921）。那篇 Agent Note 否决了用 CSS 过渡表达延迟；本 Agent Note 推翻这一否决。
 
-## Decision
+## 决策
 
-ui-theme registers `--dsh-scrollbar-thumb` and `--dsh-scrollbar-thumb-hover` with `@property` as inherited `<color>` properties whose initial value is `transparent`, so a rebinding of the pair can be transitioned. `SidebarRoot` adds `quietBars` as soon as the pointer is outside the column box and keeps no timer. The `.root.quietBars` rule rebinds both properties to `transparent` with `transition: … 200ms linear 500ms`. The base `.root` rule declares no transition, so a reveal is immediate, and a pointer that returns during the delay removes the class before the colour moves. Under `prefers-reduced-motion: reduce`, the quiet rule sets `transition-duration: 0s`: a zero duration with a non-zero delay still starts a transition, so the thumb holds for 500ms and then switches in one frame.
+ui-theme 通过 `@property` 把 `--dsh-scrollbar-thumb` 与 `--dsh-scrollbar-thumb-hover` 注册为可继承的 `<color>` 属性，初始值为 `transparent`，因此这组变量的重新绑定可以过渡。`SidebarRoot` 在指针一离开栏的矩形范围时就加上 `quietBars`，不再持有定时器。`.root.quietBars` 规则把两个属性重新绑定为 `transparent`，并带有 `transition: … 200ms linear 500ms`。基础 `.root` 规则不声明过渡，因此显示是立即的；指针在延迟期间返回时，class 在颜色变化前就被移除。在 `prefers-reduced-motion: reduce` 下，隐藏规则设置 `transition-duration: 0s`：时长为零而延迟非零时过渡仍会启动，因此滑块保留 500ms 后在一帧内切换。
 
-The transition runs on the column's custom property, not on a scrollbar pseudo-element. The WebKit thumb's `background: var(--dsh-scrollbar-thumb)` and Firefox's per-element `scrollbar-color` read the property's current animated value at each style update. In Chromium, `apps/web/tests/sidebar-scrollbar.e2e.ts` samples the resolved colour once per animation frame and sees the hold followed by the fade; with the reduced-motion rule removed, the reduced-motion case observes intermediate colours and fails.
+过渡发生在栏元素的自定义属性上，而不是滚动条伪元素上。WebKit 滑块的 `background: var(--dsh-scrollbar-thumb)` 与 Firefox 按元素声明的 `scrollbar-color` 在每次样式更新时读取该属性当前的动画值。在 Chromium 中，`apps/web/tests/sidebar-scrollbar.e2e.ts` 逐个动画帧采样解析后的颜色，能观察到先保留、再淡出；删除减弱动态效果规则后，减弱动态效果用例会观察到中间色并失败。
 
-The fade is linear over 200ms, the timing SimpleBar uses. An eased 100ms fade of this pale thumb completes most of its change within a few frames and reads as a cut.
+淡出为 200ms 线性，与 SimpleBar 的时序相同。这种浅色滑块若用 100ms 缓动淡出，大部分变化在几帧内完成，看起来像直接消失。
 
-Inside or outside is decided by the column's box on every `pointerenter` and `pointermove` that reaches the column, because the Settings panel is a fixed-position descendant and the column's menus are React portals: a pointer over them fires no `pointerleave` here while their moves still bubble to the column. The column's own `pointerleave` covers a pointer that leaves the window.
+栏内或栏外由栏的矩形范围判定，对到达该栏的每次 `pointerenter` 与 `pointermove` 都会判定。原因是设置面板是固定定位的后代，栏的菜单是 React portal：指针位于其上时这里不会触发 `pointerleave`，而它们的移动事件仍会冒泡到栏。栏自身的 `pointerleave` 处理指针离开窗口的情况。
 
-## Alternatives considered
+## 曾考虑的替代方案
 
-**Keep the JavaScript timer and add only a CSS fade.** It needs the same `@property` registration for the fade and keeps a timer, its cancellation, and unmount cleanup in the component. Moving the delay into `transition-delay` removes that state and keeps both timings in one declaration.
+**保留 JavaScript 定时器，只用 CSS 做淡出。** 淡出同样需要 `@property` 注册，而组件还要保留定时器、取消逻辑与卸载清理。把延迟移入 `transition-delay` 去掉了这些状态，两个时序也集中在一条声明里。
 
-**Leave the properties unregistered.** An unregistered custom property switches in one step, so no transition can hold or fade the colour.
+**不注册这两个属性。** 未注册的自定义属性一步切换，任何过渡都无法保留或淡出颜色。
 
-**Draw an app-owned thumb element and fade its `opacity`.** It gives any fade curve in every engine and costs hit-testing, dragging, wheel, momentum, and hover styling of a replacement scrollbar, which the pointer-revealed scrollbar note already rejected for a cosmetic gain.
+**由应用自绘滑块元素并淡出其 `opacity`。** 它在所有引擎上都能实现任意淡出曲线，代价是要为替代滚动条承担命中测试、拖动、滚轮、惯性滚动与 hover 样式，指针显示滚动条的 Agent Note 已因收益只是外观而否决了它。
 
-**Hide the bar with `scrollbar-width: none` or `display: none` on `::-webkit-scrollbar`.** It releases the reserved gutter, so revealing the bar would shift every row sideways.
+**用 `scrollbar-width: none` 或对 `::-webkit-scrollbar` 设置 `display: none` 隐藏滚动条。** 这会释放预留的滚动条空间，显示滚动条时每一行都会横向移动。
 
-## Consequences
+## 后果
 
-The registration is global: every surface that reads the pair now inherits a computed `<color>` instead of the token text, and a value that is not a colour falls back to `transparent` rather than leaving the declaration invalid. Only `.root.quietBars` declares a transition, so other surfaces change neither timing nor colour; the scrollbar geometry golden is unchanged in both palettes.
+注册是全局的：每个读取这组变量的表面现在继承计算后的 `<color>`，而不是 token 文本；不是颜色的值会回落为 `transparent`，而不是让声明失效。只有 `.root.quietBars` 声明了过渡，因此其他表面的时序与颜色都不变；滚动条几何基准快照在两种配色下均未变化。
 
-The component lost its timer, its document-level listener, and their cleanup. The delay and duration are stated once in the stylesheet, and `scrollbar-quiet-styles.client.spec.ts` pins the exact `transition` value.
+组件去掉了定时器、document 级监听及其清理。延迟与时长只在样式表中声明一次，`scrollbar-quiet-styles.client.spec.ts` 固定了完整的 `transition` 值。
 
-The fade is verified only in Chromium. Safari renders through the same WebKit pseudo-elements; if it does not repaint the thumb during the transition, the thumb holds and then disappears after about 700ms, so the delay still applies without a visible fade.
+淡出只在 Chromium 中验证过。Safari 通过同样的 WebKit 伪元素绘制；如果它在过渡期间不重绘滑块，滑块会保留并在约 700ms 后消失，延迟依然生效，只是没有可见的淡出。
 
-A leave during a sidebar collapse or expand hides the thumb at once, because the collapse rule's `transition: width` declaration takes precedence over the quiet rule's.
+在侧栏折叠或展开过程中离开时，滑块会立即隐藏，因为折叠规则的 `transition: width` 声明优先于隐藏规则的声明。

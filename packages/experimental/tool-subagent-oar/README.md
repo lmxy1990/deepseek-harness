@@ -1,39 +1,38 @@
 ---
-description: "Expose one external subagent tool that selects a configured runtime for each task."
+description: "提供一个外部子智能体工具，为每个任务选择已配置的运行时。"
 kind: "package-reference"
 ---
 
 # @deepseek-ai/dsh-experimental-tool-subagent-oar
 
-English | [中文](README.zh.md)
 
-## Summary
+## 概述
 
-Use one `subagent_oar` tool to choose a configured external agent for each standalone text task. Configuration fixes the available runtime aliases and their providers; the model selects an alias without changing native arguments or permissions. Each task uses independent context and returns the child's name, with a later completion notice delivered to the parent.
+使用一个 `subagent_oar` 工具，为每个独立文本任务选择已配置的外部智能体。配置固定可用的运行时别名及其提供方；模型选择别名，不能更改原生参数或权限。每个任务使用独立上下文并返回子任务的名称，完成通知稍后送达父智能体。
 
-## Table of Contents
+## 目录
 
-- [Use this package](#use-this-package)
-- [Understand the implementation](#understand-the-implementation)
-- [Further Exploration](#further-exploration)
-- [Model Experience](#model-experience)
-- [Known Limitations and Deferred Work](#known-limitations-and-deferred-work)
-- [Dev Note](#dev-note)
+- [使用本包](#use-this-package)
+- [理解实现](#understand-the-implementation)
+- [延伸阅读](#further-exploration)
+- [模型体验](#model-experience)
+- [已知限制与待完善事项](#known-limitations-and-deferred-work)
+- [开发备注](#dev-note)
 
 -----
 
 <a id="use-this-package"></a>
-## Use this package
+## 使用本包
 
-Mount this tool beside configured external providers, such as [OAR provider instances](../subagent-oar/README.md). Declare the tool and provider packages as dependencies of your composition.
+在已配置的外部提供方旁挂载此工具，例如 [OAR 提供方实例](../subagent-oar/README.md)。在组合中将工具包和提供方包声明为依赖。
 
-### When to choose it
+### 适用场景
 
-Choose this tool when one model-facing entry should select among independent, one-shot providers. It rejects providers that inherit the parent conversation or support continuation. Use the [shared subagent tool](../../subagent/tool-subagent/README.md) for continuable child agents or broader child configuration.
+当一个模型可见入口需要在独立的单次提供方之间选择时，使用此工具。它拒绝继承父对话或支持继续执行的提供方。需要可继续的子智能体或更多子任务配置时，请使用[共享子智能体工具](../../subagent/tool-subagent/README.md)。
 
-### Minimal configuration
+### 最小配置
 
-With `oar-codex` and `oar-claude` already registered, mount this row in the composition:
+在 `oar-codex` 和 `oar-claude` 已注册的情况下，在组合中挂载此行：
 
 ```yaml
 - name: '@deepseek-ai/dsh-experimental-tool-subagent-oar'
@@ -43,69 +42,69 @@ With `oar-codex` and `oar-claude` already registered, mount this row in the comp
       claude: oar-claude
 ```
 
-| Field | Default | Meaning |
+| 字段 | 默认值 | 含义 |
 |---|---|---|
-| `providers` | required | Nonempty map from model-visible runtime aliases to registered provider names |
-| `toolName` | `subagent_oar` | Tool name; every mounted instance needs a distinct name |
+| `providers` | 必填 | 从模型可见运行时别名映射到已注册提供方名称的非空映射 |
+| `toolName` | `subagent_oar` | 工具名称；每个挂载实例需要不同名称 |
 
-The [configuration catalog](../../../docs/config-catalog.md#deepseek-aidsh-experimental-tool-subagent-oar) owns accepted fields and validation. A call requires `runtime`, `description`, and `prompt`. Optional `name` names the child, unique among the caller's children and cannot be `lead`; omission selects `agent-1`, `agent-2`, and so on, under the [subagent runtime's name rule](../../subagent/subagent/README.md#agent-names). The child starts in the caller's workspace directory. The prompt must contain the context the child needs. Native installation, authentication, model settings, and permissions belong to the selected provider.
+[配置目录](../../../docs/config-catalog.md#deepseek-aidsh-experimental-tool-subagent-oar)定义接受的字段和校验规则。调用要求提供 `runtime`、`description` 和 `prompt`。可选的 `name` 为子任务命名，在调用方的子级之间唯一，且不能为 `lead`；省略时按[子智能体运行时的名称规则](../../subagent/subagent/README.md#agent-names)依次选择 `agent-1`、`agent-2` 等。子任务从调用方的工作区目录启动。提示必须包含子任务需要的上下文。原生安装、认证、模型设置和权限由所选提供方负责。
 
 -----
 
 <a id="understand-the-implementation"></a>
-## Understand the implementation
+## 理解实现
 
 <details>
-<summary>Implementation internals — click to expand</summary>
+<summary>实现内部细节 — 点击展开</summary>
 
-[`src/index.ts`](src/index.ts) builds the runtime enum from the configured aliases and registers one tool. Each call resolves its provider and starts an activation through the shared subagent service, which owns capacity, parent lifetime, cancellation, terminal recording, and completion delivery. The tool's call card uses the task description and submitted arguments. The result records `{ kind: 'activation', name }` as presentation metadata. Disposing the plugin removes its tool registration; the activation manager retains ownership of accepted children.
+[`src/index.ts`](src/index.ts)根据配置的别名构建运行时枚举，并注册一个工具。每次调用解析其提供方，并通过共享子智能体服务启动激活；该服务负责容量、父智能体生命周期、取消、最终记录和完成通知交付。工具调用卡片使用任务描述和提交的参数。结果以展示元数据记录 `{ kind: 'activation', name }`。释放插件会移除其工具注册；激活管理器继续负责已接受的子任务。
 
 </details>
 
 -----
 
 <a id="further-exploration"></a>
-## Further Exploration
+## 延伸阅读
 
-- [Subagent service](../../subagent/subagent/README.md) — provider registration and activation ownership.
-- [OAR provider](../subagent-oar/README.md) — native runtime setup and permission configuration.
-- [Subagent subsystem](../../../docs/subsystems/subagent.md) — parent completion notices and retained results.
+- [子智能体服务](../../subagent/subagent/README.md) — 提供方注册和激活所有权。
+- [OAR 提供方](../subagent-oar/README.md) — 原生运行时配置和权限配置。
+- [子智能体子系统](../../../docs/subsystems/subagent.md) — 父智能体完成通知和保留结果。
 
 -----
 
 <a id="model-experience"></a>
-## Model Experience
+## 模型体验
 
-### External delegation tool
+### 外部委派工具
 
-#### What the model sees
+#### 模型看到什么
 
-The [tool catalog](../../../docs/tool-catalog.md#deepseek-aidsh-experimental-tool-subagent-oar) owns the description and argument schema. The `runtime` enum contains the configured aliases. After acceptance, the tool returns `started subagent <name>`, where `<name>` is the child's full name from the root, such as `reviewer`. The shared subagent service later supplies the child's answer or failure notice.
+[工具目录](../../../docs/tool-catalog.md#deepseek-aidsh-experimental-tool-subagent-oar)定义描述和参数 schema。`runtime` 枚举包含配置的别名。接受任务后，工具返回 `started subagent <name>`，其中 `<name>` 是子任务从根开始的完整名称，例如 `reviewer`。共享子智能体服务稍后提供子任务的答复或失败通知。
 
-#### Token effect
+#### Token 影响
 
-Each mounted instance adds one tool schema, including the optional `name` field. The acknowledgement and completion notice append to the parent context; the provider owns the child's independent context and token use.
+每个挂载实例添加一个工具 schema，其中包括可选的 `name` 字段。确认和完成通知追加到父上下文；提供方负责子任务的独立上下文和 token 使用。
 
-#### KV Cache effect
+#### KV Cache 影响
 
-Changing the configured aliases, tool name, or registration changes the tool schema in later requests. Acknowledgements and completion notices append after the reusable parent prefix.
+修改配置的别名、工具名称或注册会改变后续请求中的工具 schema。确认和完成通知追加在可复用的父请求前缀之后。
 
-## Known Limitations and Deferred Work
+## 已知限制与待完善事项
 
 <a id="known-limitations-and-deferred-work"></a>
 
-The tool's choices and execution capabilities are fixed by its configured providers.
+工具的选项和执行能力由已配置的提供方固定。
 
-- **One-shot providers only:** child context is independent, and the tool exposes no follow-up, resume, structured output, or per-call native permission override.
-- **Provider availability:** a selected provider that is absent or unloaded fails at call time; its configured alias remains in the schema until this tool's configuration changes.
-- **Provider-owned work:** runtime setup, startup cancellation, process cleanup, and answer selection follow the selected provider's documented behavior. Removing this tool does not revoke accepted activations.
+- **仅支持单次提供方：** 子任务上下文独立，工具不提供后续输入、恢复、结构化输出或按调用覆盖原生权限的功能。
+- **提供方可用性：** 选择的提供方不存在或已卸载时，调用会失败；其配置的别名会保留在 schema 中，直到此工具的配置改变。
+- **提供方负责的工作：** 运行时配置、启动取消、进程清理和答复选择遵循所选提供方的文档行为。移除此工具不会撤销已接受的激活。
 
 <a id="dev-note"></a>
-### Dev Note
+### 开发备注
 
 <details>
-<summary>Working context for maintainers — click to expand</summary>
+<summary>维护者工作上下文 — 点击展开</summary>
 
-None.
+无。
 
 </details>

@@ -1,26 +1,25 @@
 ---
 kind: upgrade-guide
-description: The SDK profile adds the cordis_inspect runtime inspection tool.
+description: SDK profile 新增 cordis_inspect 运行时检查工具。
 ---
 
-# SDK runtime inspection tool
+# SDK 运行时检查工具
 
-English | [中文](guide.zh.md)
 
-## Change
+## 变更
 
-The `sdk` profile now mounts `cordis-host-runner`, which provides the inspection registry and its Host providers, and `tool-cordis`, so the model receives `cordis_inspect` as the Desktop standard and Creator presets provide it. Host queries read Service, Event, Config, Runtime, and Tool data; the directory lists no Client providers because the SDK serves no browser. `sdk-minimal` is unchanged.
+`sdk` profile 现在挂载提供检查注册表及其 Host provider 的 `cordis-host-runner`，以及 `tool-cordis`，模型像在 Desktop 标准模式和创造模式中一样收到 `cordis_inspect`。Host 查询读取 Service、Event、Config、Runtime 和 Tool 数据；SDK 不提供浏览器，因此目录不列出 Client provider。`sdk-minimal` 保持不变。
 
-## Migration
+## 迁移
 
-1. Review pinned prompts, tool schemas, and tool-name allowlists for the added `cordis_inspect` definition.
-2. To keep the previous tool roster, disable the `tool-cordis` row in a profile patch:
+1. 检查固定的提示词、工具 schema 和工具名允许列表，确认新增的 `cordis_inspect` 定义。
+2. 如需保持原来的工具集合，在 profile patch 中禁用 `tool-cordis` 行：
 
    ```yaml
    - id: tool-cordis
      disabled: true
    ```
 
-   This removes only the tool. To also remove the inspection registry and Host providers from the process, disable the `cordis-host-runner` row as well.
+   这样只移除工具。如需同时从进程中移除检查注册表和 Host provider，还要禁用 `cordis-host-runner` 行。
 
-3. Run a task and confirm that the first model request lists `cordis_inspect` exactly when the row is enabled.
+3. 运行一个任务，确认首个模型请求只在该行启用时列出 `cordis_inspect`。

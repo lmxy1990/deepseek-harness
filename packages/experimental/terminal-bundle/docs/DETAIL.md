@@ -1,1 +1,1 @@
-![A dev server keeps running in the agent's terminal; a later tool call reads its new output](preview.svg)
+![开发服务器在智能体的终端中持续运行，之后的工具调用读取它的新输出](preview.zh.svg)

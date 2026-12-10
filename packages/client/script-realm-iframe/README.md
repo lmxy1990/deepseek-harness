@@ -1,58 +1,57 @@
 ---
-description: "Provide optional same-origin iframe script environments through the Realm registry."
+description: "通过 Realm 注册表提供可选的同源 iframe 脚本环境。"
 kind: "package-reference"
 ---
 
 # @deepseek-ai/dsh-client-script-realm-iframe
 
-English | [中文](README.zh.md)
 
-## Summary
+## 概述
 
-Use this provider when framework code explicitly needs a separate browser global environment with direct object references. Loading the plugin registers the `iframe` factory without allocating a frame. Application plugins keep the Main environment unless their Loader entry requests script isolation; [Client modules](../modules/README.md) then creates one frame per such package through this factory.
+当框架代码明确需要拥有独立浏览器全局对象、同时保留直接对象引用的环境时使用此提供方。加载插件只注册 `iframe` 工厂，不分配 frame。应用插件保留 Main 环境，除非其 Loader entry 请求脚本隔离；此时 [Client 模块](../modules/README.md)通过此工厂为每个这样的包创建一个 frame。
 
-## Table of Contents
+## 目录
 
-- [Use this package](#use-this-package)
-- [Understand the implementation](#understand-the-implementation)
-- [Further Exploration](#further-exploration)
-- [Model Experience](#model-experience)
-- [Known Limitations and Deferred Work](#known-limitations-and-deferred-work)
-- [Dev Note](#dev-note)
+- [使用本包](#use-this-package)
+- [理解实现](#understand-the-implementation)
+- [进一步探索](#further-exploration)
+- [模型体验](#model-experience)
+- [已知限制与延期工作](#known-limitations-and-deferred-work)
+- [开发备注](#dev-note)
 
 <a id="use-this-package"></a>
-## Use this package
+## 使用本包
 
-The normal Client plugin injects `scriptRealms` and registers its factory. A composition must supply the [registry](../script-realm/README.md); the default Web roster includes both packages as ordinary, non-stage-one entries. The provider accepts no configuration.
+普通 Client 插件注入 `scriptRealms` 并注册工厂。组合必须提供[注册表](../script-realm/README.md)；默认 Web 名册把两个包都作为普通、非第一阶段的 entry 包含在内。提供方不接受配置。
 
 <a id="understand-the-implementation"></a>
-## Understand the implementation
+## 理解实现
 
-Each request creates a hidden same-origin iframe. `expose()` installs direct references without replacing existing or reserved globals. `execute()` loads an external classic script, resolving relative URLs against the provider page. Cancellation or disposal rejects pending executions and removes the frame. Callers retain responsibility for disposing created instances.
+每次请求创建一个隐藏的同源 iframe。`expose()` 安装直接引用，不替换已有或保留的全局对象。`execute()` 加载外部 classic script，并相对提供方页面解析 URL。取消或销毁会拒绝进行中的执行并移除 frame。调用者负责销毁已创建实例。
 
 <a id="further-exploration"></a>
-## Further Exploration
+## 进一步探索
 
-- [Client modules](../modules/README.md)
-- [Web client architecture](../../../docs/subsystems/web-client.md)
-- [Client entry](src/client/index.ts)
+- [Client 模块](../modules/README.md)
+- [Web 客户端架构](../../../docs/subsystems/web-client.md)
+- [Client 入口](src/client/index.ts)
 
 <a id="model-experience"></a>
-## Model Experience
+## 模型体验
 
-None, as this optional browser infrastructure registers no model-facing tools or prompts.
+无；本包是可选的浏览器基础设施，不注册面向模型的工具或提示词。
 
-#### KV Cache effect
+#### KV Cache 影响
 
-None; this package neither assembles nor sends a provider request.
+无；本包既不组装也不发送提供方请求。
 
-## Known Limitations and Deferred Work
+## 已知限制与延期工作
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- Same-origin access is not hostile-code isolation. Native `window`, `document`, viewport, timers, and DOM constructors belong to the iframe; no transparent main-page emulation is provided. Pooling, grouping several packages in one frame, and Shadow DOM are deferred.
+- 同源访问不提供恶意代码隔离。原生 `window`、`document`、视口、计时器和 DOM 构造器属于 iframe；本包不透明模拟主页面。池化、把多个包放入同一 frame 以及 Shadow DOM 留待后续设计。
 
 <a id="dev-note"></a>
-### Dev Note
+### 开发备注
 
-None.
+无。

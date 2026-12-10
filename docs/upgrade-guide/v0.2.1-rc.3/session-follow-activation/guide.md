@@ -1,21 +1,20 @@
 ---
 kind: upgrade-guide
-description: "Session follow callers must explicitly request background Agent activation."
+description: "Session follow 调用方必须显式请求后台 Agent 激活。"
 ---
-# Request activation when following a Session
+# 跟随 Session 时显式请求激活
 
-English | [中文](guide.zh.md)
 
-## Change
+## 变更
 
-`session.follow` no longer automatically resumes a cold ordinary Agent when `activate` is omitted. It reads the opening snapshot and follows subsequent events without activation. This affects integrations that used opening a history stream to make an Agent available. The shipped Web Client sends `activate: true` explicitly and retains its opening behavior.
+`session.follow` 在省略 `activate` 时不再自动恢复冷普通 Agent。它只读取开场快照并跟随后续事件，不进行激活。这会影响通过打开历史流使 Agent 可用的集成。随产品提供的 Web Client 显式发送 `activate: true`，保留原有打开行为。
 
-With `activate: true`, activation starts once the opening snapshot is computed, before it is delivered; that snapshot does not acknowledge Agent readiness. Subagent Sessions still do not use ordinary Agent activation.
+设置 `activate: true` 时，激活在开场快照计算完成后、交付之前开始；该快照不确认 Agent 已就绪。子会话仍不走普通 Agent 激活。
 
-## Migration
+## 迁移
 
-1. Add `activate: true` to `session.follow` requests that must resume a cold ordinary Agent. Keep the existing `address` and history-window fields.
-2. For passive viewers, omit `activate` or set it to `false`.
-3. Verify that an activation-enabled stream still returns its opening snapshot, then check Agent availability separately. Do not treat receipt of the snapshot as completion of activation.
+1. 为需要恢复冷普通 Agent 的 `session.follow` 请求添加 `activate: true`，保留原有 `address` 和历史窗口字段。
+2. 被动查看器可以省略 `activate` 或设为 `false`。
+3. 确认启用激活的流仍返回开场快照，再单独检查 Agent 是否可用。不要把收到快照当作激活完成。
 
-See the [Session Controller reference](../../../../packages/api/session-controller/README.md) for history and state observation behavior.
+历史与状态观察行为见 [Session Controller 参考](../../../../packages/api/session-controller/README.md)。

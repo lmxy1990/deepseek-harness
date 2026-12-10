@@ -1,39 +1,38 @@
 ---
-description: "The ctx.fs file rules shared by filesystem providers: realpath resolution, version guards, atomic publication, UTF-8 text checks, literal edits, patches, deletes, and moves over a machine's node:fs/promises."
+description: "文件系统提供方共享的 ctx.fs 文件规则：基于机器的 node:fs/promises 执行 realpath 解析、版本防护、原子发布、UTF-8 文本检查、字面量编辑、补丁、删除与移动。"
 kind: "package-library"
 ---
 
 # @deepseek-ai/dsh-util-file-operations
 
-English | [中文](README.zh.md)
 
-## Summary
+## 概述
 
-Use `dsh-util-file-operations` to give a `ctx.fs` provider the file rules of `dsh-fs-local`: realpath identity, version guards, atomic publication, UTF-8 text checks, literal edits, patches, deletes, and moves. `fileOperation` performs one request with a machine's `node:fs/promises` and `node:path`. It references only its parameters and JavaScript globals, so an execution environment can also run it from its source text on the machine where the files are. `fileOperations` builds the `FileSystem` methods on any runner of that function. Locking, watching, home-directory expansion, and native publication steps stay with the provider.
+使用 `dsh-util-file-operations` 让 `ctx.fs` 提供方遵循 `dsh-fs-local` 的文件规则：realpath 身份、版本防护、原子发布、UTF-8 文本检查、字面量编辑、补丁、删除与移动。`fileOperation` 使用某台机器的 `node:fs/promises` 与 `node:path` 执行一个请求。它只引用自身参数与 JavaScript 全局对象，因此执行环境也可以在文件所在的机器上从其源码文本运行它。`fileOperations` 在该函数的任意 runner 之上构建 `FileSystem` 方法。加锁、监听、主目录展开与原生发布步骤仍归提供方负责。
 
-## Table of Contents
+## 目录
 
-- [Use this package](#use-this-package)
-- [Understand the implementation](#understand-the-implementation)
-- [Further Exploration](#further-exploration)
-- [Model Experience](#model-experience)
-- [Known Limitations and Deferred Work](#known-limitations-and-deferred-work)
-- [Dev Note](#dev-note)
+- [使用本包](#use-this-package)
+- [理解实现](#understand-the-implementation)
+- [进一步探索](#further-exploration)
+- [模型体验](#model-experience)
+- [已知限制与延期工作](#known-limitations-and-deferred-work)
+- [开发备注](#dev-note)
 
 -----
 
 <a id="use-this-package"></a>
-## Use this package
+## 使用本包
 
-Import this library when a `FileSystem` provider must follow the same resolution, version, publication, edit, and error rules as the host backend instead of reimplementing them. It registers nothing; a provider imports it directly.
+当 `FileSystem` 提供方需要遵循与宿主后端相同的解析、版本、发布、编辑与错误规则，而不想重新实现它们时，导入本库。本库不注册任何内容；提供方直接导入它。
 
-### When to use it
+### 何时使用
 
-[`dsh-fs-local`](../../fs/fs-local/README.md) and [`dsh-fs-env`](../../fs/fs-env/README.md) are the current consumers. `dsh-fs-local` runs `fileOperation` in its own process, passes Windows publication hooks and its staging names, and holds a per-target lock around each mutation. `dsh-fs-env` hands `fileOperation` to `ctx.environments.define()`, so each request runs in a registered execution environment, and passes `maxTextUnits` to `fileOperations`. The library supplies only the rules for one machine; the provider decides where the function runs and how concurrent mutations are ordered.
+[`dsh-fs-local`](../../fs/fs-local/README.md) 与 [`dsh-fs-env`](../../fs/fs-env/README.md) 是当前的消费方。`dsh-fs-local` 在自身进程中运行 `fileOperation`，传入 Windows 发布钩子与自己的暂存名称，并在每次变更外持有每目标锁。`dsh-fs-env` 把 `fileOperation` 交给 `ctx.environments.define()`，使每个请求在已注册的执行环境中运行，并向 `fileOperations` 传入 `maxTextUnits`。本库只提供单台机器上的规则；函数在哪里运行、并发变更如何排序，由提供方决定。
 
-### Entry point
+### 入口
 
-A runner calls `fileOperation` with the machine's modules and converts failures with `fileOperationError`; `fileOperations` turns the runner into `FileSystem` methods.
+runner 用机器的模块调用 `fileOperation`，并用 `fileOperationError` 转换失败；`fileOperations` 把 runner 变为 `FileSystem` 方法。
 
 ```ts
 import * as fs from 'node:fs/promises'
@@ -59,75 +58,75 @@ const target = await files.resolve('notes.txt')
 await files.writeText(target, 'hello\n', { kind: 'createIfAbsent' })
 ```
 
-Each method returns the `FileSystem` outcome of [`dsh-fs`](../../fs/fs/README.md). Every filesystem failure rejects as an `FsError` with a stable `FS_*` code; a thrown value without such a code is a defect and propagates unchanged. `FileOperationHooks` in `env.hooks` add native publication steps, such as the Windows DACL copy and security-preserving replacement, override the staging names and the no-replace link, and expose checkpoints for tests; an omitted hook uses portable `node:fs/promises` behavior.
+每个方法返回 [`dsh-fs`](../../fs/fs/README.md) 定义的 `FileSystem` 结果。每个文件系统失败都以带稳定 `FS_*` 错误码的 `FsError` 拒绝；不带此类错误码的抛出值属于缺陷，原样传播。`env.hooks` 中的 `FileOperationHooks` 可加入原生发布步骤（如 Windows DACL 复制与保留安全描述符的替换），覆盖暂存名称与不替换的链接发布，并提供测试用的检查点；省略的钩子使用可移植的 `node:fs/promises` 行为。
 
-Two `env` fields serve a run in an execution environment, and a provider in the serving process omits both. `env.limits.maxMessageBytes` bounds the text that a list, read, edit, or load returns, counted at two bytes per UTF-16 unit plus a 4096-byte margin; a larger result fails with `FS_TOO_LARGE`. `env.sandbox` carries the run's mode and `canWrite(path)`: before a move publishes its destination, it asks whether the source may be removed and fails with `FS_SANDBOX_DENIED` otherwise, so a denied source leaves no copy. A publication or removal that the environment's file guard refuses with code `SANDBOX_DENIED` also fails with `FS_SANDBOX_DENIED` and keeps the guard's message. The `maxTextUnits` option of `fileOperations` bounds, in UTF-16 units, the loaded text plus the patched text of a patch or of a move with hunks; a larger pair fails with `FS_TOO_LARGE`.
+有两个 `env` 字段服务于执行环境中的运行，在承载进程中的提供方两者都省略。`env.limits.maxMessageBytes` 限制列出、读取、编辑或 `load` 返回的文本，按每个 UTF-16 单元两个字节再加 4096 字节余量计算；更大的结果以 `FS_TOO_LARGE` 失败。`env.sandbox` 携带该次运行的模式与 `canWrite(path)`：移动在发布目标之前询问源文件能否删除，不能则以 `FS_SANDBOX_DENIED` 失败，因此被拒绝的源文件不会留下副本。环境的文件守卫以 `SANDBOX_DENIED` 错误码拒绝的发布或删除同样以 `FS_SANDBOX_DENIED` 失败，并保留守卫的消息。`fileOperations` 的 `maxTextUnits` 选项以 UTF-16 单元计，限制补丁或带 hunk 的移动所加载的文本与打补丁后的文本之和；超出时以 `FS_TOO_LARGE` 失败。
 
 -----
 
 <a id="understand-the-implementation"></a>
-## Understand the implementation
+## 理解实现
 
 <details>
-<summary>Implementation internals — click to expand</summary>
+<summary>实现细节——点击展开</summary>
 
-The rules live in one function so that every provider, wherever the function runs, applies the same checks in the same order.
+规则集中在一个函数中，因此每个提供方无论在哪里运行该函数，都以相同顺序执行相同检查。
 
-### Source map
+### 源码地图
 
-| File | Role |
+| 文件 | 职责 |
 |---|---|
-| [`src/index.ts`](src/index.ts) | `fileOperation`, its request, result, and hook types, `fileOperationError`, and `fileOperations` |
+| [`src/index.ts`](src/index.ts) | `fileOperation` 及其请求、结果与钩子类型，`fileOperationError` 与 `fileOperations` |
 
-### One function per machine
+### 每台机器一个函数
 
-`fileOperation` switches on `request.op`: resolution, metadata, listing, text and byte reads, one decoded step of a streamed read, writes, literal edits, the `load` and `store` pair of a patch, deletes, and moves. It reads its machine only through the `env` parameter and keeps no module state, so every call depends on its arguments alone. Failures leave the function as plain errors carrying an `FS_*` `code`; `fileOperationError` turns them into `FsError`s on the caller's side. An execution environment evaluates the function's source text in another process, where the errors its `fs` throws come from another realm and fail `instanceof Error`, so the function reads an error's `code`, `message`, and `name` as fields.
+`fileOperation` 依据 `request.op` 分支：解析、元数据、列出目录、文本与字节读取、流式读取的单个解码步骤、写入、字面量编辑、补丁的 `load` 与 `store` 两步、删除与移动。它只通过 `env` 参数访问所在机器，且不保存模块状态，因此每次调用只取决于它的参数。失败以带 `FS_*` `code` 的普通错误离开函数；`fileOperationError` 在调用方一侧把它们转为 `FsError`。执行环境在另一个进程中求值该函数的源码文本，那里的 `fs` 抛出的错误来自另一个 realm，`instanceof Error` 判断为假，因此函数以字段方式读取错误的 `code`、`message` 与 `name`。
 
-### Methods on a runner
+### runner 上的方法
 
-Most methods of `fileOperations` send one request. A patch and a move first `load` the source text; their hunks apply with `applyHunks` from [`dsh-fs-patch`](../../fs/fs-patch/README.md) in the calling process, and the following `store` or `move` request is guarded by the loaded version, so a file that changes in between fails with `FS_STALE_VERSION`.
+`fileOperations` 的多数方法只发送一个请求。补丁与移动先以 `load` 加载源文本；其 hunk 在调用进程中用 [`dsh-fs-patch`](../../fs/fs-patch/README.md) 的 `applyHunks` 应用，随后的 `store` 或 `move` 请求以加载时的版本为防护，因此中途发生变化的文件以 `FS_STALE_VERSION` 失败。
 
 </details>
 
 -----
 
 <a id="further-exploration"></a>
-## Further Exploration
+## 进一步探索
 
-Read these pages for the contract the rules implement and the provider that runs them.
+阅读以下页面，了解这些规则实现的约定以及运行它们的提供方。
 
-- [dsh-fs](../../fs/fs/README.md) — the `ctx.fs` contract, outcomes, and error codes.
-- [dsh-fs-local](../../fs/fs-local/README.md) — the host backend that runs these rules under per-target locks.
-- [dsh-fs-env](../../fs/fs-env/README.md) — the provider that runs these rules in a registered execution environment.
-- [Filesystem subsystem](../../../docs/subsystems/filesystem.md) — the provider contract, policy events, and error taxonomy.
+- [dsh-fs](../../fs/fs/README.md)——`ctx.fs` 约定、结果与错误码。
+- [dsh-fs-local](../../fs/fs-local/README.md)——在每目标锁下运行这些规则的宿主后端。
+- [dsh-fs-env](../../fs/fs-env/README.md)——在已注册的执行环境中运行这些规则的提供方。
+- [文件系统子系统](../../../docs/subsystems/filesystem.md)——提供方约定、策略事件与错误分类体系。
 
 -----
 
 <a id="model-experience"></a>
-## Model Experience
+## 模型体验
 
-Indirectly, through `dsh-tool-fs`, which renders the results and `FsError` messages of the providers that run these rules.
+通过 `dsh-tool-fs` 间接产生影响；它渲染运行这些规则的提供方给出的结果与 `FsError` 消息。
 
-#### KV Cache effect
+#### KV Cache 影响
 
-No direct invalidation; the named consumer owns any request-prefix changes.
+不会直接使缓存失效；具名消费方负责请求前缀的任何变化。
 
-## Known Limitations and Deferred Work
+## 已知限制与延期工作
 
 <a id="known-limitations-and-deferred-work"></a>
 
 
-These limits define what a provider still owns. They are current package constraints, not a task backlog.
+这些限制说明哪些职责仍归提供方。它们是当前包约束，不是任务积压。
 
-- **No locking** — the methods of `fileOperations` hold no locks; a provider that needs ordered concurrent mutations of one target serializes them itself.
-- **Whole-file text** — `read`, `edit`, and `load` hold the whole file in memory; only the `text` step decodes a stream, and its caller owns reading the chunks.
+- **不加锁**：`fileOperations` 的方法不持有任何锁；需要对同一目标的并发变更排序的提供方自行串行化。
+- **整文件文本**：`read`、`edit` 与 `load` 把整个文件保存在内存中；只有 `text` 步骤解码流，读取分片由其调用方负责。
 
 <a id="dev-note"></a>
-### Dev Note
+### 开发备注
 
 <details>
-<summary>Working context for maintainers — click to expand</summary>
+<summary>维护者的工作上下文——点击展开</summary>
 
-None.
+无。
 
 </details>

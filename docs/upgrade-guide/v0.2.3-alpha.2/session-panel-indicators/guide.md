@@ -1,20 +1,19 @@
 ---
 kind: upgrade-guide
-description: "Plugins that relied on the Session panel toggle to turn their output into a dot must now style the indicator themselves."
+description: "原先依靠会话面板开关把输出元素画成圆点的插件，升级后需要自行设置角标样式。"
 ---
 
-# Draw indicators on the Session panel toggle
+# 在会话面板开关上绘制角标
 
-English | [中文](guide.zh.md)
 
-## Change
+## 变更
 
-In 0.2.3-alpha.2, a plugin registered in `conversation.session.panel.indicator` could set a background on an element and provide status text: the toggle sized the element, rounded it, and drew its ring. After upgrading, the toggle positions a shared 6×6 px container at the icon's top-right corner. It does not style the elements inside, so a background alone may leave no visible dot.
+在 0.2.3-alpha.2 中，注册到 `conversation.session.panel.indicator` 的插件只需给元素设置底色并提供状态文字，开关就会设置元素尺寸和圆角，并绘制外圈。升级后，开关在图标右上角放置一个共用的 6×6 px 容器，不为其中的元素设置样式，因此只设置底色可能看不到圆点。
 
-## Migration
+## 迁移
 
-1. Keep the registration's `id`, `order`, and any `panelShown` check. Return `null` when there is nothing to report. When showing a dot, keep the localized status text inside the element and hide it visually so the toggle's accessible name still includes it.
-2. Apply a class to the element your plugin renders, not to the shared container. For example, the following rule fills the available area and draws a round dot with a ring. Use the background color for your status.
+1. 保留注册项的 `id`、`order` 和已有的 `panelShown` 判断。没有状态要提示时返回 `null`。显示圆点时，在元素内保留本地化的状态文字，仅在视觉上隐藏，让开关的无障碍名称仍包含这段文字。
+2. 给插件自己渲染的元素添加样式类，不要把样式加在共用容器上。例如，以下规则会铺满可用区域，画出带外圈的圆点。请按状态选择底色。
 
    ```css
    .indicator {
@@ -27,4 +26,4 @@ In 0.2.3-alpha.2, a plugin registered in `conversation.session.panel.indicator` 
    }
    ```
 
-3. With only your status active, check the dot at the top-right of the icon and the status text in the toggle's accessible name. Clear the status: the dot, ring, and status text should disappear. With two indicators active, the one with the higher `order` paints on top.
+3. 只触发自己的状态，确认图标右上角出现圆点，且开关的无障碍名称包含状态文字。清除状态后，圆点、外圈和状态文字都应消失。同时触发两个角标时，`order` 较高的角标显示在上方。

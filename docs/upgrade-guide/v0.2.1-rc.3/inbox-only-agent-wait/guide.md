@@ -1,19 +1,18 @@
 ---
 kind: upgrade-guide
-description: "Task-board changes no longer end wait_agent calls; send a message to request further work."
+description: "任务板变更不再结束 wait_agent 调用；需要继续工作时发送消息。"
 ---
-# Agent waits require inbox input
+# Agent 等待需要收件箱输入
 
-English | [中文](guide.zh.md)
 
-## Change
+## 变更
 
-`wait_agent` waits only for the calling Agent's next-step inbox. Task creation, assignment, completion, and other task updates no longer end an active wait. They do not add inbox messages or start idle Agents. Queued next-turn input and other Agents' status changes also leave the wait pending.
+`wait_agent` 仅等待调用 Agent 的下一步收件箱。任务创建、分配、完成和其他任务更新不再结束正在进行的等待，也不添加收件箱消息或启动空闲 Agent。排队的下一轮输入和其他 Agent 的状态变化同样不会结束等待。
 
-Existing next-step input returns immediately; new messages, completion notifications, and user steering end the wait without consuming that input. Timeout and cancellation behavior remain unchanged.
+已有下一步输入时立即返回；新消息、完成通知和用户引导会结束等待，但不消费输入。超时和取消行为保持不变。
 
-## Migration
+## 迁移
 
-1. After changing a task, use `send_message` when its owner or another member needs to act on the update. Do not rely on a task mutation to release `wait_agent`.
-2. Read current task state before acting; a task update is not a message or an instruction to begin a new turn.
-3. Verify that a task update leaves an empty-inbox wait pending, then send a message and confirm that the wait returns with `timedOut: false`.
+1. 修改任务后，需要任务所有者或其他成员处理更新时使用 `send_message`。不要依赖任务修改来结束 `wait_agent`。
+2. 行动前读取当前任务状态；任务更新不是消息，也不是开始新轮次的指令。
+3. 验证任务更新不会结束空收件箱上的等待，然后发送消息，确认等待返回 `timedOut: false`。

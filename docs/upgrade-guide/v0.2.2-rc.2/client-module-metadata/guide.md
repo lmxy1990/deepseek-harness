@@ -1,29 +1,28 @@
 ---
 kind: upgrade-guide
-description: Client artifact metadata and static library manifests require rebuilding custom browser bundles and updating direct static-artifact consumers.
+description: Client 产物元信息和静态库 manifest 要求重新构建自定义浏览器 bundle，并更新直接消费静态产物的代码。
 ---
 
-# Client module metadata
+# Client 模块元信息
 
-English | [中文](guide.zh.md)
 
-## Change
+## 变更
 
-Client bundle registrations can carry `meta` beside `id`, `factory`, and optional `chunk`. The factory still returns the plugin or library exports. Metadata optionally contains `stylesheets`, a record keyed by each stylesheet's path within the owning package, such as `src/client/App.module.css`; each descriptor has `text(context)`, with `context.asset()` resolving carrier asset URLs. Compiled stylesheet imports no longer install DOM nodes during JavaScript factory execution.
+Client bundle 注册可在 `id`、`factory` 和可选 `chunk` 之外携带 `meta`。factory 仍返回插件或库的导出。元信息可包含 `stylesheets`，即以样式在所属包内的路径（如 `src/client/App.module.css`）为键的字典；每份描述具有 `text(context)`，由 `context.asset()` 解析载体资源 URL。编译后的样式 import 不再在 JavaScript factory 执行期间安装 DOM 节点。
 
-Static Client library index artifacts keep their named exports and add one more, `__$dsh_client_module_manifest`, carrying the same manifest; its factory returns the library's exports without the manifest. Their ESM imports and dynamic imports remain in the final Web build.
+静态 Client 库的 index 产物保留原有具名导出，并增加一个携带相同 manifest 的导出 `__$dsh_client_module_manifest`；其 factory 返回不含 manifest 的库导出。ESM import 和动态 import 仍留给最终 Web 构建。
 
-Styles of `staticLinked` libraries, including `dsh-client-ui-primitives` and `dsh-client-ui-dockkit`, leave the Web shell's CSS file: the renderer installs them when the application mounts. Their CSS Modules class names change from `_<local>_<hash>` to `<hash>_<local>`. Generated style elements keep `data-plugin` with the owning package, add `data-path` with the stylesheet's path within that package, and no longer carry `data-plugin-css`.
+`staticLinked` 库（包括 `dsh-client-ui-primitives` 和 `dsh-client-ui-dockkit`）的样式不再进入 Web 外壳的 CSS 文件，改由 renderer 在应用挂载时安装。它们的 CSS Modules 类名从 `_<local>_<hash>` 变为 `<hash>_<local>`。生成的 style 元素仍以 `data-plugin` 携带所属包名，新增以 `data-path` 携带的包内样式路径，不再带 `data-plugin-css`。
 
-A bundle built with this preset loads on earlier DSH releases without its styles, because they ignore `meta`. Earlier-preset bundles still inject their own `<style data-plugin>` elements, which Modules no longer removes: disabling or live-replacing such a plugin leaves its styles until reload, and an earlier-preset replacement keeps the old text.
+用本预设构建的 bundle 可以在较早的 DSH 版本上加载，但没有样式，因为较早版本会忽略 `meta`。用较早预设构建的 bundle 仍自行插入 `<style data-plugin>` 元素，Modules 不再删除它们：禁用或实时替换这类插件后，其样式保留到页面刷新；替换版本同样由较早预设构建时，页面保留旧样式文本。
 
-The default startup order is unchanged: Modules constructs its Main environment from the existing loading hook, prefetch runs before Loader activation, and renderer installation adds materialized-module styles before the React root. Realm Registry and iframe providers are optional; there is no Isolation or Shadow DOM configuration in this change.
+默认启动顺序不变：Modules 从原有加载 hook 建立 Main 环境，prefetch 在 Loader 激活前运行，renderer 在 React 根之前安装已物化模块的样式。Realm Registry 与 iframe 提供方是可选的；本次没有 Isolation 或 Shadow DOM 配置。
 
-## Migration
+## 迁移
 
-1. Rebuild custom Client bundles with the matching `clientBundle` preset. Custom artifact generators that provide compiled CSS expose its descriptors through `meta`; artifacts without metadata can omit it. Do not add metadata to `factory()`'s returned business exports.
-2. Rebuild `staticLinked` libraries and the consuming shell together. Shell assembly reads the `__$dsh_client_module_manifest` export; plugin code keeps its existing package specifiers and obtains exports through the module loader's `require`. Code that enumerates a static library's namespace sees this additional key.
-3. Keep carrier asset resolution available through `context.asset()` when generating stylesheet text. Leave DOM installation to the renderer; module factories no longer own generated style tags.
-4. Verify that registrations do not evaluate metadata, CSS appears before the application root renders, lazy metadata appears only after its module materializes, and module replacement removes or updates the prior styles. The [module reference](../../../../packages/client/modules/README.md) and [renderer reference](../../../../packages/client/ui-renderer/README.md) define ownership and failure behavior.
-5. Replace selectors in custom CSS, user scripts, and tests that match generated class names such as `[class*="_header_"]` with `data-*` attributes or accessible roles, and `style[data-plugin-css]` with `style[data-plugin][data-path]`.
-6. Set the rebuilt plugin's `engines.dsh` minimum to the DSH release with this change. Reload the page after disabling or updating an earlier-preset plugin.
+1. 使用配套版本的 `clientBundle` 预设重新构建自定义 Client bundle。自定义产物生成器通过 `meta` 提供编译 CSS 的描述；没有元信息的产物可省略它。不要把元信息加入 `factory()` 返回的业务导出。
+2. 同时重新构建 `staticLinked` 库和消费它的外壳。外壳组装读取 `__$dsh_client_module_manifest` 导出；插件代码保留原有包标识符，通过模块加载器的 `require` 取得导出。枚举静态库命名空间的代码会看到这个新增的键。
+3. 生成样式文本时通过 `context.asset()` 保留载体资源解析。DOM 安装交给 renderer，模块 factory 不再拥有生成的 style 标签。
+4. 确认登记不会求值元信息、CSS 在应用根渲染前出现、lazy 元信息只在对应模块物化后出现，以及模块替换会移除或更新旧样式。[模块参考](../../../../packages/client/modules/README.md)和 [renderer 参考](../../../../packages/client/ui-renderer/README.md)定义所有权与失败行为。
+5. 自定义 CSS、用户脚本和测试中匹配生成类名的选择器（如 `[class*="_header_"]`）改用 `data-*` 属性或无障碍角色，`style[data-plugin-css]` 改用 `style[data-plugin][data-path]`。
+6. 把重新构建的插件在 `engines.dsh` 中声明的最低版本设为包含本变更的 DSH 版本。禁用或更新用较早预设构建的插件后，刷新页面。

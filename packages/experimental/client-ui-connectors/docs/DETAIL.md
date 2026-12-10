@@ -1,1 +1,1 @@
-![The Connectors tab in Plugins: official connectors with an Install button or a switch, and a custom MCP server](preview.svg)
+![「插件」中的「连接器」标签页：带「安装」按钮或开关的官方连接器，以及一个自定义 MCP 服务器](preview.zh.svg)

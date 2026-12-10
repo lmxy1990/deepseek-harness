@@ -1,20 +1,19 @@
 ---
 kind: upgrade-guide
-description: "Auto review Sessions retain their permission preset when the application closes and require the integration when reopened."
+description: "Auto review Session 在应用关闭时保留权限预设，重新打开时需要对应集成。"
 ---
 
-# Reopen Auto review Sessions after shutdown
+# 关闭后重新打开 Auto review Session
 
-English | [中文](guide.zh.md)
 
-## Change
+## 变更
 
-Application shutdown previously could change a live Auto review Session to Full access, depending on disposal order. Shutdown now preserves Auto and its approval policy. Removing the Auto review plugin from a running application still changes its live Auto Sessions to Full access.
+此前，应用关闭可能会将存活的 Auto review Session 改为 Full access，结果取决于资源释放顺序。现在关闭会保留 Auto 及其审批策略。在运行中的应用内移除 Auto review 插件，仍会将其存活的 Auto Session 改为 Full access。
 
-A saved Auto Session requires the Auto review integration before it can reopen. This also applies when a headless invocation requests another permission preset: restore validates the saved selection before applying the new flag. Existing policy records are not rewritten.
+已保存的 Auto Session 必须在 Auto review 集成存在时才能重新打开。即使 headless 调用请求另一权限预设也一样：恢复会先验证已保存的选择，再应用新参数。既有策略记录不会被改写。
 
-## Migration
+## 迁移
 
-1. Keep the Auto review integration enabled in the profile that reopens the Session. If you loaded it through a one-off `--patch` overlay, pass that overlay again on resume.
-2. To change a saved Auto Session to another preset, first reopen it with the integration present, then select the new preset. Headless callers can supply `--session-id <id> --permission-mode <preset>` with the same Auto overlay.
-3. Close and reopen the Session with the integration present. Verify that its selected preset remains Auto unless you explicitly changed it.
+1. 在重新打开 Session 的 profile 中保持 Auto review 集成启用。如果通过一次性的 `--patch` overlay 加载集成，恢复时再次传入该 overlay。
+2. 要将已保存的 Auto Session 改为另一预设，先在集成存在时重新打开它，再选择新预设。Headless 调用方可以在传入同一 Auto overlay 时提供 `--session-id <id> --permission-mode <preset>`。
+3. 在集成存在时关闭并重新打开 Session。确认其所选预设仍为 Auto，除非你显式进行了更改。

@@ -1,30 +1,29 @@
-# Agent Note: Logical session and storage rebuild
+# Agent Note: 逻辑会话与存储重建
 
 Status: proposed
 
-English | [中文](2026-09-06-logical-session-storage-rebuild.zh.md)
 
-## Problem
+## 问题
 
-Session consumers depend on a concrete event-log class, the live-session registry, the projection registry, and persistence handles. These dependencies mix logical session behavior with publication, storage, and physical-format concerns. A new session or storage implementation would therefore require changes across consumers, the Agent loop, persistence, query, telemetry, and frontend code.
+会话消费方依赖具体事件日志类、实时会话注册表、投影注册表与持久化句柄。这些依赖混合了逻辑会话行为、发布、存储与物理格式职责。因此，新的会话或存储实现会要求修改消费方、agent loop、持久化、查询、遥测与前端代码。
 
-The refactor needs one stable access path before it can replace implementations safely. The first stage must separate consumers from the concrete `Session` class without changing object identity, event values, publication order, persistence bytes, or model output.
+该重构必须先建立一条稳定访问路径，才能安全替换实现。第一个阶段必须让消费方脱离具体 `Session` 类，同时不改变对象身份、事件值、发布顺序、持久化字节或模型输出。
 
-## Proposal
+## 提案
 
-Use two application protocols and one private provider protocol. `LogicalSession` represents one logical session: an identified event session that is independent of how its events are stored or published. `SessionService` creates, opens, publishes, finds, forks, and flushes logical sessions, and it owns projection-port registration. `SessionStorage` is the physical provider interface behind the service; it owns durable session data, revisions, format migration, crash repair, batching, and the cross-process writer lease.
+使用两个应用协议与一个私有提供方协议。`LogicalSession` 表示一个逻辑会话：一个有身份的事件会话，独立于其事件的存储与发布方式。`SessionService` 创建、打开、发布、查找、fork 并 flush 逻辑会话，而且拥有投影端口注册。`SessionStorage` 是服务背后的物理提供方接口；它拥有持久会话数据、修订、格式迁移、崩溃修复、批处理与跨进程写入器租约。
 
-Build the change as stacked stages. Each stage either preserves observable behavior or names one explicit behavior change. A compatibility name remains only while a later stage still has a real consumer and a stated removal condition.
+以堆叠阶段构建该变更。每个阶段要么保持可观察行为，要么明确命名一个行为变化。兼容名称仅在后续阶段仍有真实消费方且具备明确移除条件时保留。
 
-[Developer transition](2026-09-10-session-developer-transition.md) provides operation pseudocode and a contribution path. [Capability protocols](2026-09-10-session-capability-protocols.md) explains storage, projection, and query with an overall diagram. [Historical data compatibility](2026-09-10-session-data-compatibility.md) covers user migration. The [FAQ](2026-09-10-session-refactor-faq.md) explains naming and progress.
+[开发者迁移](2026-09-10-session-developer-transition.md)给出操作伪代码与贡献路径；[能力协议](2026-09-10-session-capability-protocols.md)说明 storage、projection 与 query，并包含整体架构图；[历史数据兼容](2026-09-10-session-data-compatibility.md)说明用户迁移；[FAQ](2026-09-10-session-refactor-faq.md)解释命名和进度。
 
-## Stage 1: one public logical session interface
+## 阶段 1：唯一公开逻辑会话接口
 
-Stage 1 is the entry point for the refactor. After its four implementation substages, every production consumer holds a `LogicalSession`. The concrete `Session` class and its static constructors remain as deprecated source-compatibility entries for external developers, while the existing in-memory implementation remains the session object consumers hold. The stage changes internal dependency direction without changing runtime behavior.
+阶段 1 是整个重构的入口。它的四个实现子阶段完成后，每个生产消费方都持有 `LogicalSession`。具体 `Session` 类及其静态构造器作为 deprecated 源码兼容入口继续服务外部开发者，现有内存实现仍是消费方持有的会话对象。该阶段改变内部依赖方向，不改变运行时行为。
 
-### Public model
+### 公开模型
 
-`LogicalSession` exposes the logical-session operations that production consumers already use. It owns session identity, immutable creation metadata, fork lineage, event positions, validated append, immutable event reads, the ordered surface, and the derived request and message views.
+`LogicalSession` 暴露生产消费方已经使用的逻辑会话操作。它拥有会话身份、不可变创建元数据、fork 谱系、事件位置、经验证的追加、不可变事件读取、有序 surface，以及派生请求与消息视图。
 
 ```text
 abstract class LogicalSession {
@@ -52,52 +51,52 @@ abstract class LogicalSession {
 }
 ```
 
-The abstract members allow another implementation to choose a different log representation. The concrete members depend only on those abstract members, so implementations share identity, ownership, and derived-view semantics.
+抽象成员允许另一种实现选择不同的日志表示。具体成员只依赖这些抽象成员，因此所有实现共享身份、所有权与派生视图语义。
 
-Live sessions still come from `ctx.sessions`. Code that validates, queries, or inspects a log without publishing it uses `createLogicalSession` or `restoreLogicalSession`. These functions return detached sessions and do not register them or emit live-session events.
+实时会话仍来自 `ctx.sessions`。无需发布即可验证、查询或检查日志的代码使用 `createLogicalSession` 或 `restoreLogicalSession`。这些函数返回游离会话，不会注册它们或发出实时会话事件。
 
-### Stage 1 substages
+### 阶段 1 的子阶段
 
-The plan is the review entry. The implementation substages divide interface definition, construction, consumer migration, and compatibility verification so each review has one claim.
+计划是评审入口。实现子阶段分离接口定义、构造、消费方迁移与兼容性验证，使每次评审只有一个主张。
 
-| Stage | Result |
+| 阶段 | 结果 |
 | --- | --- |
-| 1.1 | Defines the ownership model, invariants, full Stage 1 design, and later-stage direction. |
-| 1.2 | Adds `LogicalSession` and a switchable static gate that records concrete-class bindings and reports new ones as warnings until it is switched to reject them. |
-| 1.3 | Adds detached construction functions and migrates production static-constructor callers. |
-| 1.4 | Changes stores, events, agents, projections, and all production consumers to `LogicalSession`. |
-| 1.5 | Migrates tests, retains the deprecated `Session` compatibility entries, and closes Stage 1. |
+| 1.1 | 定义所有权模型、不变量、完整阶段 1 设计与后续阶段方向。 |
+| 1.2 | 增加 `LogicalSession` 与一个可切换的静态门禁：记录具体类绑定，在切换为拒绝之前以警告报告新增绑定。 |
+| 1.3 | 增加游离构造函数，并迁移生产静态构造器调用方。 |
+| 1.4 | 将存储、事件、agent、投影与全部生产消费方改为 `LogicalSession`。 |
+| 1.5 | 迁移测试，保留 deprecated `Session` 兼容入口，并完成阶段 1。 |
 
-### Stage progress
+### 各阶段进度
 
-| Stage | Status |
+| 阶段 | 状态 |
 | --- | --- |
-| 1 | Draft work complete. |
-| 2 | Draft work complete. |
-| 3 | Based on Stage 2; implementation and remote CI complete; remains draft. |
-| 4–5 | Not complete. |
-| In-memory provider extraction | Follow-up wraps the current implementation as a replaceable provider. |
+| 1 | 草稿完整。 |
+| 2 | 草稿完整。 |
+| 3 | 基于阶段 2；实现与远程 CI 完成，保持草稿。 |
+| 4–5 | 尚未完成。 |
+| 内存 provider 抽取 | 后续把现有实现封装为可替换 provider。 |
 
-### Invariants
+### 不变量
 
-Stage 1 preserves the following behavior. Later stages must preserve the same facts unless their proposal names and tests a change.
+阶段 1 保持以下行为。后续阶段也必须保持这些事实，除非其提案明确命名并测试某项变化。
 
-- `append` remains synchronous. It validates before mutation, assigns contiguous sequence numbers, freezes accepted events, and contains observer failures after commit.
-- `session/created` remains a synchronous publication veto. `session/event`, `session/disposed`, and `session/flush` keep their existing ordering and participation semantics.
-- The store returns the same session object that it registered and supplied to listeners. No wrapper may replace that identity.
-- Session headers, fork lineage, `firstLiveSeq`, derived request state, message history, and serialized event values remain unchanged for the same input log.
-- Detached construction never enters the live registry or publishes live events.
-- JSONL bytes, format versions, migrations, crash repair, batching, and writer-lease behavior remain unchanged.
+- `append` 保持同步。它先验证再变更，分配连续序号，冻结已接受事件，并在提交后隔离观察者失败。
+- `session/created` 保持同步发布否决语义。`session/event`、`session/disposed` 与 `session/flush` 保持现有顺序和参与语义。
+- 存储返回的会话对象必须与其注册并提供给监听器的对象完全相同。任何包装层都不得替换该身份。
+- 对相同输入日志，会话 header、fork 谱系、`firstLiveSeq`、派生请求状态、消息历史与序列化事件值保持不变。
+- 游离构造绝不进入实时注册表或发布实时事件。
+- JSONL 字节、格式版本、迁移、崩溃修复、批处理与写入器租约行为保持不变。
 
-### Enforcement and completion
+### 执行门禁与完成条件
 
-`verify-logical-session-access` reports production bindings of the concrete `Session` class outside its owning package. Its enforcement is switchable: the checked-in default is `warn`, under which the gate prints every finding as a warning, writes one GitHub Actions `::warning` annotation per finding, and exits 0, so branches that still bind the class merge while their consumers migrate; `DSH_LOGICAL_SESSION_ACCESS=enforce` fails the gate on any finding for one run, and changing the checked-in default to `enforce`, once no in-flight branch binds the class, makes the gate reject every remaining binding. The package keeps the public class and static constructors only for external source compatibility. Repository production code has no allowlist and uses `LogicalSession`; compatibility tests keep the old imports and constructors working until a separate removal decision names ecosystem evidence and a release boundary.
+`verify-logical-session-access` 报告所属包之外的生产代码对具体 `Session` 类的绑定。其执行强度可切换：签入默认为 `warn`，此时门禁把每项发现打印为警告、为每项发现写入一条 GitHub Actions `::warning` 注解并以 0 退出，使仍绑定该类的分支在其消费方迁移期间可以合并；`DSH_LOGICAL_SESSION_ACCESS=enforce` 使门禁在单次运行中对任何发现失败，而在没有进行中的分支再绑定该类之后把签入默认改为 `enforce`，门禁即拒绝每一处剩余绑定。该包仅为外部源码兼容保留公开类与静态构造器。仓库生产代码没有允许列表并统一使用 `LogicalSession`；兼容测试持续验证旧导入与构造器，直至后续独立移除决策给出生态证据与发布边界。
 
-Stage 1 is complete when production code uses only the public logical session interface and detached construction functions, the deprecated `Session` entries have focused compatibility tests but no production consumer, the access gate has no migration allowlist, generated API documentation is current, and the snapshot and SDK outputs remain unchanged.
+当生产代码仅使用公开逻辑会话接口与游离构造函数、deprecated `Session` 入口只有专门兼容测试而无生产消费方、访问门禁没有迁移允许列表、生成的 API 文档已更新，并且快照与 SDK 输出保持不变时，阶段 1 完成。
 
-## Destination architecture
+## 目标架构
 
-Stage 1 establishes the logical access interface. Later stages move construction and publication into `SessionService`, split persistence into reader and writer roles under `SessionStorage`, attach storage and projections behind the logical session, and delete the bridge names.
+阶段 1 建立逻辑访问接口。后续阶段把构造与发布移入 `SessionService`，把持久化拆分为 `SessionStorage` 下的读取器与写入器角色，在逻辑会话背后挂接存储与投影，并删除桥接名称。
 
 ```text
 consumers ──► LogicalSession
@@ -111,64 +110,64 @@ composition ──► SessionService ──► LogicalSession implementation
                        └──────────► SessionStorage implementation
 ```
 
-The dependency direction is deliberate. Application components depend on `LogicalSession` and `SessionService`, not on `SessionStorage`, the bundled in-memory implementation, JSONL, projection registries, migrations, search indexes, or frontend state. `SessionService` selects and coordinates the physical provider; each physical implementation depends inward on the private protocol it implements.
+该依赖方向是刻意设计。应用组件依赖 `LogicalSession` 与 `SessionService`，而非 `SessionStorage`、内置内存实现、JSONL、投影注册表、迁移、搜索索引或前端状态。`SessionService` 选择并协调物理提供方；每个物理实现向内依赖它实现的私有协议。
 
-### Ownership rules
+### 所有权规则
 
-| Question | Owner |
+| 问题 | 所有者 |
 | --- | --- |
-| Does the operation read or mutate one logical session, its log, header, projections, or lifecycle? | `LogicalSession` |
-| Does it construct, publish, enumerate, fork, flush, or dispose live sessions? | `SessionService` |
-| Does it own bytes, revisions, physical layout, migration, repair, batching, or a writer lease? | A `SessionStorage` provider used only behind `SessionService`. |
-| Does it read exact events, filter across sessions, retrieve full text, trace, or read statistics? | `SessionQuery`, backed by rebuildable projection/providers. |
+| 该操作是否读取或变更一个逻辑会话、其日志、header、投影或生命周期？ | `LogicalSession` |
+| 该操作是否构造、发布、枚举、fork、flush 或 dispose 实时会话？ | `SessionService` |
+| 该操作是否拥有字节、修订、物理布局、迁移、修复、批处理或写入器租约？ | 仅在 `SessionService` 背后使用的 `SessionStorage` 提供方。 |
+| 该操作是否精确读取、跨会话过滤、全文检索、trace 或读取统计？ | `SessionQuery`，由 projection/provider 提供可重建读模型。 |
 
-### Later stages
+### 后续阶段
 
-| Stage | Result | Required compatibility boundary |
+| 阶段 | 结果 | 必须保持的兼容边界 |
 | --- | --- | --- |
-| 2 | `SessionService` owns session construction, publication, lookup, fork coordination, flush, and storage attachment. | Existing event order, seed persistence, and close timing remain unchanged. |
-| 3 | `SessionStorageReader` and `SessionStorageWriter` replace the union-shaped persistence handle; JSONL implements the protocol. | Stored bytes, revisions, migration preparation, batching, and leases remain unchanged. |
-| 4 | The logical session owns live writer enqueue and projection reads; the backend stops subscribing to live session events. | Writer and listener failures are awaited together with documented precedence. |
-| 5 | Internal bridge aliases and derived-view shortcuts are removed; the Agent loop adopts an unpublished forked session exactly once. | Fork identity, publication interleave, cleanup, snapshots, and SDK output remain verified. |
+| 2 | `SessionService` 拥有会话构造、发布、查找、fork 协调、flush 与存储挂接。 | 现有事件顺序、种子持久化与关闭时序保持不变。 |
+| 3 | `SessionStorageReader` 与 `SessionStorageWriter` 取代联合类型持久化句柄；JSONL 实现该协议。 | 存储字节、修订、迁移预备、批处理与租约保持不变。 |
+| 4 | 逻辑会话拥有实时写入器入队与投影读取；后端停止订阅实时会话事件。 | 写入器与监听器失败会被一同等待，并使用已记录的优先级。 |
+| 5 | 移除内部桥接别名与派生视图快捷方式；agent loop 只接纳一次未发布的 fork 会话。 | fork 身份、发布交错、清理、快照与 SDK 输出保持验证。 |
 
-Persistence policy, migration orchestration, telemetry, session loading, and frontend presentation remain consumers. Exact reads, search, and statistics share `SessionQuery`; `SessionProjectionPort` produces titles, summaries, statistics, and search documents.
+持久化策略、迁移编排、遥测、会话加载与前端展示仍是消费方。精确读取、搜索与统计统一通过 `SessionQuery`；title、summary、统计与搜索文档由 `SessionProjectionPort` 生成。
 
-## Compatibility and non-goals
+## 兼容性与非目标
 
-The stack does not change the released Session JSONL format, wire values, TypeScript or Python SDK output, or model-visible history. It does not add a second storage backend or a second logical session implementation. It creates the dependency direction needed to add either later without changing consumers.
+该堆叠不改变已发布的 Session JSONL 格式、协议值、TypeScript 或 Python SDK 输出，也不改变模型可见历史。它不增加第二个存储后端或第二种逻辑会话实现。它只建立未来增加任一实现时无需修改消费方的依赖方向。
 
-The proposal preserves the shipped [handle-based persistence decision](../../implemented/architecture/2026-08-27-handle-based-session-persistence.md), [JSONL-only persistence decision](../../implemented/simplification/2026-08-30-jsonl-only-session-persistence.md), [writer-lease decision](../../implemented/feature/2026-08-31-cross-process-session-write-lease.md), and [read-only migration preparation](../../implemented/architecture/2026-09-05-read-only-session-migration-preparation.md). The new protocols relocate those responsibilities; they do not weaken them.
+该提案保留已交付的[基于句柄的持久化决定](../../implemented/architecture/2026-08-27-handle-based-session-persistence.md)、[仅 JSONL 持久化决定](../../implemented/simplification/2026-08-30-jsonl-only-session-persistence.md)、[写入器租约决定](../../implemented/feature/2026-08-31-cross-process-session-write-lease.md)与[只读迁移预备](../../implemented/architecture/2026-09-05-read-only-session-migration-preparation.md)。新协议只重新分配这些职责，不会削弱它们。
 
-## References
+## 参考资料
 
-- [Cleanup dependency lifetimes](2026-10-09-cordis-cleanup-dependency-lifetimes.md) adds the graceful-teardown requirement for the stage 4 enqueue ownership change: retain writers and required listeners until producers finish publishing final events.
-- [Sessions subsystem](../../../../docs/subsystems/session.md) defines the shipped session API and event semantics.
-- [Session persistence subsystem](../../../../docs/subsystems/persistence.md) defines the shipped durable format and lifecycle.
-- [`@deepseek-ai/dsh-session`](../../../../packages/core/session/README.md) owns the session package contract.
-- [`@deepseek-ai/dsh-session-persistence`](../../../../packages/session/session-persistence/README.md) owns the current persistence service contract.
+- [清理依赖生命周期](2026-10-09-cordis-cleanup-dependency-lifetimes.md)为阶段 4 的入队所有权变更补充有序清理要求：保留写入器与必需监听器，直到生产者完成最终事件发布。
+- [会话子系统](../../../../docs/subsystems/session.md)定义已交付的会话 API 与事件语义。
+- [会话持久化子系统](../../../../docs/subsystems/persistence.md)定义已交付的持久格式与生命周期。
+- [`@deepseek-ai/dsh-session`](../../../../packages/core/session/README.md)拥有会话包约定。
+- [`@deepseek-ai/dsh-session-persistence`](../../../../packages/session/session-persistence/README.md)拥有当前持久化服务约定。
 
-## Alternatives considered
+## 考虑过的替代方案
 
-**Replace the implementation in the interface stage.** Rejected because a type migration and a lifecycle migration require different evidence. Stage 1 keeps the exact session object and behavior while it changes the dependency direction.
+**在接口阶段中替换实现。** 拒绝，因为类型迁移与生命周期迁移需要不同证据。阶段 1 在改变依赖方向时保持完全相同的会话对象与行为。
 
-**Expose a broad service or storage facade immediately.** Rejected because the baseline has not yet assigned every lifecycle and persistence responsibility to one owner. Later stages add only members with a production consumer and characterization evidence.
+**立即暴露宽泛的服务或存储 facade。** 拒绝，因为基线尚未把每项生命周期与持久化职责分配给唯一所有者。后续阶段只增加具备生产消费方和特征化证据的成员。
 
-**Remove `Session` immediately after migrating owned callers.** Rejected because it would break external developers without improving the repository's dependency direction. Stage 1 retains deprecated compatibility entries while the access check prevents owned production code from using them; removal requires a later explicit compatibility decision.
+**迁移仓库调用方后立即删除 `Session`。** 拒绝，因为这会破坏外部开发者兼容性，却不会进一步改善仓库依赖方向。阶段 1 保留 deprecated 兼容入口，同时由访问检查禁止仓库生产代码使用；移除需要后续独立兼容决策。
 
-**Recover inherited metadata from inventory instead of the opened session.** Rejected because inventory cannot supply the exact inherited-event cut required to restore a session.
+**从清单而非已打开会话恢复继承元数据。** 拒绝，因为清单无法提供恢复会话所需的精确继承事件切点。
 
-## Acceptance criteria
+## 验收条件
 
-- Stage 1 makes `LogicalSession` the recommended session type, preserves deprecated `Session` source compatibility and session object identity, and leaves observable behavior and serialized output unchanged.
-- Each later stage has one ownership result, named compatibility limits, focused characterization tests, and an independently revertible commit boundary.
-- All production application components use only `LogicalSession` and `SessionService`; only the service implementation and physical provider packages use `SessionStorage` and its reader or writer roles.
-- The bundled in-memory session implementation and JSONL storage can become replaceable implementations without changes to search, statistics, persistence policy, migration orchestration, session loading, or frontend consumers.
-- Each stage updates its owning Agent Note, subsystem reference, package documentation, generated catalogs, and required bilingual pair in the same PR.
+- 阶段 1 以 `LogicalSession` 作为推荐会话类型，保留 deprecated `Session` 源码兼容性与会话对象身份，并使可观察行为与序列化输出不变。
+- 每个后续阶段都具备一个所有权结果、明确的兼容限制、针对性特征化测试与可独立回退的提交边界。
+- 所有生产应用组件只使用 `LogicalSession` 与 `SessionService`；只有服务实现与物理提供方包使用 `SessionStorage` 及其读取器或写入器角色。
+- 内置内存会话实现与 JSONL 存储可以成为可替换实现，而无需修改搜索、统计、持久化策略、迁移编排、会话加载或前端消费方。
+- 每个阶段都在同一 PR 中更新其所属 Agent Note、子系统参考、包文档、生成目录与所需双语对侧文件。
 
-## Risks
+## 风险
 
-A thin abstraction can preserve type safety while hiding lifecycle gaps. In particular, alternate logical session implementations cannot participate until `SessionService` owns publication and attachment, and a synchronous disposer must not start an unowned asynchronous close.
+薄抽象可以在保持类型安全的同时隐藏生命周期缺口。尤其在 `SessionService` 拥有发布与挂接之前，替代逻辑会话实现无法参与；同步 disposer 也不得启动无人等待的异步关闭。
 
-Storage separation can lose guarantees if an implementation treats a reader as a stale snapshot, drops inherited metadata, changes batching, or releases a writer lease before durability completes. Contract tests must cover freshness, close durability, migration preparation, and cross-process ownership.
+如果实现把读取器当作陈旧快照、丢失继承元数据、改变批处理，或在持久性完成之前释放写入器租约，存储分离会丢失保证。约定测试必须覆盖新鲜度、关闭持久性、迁移预备与跨进程所有权。
 
-Fork adoption can create duplicate registry entries or reorder `session` and `agent` publication. The later fork stage must transfer one unpublished session to the Agent loop, preserve object identity, and close it if setup fails.
+fork 接纳可能创建重复注册表项，或重排 `session` 与 `agent` 的发布。后续 fork 阶段必须向 agent loop 转移一个未发布会话，保持对象身份，并在设置失败时关闭它。

@@ -1,41 +1,40 @@
 ---
 kind: upgrade-guide
-description: "Session data moves into the new `@deepseek-ai/dsh-session-data` library; sessions are created, resumed, read, and forked through `ctx.sessionData`."
+description: "会话数据迁入新的库包 `@deepseek-ai/dsh-session-data`；会话经 `ctx.sessionData` 创建、恢复、读取与 fork，该服务由插件 `@deepseek-ai/dsh-session-data-persisted` 提供。"
 ---
 
-# Agent sessions are created, opened, and forked through Session data
+# agent 会话经 Session 数据创建、打开与 fork
 
-English | [中文](guide.zh.md)
 
-## Change
+## 变更
 
-`@deepseek-ai/dsh-session` keeps the event and surface definitions and the `Session` and `SessionStore` interfaces. `@deepseek-ai/dsh-session-data` is the data-layer library exporting the abstract `ctx.sessionData` service (`SessionDataService`); `@deepseek-ai/dsh-session-data-persisted` is its provider plugin, storing each open Session's events through the mounted persistence backend.
+`@deepseek-ai/dsh-session` 保留事件与 surface 定义，以及 `Session` 与 `SessionStore` 接口。`@deepseek-ai/dsh-session-data` 是数据层库，导出抽象的 `ctx.sessionData` 服务（`SessionDataService`）；`@deepseek-ai/dsh-session-data-persisted` 是它的 provider 插件，通过已挂载的持久化后端存储每个打开 Session 的事件。
 
-Without a `sessionData` provider, AgentLoop stays unloaded and creation fails. The shipped bundles mount it; it injects neither projections nor persistence and resolves `ctx.sessionPersistence` then. Missing stored Sessions raise `SessionPersistenceNotFoundError`.
+没有 `sessionData` provider 时，AgentLoop 保持未加载，创建失败。随产品交付的 bundle 已挂载该 provider；它不注入投影注册表，也不注入持久化服务，每次调用时解析 `ctx.sessionPersistence`。已存储 Session 不存在时抛出 `SessionPersistenceNotFoundError`。
 
-This release adds two packages: data-layer library `@deepseek-ai/dsh-session-data` and provider plugin `@deepseek-ai/dsh-session-data-persisted`. Its exported names are all new: `SessionDataService`, `ReadonlySessionData`, `SessionData`, the `SessionData*Options` types, `ArraySessionData`, `ReadonlyArraySessionData`, `appendInheritedSeedMarker`, `buildForkCreation`, `SessionStateDefinition`, and the three `SESSION_DATA_*` codes. Import them directly from `@deepseek-ai/dsh-session-data`; no existing import moves. `validateSessionLog` stays in `dsh-session-store`.
+本版本新增两个包：数据层库 `@deepseek-ai/dsh-session-data` 与 provider 插件 `@deepseek-ai/dsh-session-data-persisted`。它导出的名字全部是新增的：`SessionDataService`、`ReadonlySessionData`、`SessionData`、各 `SessionData*Options` 类型、`ArraySessionData`、`ReadonlyArraySessionData`、`appendInheritedSeedMarker`、`buildForkCreation`、`SessionStateDefinition`，以及三个 `SESSION_DATA_*` 错误码。直接从 `@deepseek-ai/dsh-session-data` 导入它们；没有现有导入需要迁移。`validateSessionLog` 仍位于 `dsh-session-store`。
 
-`Session.readonlyView(): ReadonlySessionData` and `SessionStore.prepare(data, options): Session` join the `dsh-session` interfaces by module augmentation; callers must depend on `@deepseek-ai/dsh-session-data`. Custom `AgentFactory` implementations add `createFromData` and `SessionObservation` objects add `data`.
+`Session.readonlyView(): ReadonlySessionData` 与 `SessionStore.prepare(data, options): Session` 经模块增强加入 `dsh-session` 的接口；调用方必须依赖 `@deepseek-ai/dsh-session-data`。自定义 `AgentFactory` 实现增加 `createFromData`，`SessionObservation` 对象增加 `data`。
 
-State is read by definition. `evaluateState(definition)` folds a `SessionStateDefinition` from `init` over the log on first read, then applies only appended events, one fold per definition object, with no registration. `Session.requestHeader()` and `Session.requestContext()` evaluate the Store's internal kernel state definitions.
+状态按定义读取。`evaluateState(definition)` 首次读取时从 `init` 起把一个 `SessionStateDefinition` 折叠到整条日志上，之后只应用新追加的事件；每个数据对象按定义对象各保留一份折叠结果，无需登记。`Session.requestHeader()` 与 `Session.requestContext()` 对 Store 内部的内核状态定义求值。
 
-`fork(childId, { at, meta })` on Session data creates the seeded child through `ctx.sessionData.create`, so storage receives the complete child log at creation; `ctx.agents.createFromData(data, { mode })` publishes an Agent on it. Array data rejects `fork` with `SESSION_DATA_SERVICE_UNAVAILABLE`.
+对 Session 数据调用 `fork(childId, { at, meta })` 会通过 `ctx.sessionData.create` 创建带种子的子数据，因此存储后端在创建时收到完整的子日志；`ctx.agents.createFromData(data, { mode })` 在这份数据上发布 Agent。数组数据以 `SESSION_DATA_SERVICE_UNAVAILABLE` 拒绝 `fork`。
 
-- **Kernel checkpoint rows are temporarily absent.** No host-only `requestHeader` or `requestContext` projection is registered, so new checkpoint rows omit both; the Session accessors still recompute them. They are derived host-only data with no client-visible or wire surface; cached rows are ignored safely until the Store registers the definitions.
-- **Validation may report a different first error.** `checkSessionLog` checks headers, envelopes, sequences, and inherited cuts; surface replay runs afterwards, during construction or `validateSessionLog`, so a multiply invalid log can report a different first error.
-- **`foldRequestHeader` is gone although the `session-store-package` guide still lists it as a Session Store export.** Offline, apply `canonicalHeader` to the header payload of the last `request/header` event; for the current Session read `session.requestHeader()`.
+- **内核检查点行暂时缺失。** 本版本不登记 host-only 的 `requestHeader` 与 `requestContext` 投影，因此新检查点不含这两行；Session 访问器仍会重新计算这两个状态。它们是派生的 host-only 数据，没有客户端可见面，也不上 wire；缓存中已有的行被安全忽略，待 Store 重新登记这些定义后返回。
+- **校验可能报告不同的首个错误。** `checkSessionLog` 校验头部、事件信封、序号与继承切点；surface 重放现在在其后运行，发生在构造 Session 时或 `validateSessionLog` 内部，因此多点非法的日志可能报告与原先不同的首个错误。
+- **`foldRequestHeader` 已移除，但同版本的 `session-store-package` 指南仍把它列为迁入 Session Store 的导出。** 离线折叠时，对最后一个 `request/header` 事件的 header 载荷应用公开的 `canonicalHeader`；读取当前 Session 则用 `session.requestHeader()`。
 
-## Migration
+## 迁移
 
-1. In each `cordis.yml`, patch, or overlay that creates or resumes agents, mount the provider beside `@deepseek-ai/dsh-session-store` and the persistence backend, and add its package to the resolving `package.json`:
+1. 在每个创建或恢复 agent 的 `cordis.yml`、patch 或 overlay 中，把 provider 挂载到 `@deepseek-ai/dsh-session-store` 与持久化后端旁，并在解析该树的 `package.json` 依赖中加入其包：
 
    ```yaml
    - id: session-data-persisted
      name: '@deepseek-ai/dsh-session-data-persisted'
    ```
 
-2. With `ctx.plugin`, load `PersistedSessionDataService` after `SessionStore`. Tests can use `mountAgentLoopTestDependencies`; its `MemorySessionDataService` cannot open stored data.
-3. Add imports of the new data-layer names from `@deepseek-ai/dsh-session-data`; existing `@deepseek-ai/dsh-session` imports stay.
-4. Implement `AgentFactory.createFromData`, closing handed-over data on failure and teardown; custom `SessionObservation` objects supply `data`.
-5. Build fork-capable Sessions through `ctx.sessionData.create(id, meta)` and `ctx.sessions.prepare(data, { mode: 'create' })`, or fork with `session.readonlyView().fork(childId, { at })`.
-6. Confirm by creating an agent, restarting, resuming its Session ID, and forking it.
+2. 使用 `ctx.plugin` 时，在 `SessionStore` 之后加载 `PersistedSessionDataService`。测试可以使用 `mountAgentLoopTestDependencies`；其 `MemorySessionDataService` 不能打开已存储的数据。
+3. 从 `@deepseek-ai/dsh-session-data` 新增导入这些新的数据层名称；现有的 `@deepseek-ai/dsh-session` 导入不变。
+4. 实现 `AgentFactory.createFromData`，在失败与拆除时关闭已交接的数据；自定义 `SessionObservation` 对象提供 `data`。
+5. 通过 `ctx.sessionData.create(id, meta)` 与 `ctx.sessions.prepare(data, { mode: 'create' })` 构造可作为 fork 来源的 Session，或经 `session.readonlyView().fork(childId, { at })` 执行 fork。
+6. 确认：创建一个 agent，重启，恢复其 Session ID，然后对它 fork。

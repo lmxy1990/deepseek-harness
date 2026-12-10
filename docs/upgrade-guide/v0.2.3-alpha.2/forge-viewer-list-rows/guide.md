@@ -1,19 +1,18 @@
 ---
 kind: upgrade-guide
-description: "ChangeRequestSummary loses closingIssues and closingIssuesTruncated."
+description: "ChangeRequestSummary 去掉 closingIssues 与 closingIssuesTruncated。"
 ---
 
-# Forge viewer list rows no longer carry closing issues
+# Forge 的 viewer 列表项不再带会关闭的 issue
 
-English | [中文](guide.zh.md)
 
-## Change
+## 变更
 
-`ChangeRequestSummary`, the row a `ForgeProvider` returns from `listForViewer`, loses `closingIssues` and `closingIssuesTruncated`. The Code review page no longer names the issues a listed change request closes; the change request's own overview still lists them from `ChangeRequestSnapshot.closingIssues`, which is unchanged. The GitHub provider's list search no longer reads closing issues.
+`ChangeRequestSummary`（`ForgeProvider` 的 `listForViewer` 返回的列表项）去掉了 `closingIssues` 与 `closingIssuesTruncated`。代码评审页不再显示列表里的变更请求会关闭哪些 issue；变更请求自己的概览仍从未改动的 `ChangeRequestSnapshot.closingIssues` 列出它们。GitHub 提供方的列表搜索不再读取会关闭的 issue。
 
-This affects third-party `ForgeProvider` implementations that offer viewer lists and other code that builds or reads `ChangeRequestSummary` values. The type comes from `@deepseek-ai/dsh-experimental-forge`.
+受影响的是提供 viewer 列表的第三方 `ForgeProvider` 实现，以及其他构造或读取 `ChangeRequestSummary` 的代码。该类型来自 `@deepseek-ai/dsh-experimental-forge`。
 
-## Migration
+## 迁移
 
-1. In every `ChangeRequestSummary` a provider builds, remove `closingIssues` and `closingIssuesTruncated`, and drop the read that served only them.
-2. In code that reads those fields from a list row, read `closingIssues` and `closingIssuesTruncated` of the change request's `ChangeRequestSnapshot` instead, which `ctx.forge.watch` delivers.
+1. 在提供方构造的每个 `ChangeRequestSummary` 中去掉 `closingIssues` 与 `closingIssuesTruncated`，并删除只为它们服务的读取。
+2. 原先从列表项读取这两个字段的代码，改为读取该变更请求的 `ChangeRequestSnapshot` 上的 `closingIssues` 与 `closingIssuesTruncated`，它由 `ctx.forge.watch` 送达。

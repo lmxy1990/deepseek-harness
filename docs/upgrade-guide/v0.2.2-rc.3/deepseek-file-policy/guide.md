@@ -1,17 +1,16 @@
 ---
 kind: upgrade-guide
-description: "Direct DeepSeekFileStore callers must supply a resolved file upload policy."
+description: "直接调用 DeepSeekFileStore 的代码需要传入解析后的文件上传策略。"
 ---
 
-# Resolve the file policy for DeepSeekFileStore
+# 为 DeepSeekFileStore 解析文件上传策略
 
-English | [中文](guide.zh.md)
 
-## Change
+## 变更
 
-The published `DeepSeekFilePolicy` type now requires `uploadConcurrency`, `uploadMaxRetries`, `uploadRetryDelayMs`, and `uploadTimeoutMs`. This affects TypeScript callers that construct their own policy for `DeepSeekFileStore`.
+已发布的 `DeepSeekFilePolicy` 类型新增四个必填字段，分别为 `uploadConcurrency`、`uploadMaxRetries`、`uploadRetryDelayMs` 和 `uploadTimeoutMs`。自行构造策略并调用 `DeepSeekFileStore` 的 TypeScript 代码需要更新。
 
-## Migration
+## 迁移
 
-1. Import `resolveAdapterOptions` from `@deepseek-ai/dsh-llm-deepseek`. Pass `resolveAdapterOptions(options).filePolicy` where you previously assembled a policy. To carry over custom expiry, refresh and cleanup values, supply `fileExpiresAfterSeconds`, `fileRefreshMarginSeconds` and `fileQuotaCleanupBatch` in `options`.
-2. Type-check the caller and upload an image using `ensureUploaded`. The returned record contains its Files API id.
+1. 从 `@deepseek-ai/dsh-llm-deepseek` 导入 `resolveAdapterOptions`。将原先手动构造的策略替换为 `resolveAdapterOptions(options).filePolicy`。如果用过自定义的文件有效期、提前刷新时间或清理数量，在 `options` 中分别传入 `fileExpiresAfterSeconds`、`fileRefreshMarginSeconds` 和 `fileQuotaCleanupBatch`。
+2. 对调用代码运行类型检查，再用 `ensureUploaded` 上传一张图片。返回的记录中应包含该图片的 Files API ID。

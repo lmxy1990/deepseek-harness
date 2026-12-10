@@ -1,132 +1,131 @@
 ---
-description: "Feishu / Lark bots for the IM connector: the lark platform, app creation by QR code, and a readiness check of the application."
+description: "IM 接入的飞书 / Lark 机器人：lark 平台、扫码创建应用，以及应用的就绪检查。"
 kind: "package-reference"
 ---
 
 # @deepseek-ai/dsh-im-connector-lark
 
-English | [中文](README.zh.md)
 
-## Summary
+## 概述
 
-Run Feishu and Lark bots through [`@deepseek-ai/dsh-im-connector`](../im-connector/README.md). The plugin registers the `lark` platform: each bot runs one [`@deepseek-ai/cordis-plugin-im-adapter-lark`](../../../vendor/im/adapter-lark/README.md) instance with the bot's own application. A human creates the application by scanning a QR code with the Feishu or Lark app, and a readiness check reports what the application still lacks before its bot can receive messages.
+通过 [`@deepseek-ai/dsh-im-connector`](../im-connector/README.md) 运行飞书和 Lark 机器人。插件注册 `lark` 平台：每个机器人以自己的应用运行一个 [`@deepseek-ai/cordis-plugin-im-adapter-lark`](../../../vendor/im/adapter-lark/README.md) 实例。用户用飞书或 Lark App 扫码即可创建应用；就绪检查报告应用在机器人能收到消息之前还缺少什么。
 
-## Table of Contents
+## 目录
 
-- [Use this package](#use-this-package)
-- [Understand the implementation](#understand-the-implementation)
-- [Further Exploration](#further-exploration)
-- [Model Experience](#model-experience)
-- [Known Limitations and Deferred Work](#known-limitations-and-deferred-work)
-- [Dev Note](#dev-note)
+- [使用方式](#use-this-package)
+- [实现机制](#understand-the-implementation)
+- [进一步阅读](#further-exploration)
+- [模型体验](#model-experience)
+- [已知限制与后续工作](#known-limitations-and-deferred-work)
+- [开发备注](#dev-note)
 
 -----
 
 <a id="use-this-package"></a>
-## Use this package
+## 使用方式
 
-Mount the plugin after the connector, with `@deepseek-ai/cordis-plugin-http` and `@deepseek-ai/cordis-plugin-im-core`. It has no configuration.
+在 IM 接入之后挂载本插件，并同时挂载 `@deepseek-ai/cordis-plugin-http` 和 `@deepseek-ai/cordis-plugin-im-core`。插件没有配置项。
 
 ```yaml
 - id: im-connector-lark
   name: '@deepseek-ai/dsh-im-connector-lark'
 ```
 
-### Bot options
+### 机器人选项
 
-A bot of the `lark` platform takes these options; the rest of the adapter configuration keeps its defaults.
+`lark` 平台的机器人接受以下选项；适配器的其余配置保持默认值。
 
-| Option | Default | Meaning |
+| 选项 | 默认值 | 含义 |
 |---|---|---|
-| `platform` | `feishu` | `feishu` (open.feishu.cn) or `lark` (open.larksuite.com) |
-| `cardStreaming` | `true` | Edit the card message in place while an answer streams; `false` sends the card once the answer is complete |
-| `callbacks` | `true` | Accept `card.action.trigger`, so interactive card buttons work |
-| `allowAtAll` | unset | Whether the tenant allows `@all`; unset, the adapter treats it as unknown |
+| `platform` | `feishu` | `feishu`（open.feishu.cn）或 `lark`（open.larksuite.com） |
+| `cardStreaming` | `true` | 回答流式生成时就地编辑卡片消息；为 `false` 时在回答完成后一次性发送卡片 |
+| `callbacks` | `true` | 接收 `card.action.trigger`，使交互卡片按钮可用 |
+| `allowAtAll` | 未设置 | 租户是否允许 `@所有人`；未设置时适配器视为未知 |
 
-The Satori bot id of a bot is `lark:<appId>`.
+机器人的 Satori bot id 为 `lark:<appId>`。
 
-### Create a bot by scanning
+### 扫码创建机器人
 
-`ctx.imConnector.provision({ platform: 'lark', label, options, access, interaction })` begins the platform's app registration and sends one notice whose `url` is the creation page and whose `code` is its user code. A surface shows the URL as a link and as a QR code. The page offers the bot's label as the application name, creates a new application only, and adds the scopes, events and callbacks of `requestedItems(options)` to the platform's default template. Once the human confirms, the connector stores the bot with the application's credentials, the creator's open id as `owner` (also added to `access.users` with `admitOwner: true`), and the product the application was issued on as its `platform` option. A human who refuses on the page ends the run with a `LarkRegistrationError` of code `denied`; an expired code ends it with `expired`.
+`ctx.imConnector.provision({ platform: 'lark', label, options, access, interaction })` 开始平台的应用注册，并发送一条通知：其 `url` 是创建页面，`code` 是页面的用户码。界面把 URL 显示为链接和二维码。页面把机器人的名称作为应用名称预填，只允许创建新应用，并在平台默认模板之上追加 `requestedItems(options)` 的权限、事件和回调。用户确认后，IM 接入以该应用的凭据保存机器人，以创建者的 open id 作为 `owner`（传 `admitOwner: true` 时同时加入 `access.users`），以签发应用的产品作为其 `platform` 选项。用户在页面上拒绝时，本次运行以 `denied` 代码的 `LarkRegistrationError` 结束；用户码过期时以 `expired` 结束。
 
-A bot whose application already exists is created with `ctx.imConnector.create` from its application id and secret.
+已有应用的机器人通过 `ctx.imConnector.create` 以应用 ID 和密钥创建。
 
-### Check readiness
+### 检查就绪状态
 
-`ctx.imConnector.check(id)` signs in as the application and reads its published version and its callback subscriptions. It answers `ready`, `unknown` with the error when a read fails or the platform refuses it, or `incomplete` with these issues:
+`ctx.imConnector.check(id)` 以应用身份登录，读取其已发布版本和回调订阅。结果为 `ready`；读取失败或被平台拒绝时为带错误的 `unknown`；否则为带以下问题的 `incomplete`：
 
-| Code | Meaning | `url` |
+| 代码 | 含义 | `url` |
 |---|---|---|
-| `credentials` | The platform refuses the application id or secret | — |
-| `unpublished` | The application has no published version | The application's console page |
-| `review` | No version is published and the latest one awaits the administrator's review | The application's console page |
-| `unreadable` | The platform refuses the check's own reads for a missing scope (`99991672`), as it does while the requested scopes await approval | The application's permission page |
-| `scopes` | Required tenant scopes are missing; `items` names them | The launcher page that adds them |
-| `events` | `im.message.receive_v1` is not subscribed | The launcher page |
-| `callbacks` | `card.action.trigger` is not subscribed while `callbacks` is on | The launcher page |
+| `credentials` | 平台拒绝应用 ID 或密钥 | — |
+| `unpublished` | 应用没有已发布版本 | 应用的开发者后台页面 |
+| `review` | 没有已发布版本，且最新版本正在等待管理员审核 | 应用的开发者后台页面 |
+| `unreadable` | 平台以缺少权限（`99991672`）拒绝检查本身的读取；所申请的权限仍在等待审批时就是这样 | 应用的权限管理页面 |
+| `scopes` | 缺少必需的租户权限；`items` 列出它们 | 追加它们的启动页面 |
+| `events` | 未订阅 `im.message.receive_v1` | 启动页面 |
+| `callbacks` | 开启 `callbacks` 时未订阅 `card.action.trigger` | 启动页面 |
 
-The required scopes are `im:message:send_as_bot`, `im:message.p2p_msg:readonly`, `im:message.group_at_msg:readonly` and `im:resource`. Card streaming edits an ordinary interactive message and needs no CardKit scope.
+必需权限为 `im:message:send_as_bot`、`im:message.p2p_msg:readonly`、`im:message.group_at_msg:readonly` 和 `im:resource`。卡片流式更新编辑的是普通交互消息，不需要 CardKit 权限。
 
 -----
 
 <a id="understand-the-implementation"></a>
-## Understand the implementation
+## 实现机制
 
 <details>
-<summary>Implementation internals — click to expand</summary>
+<summary>实现细节——点击展开</summary>
 
-Registration follows the device flow of the official Feishu SDK and CLI. It begins with `POST https://accounts.feishu.cn/oauth/v1/app/registration` (`action=begin`, `archetype=PersonalAgent`, `auth_method=client_secret`) and polls with `action=poll` at the interval the platform answers, 5 seconds more after `slow_down` and 1 second more after a failed poll, up to one minute, until the code expires. The creation page is the `verification_uri_complete` page of the begin answer on the chosen product's open host, with the official SDK's presets (`from=sdk`, `tp=sdk`, `source=deepseek-harness`, `name`, `createOnly`, `addons`). A poll that reports a tenant of the other product moves polling to that product's accounts host once. The `addons` parameter of the creation and launcher pages is the JSON of the items, gzip-compressed and encoded as unpadded base64url.
+注册沿用飞书官方 SDK 和 CLI 的设备流。它以 `POST https://accounts.feishu.cn/oauth/v1/app/registration`（`action=begin`、`archetype=PersonalAgent`、`auth_method=client_secret`）开始，并以 `action=poll` 轮询，直到用户码过期：间隔取平台给出的值，`slow_down` 后加 5 秒，每次轮询失败后加 1 秒，最多一分钟。创建页面是开始回答中的 `verification_uri_complete` 页面，换到所选产品的开放平台主机上打开，并带上官方 SDK 的预设参数（`from=sdk`、`tp=sdk`、`source=deepseek-harness`、`name`、`createOnly`、`addons`）。轮询报告另一产品的租户时，轮询改到该产品的 accounts 主机，只切换一次。创建页面和启动页面的 `addons` 参数是各项的 JSON，经 gzip 压缩后编码为无填充的 base64url。
 
-The readiness check obtains a tenant access token with the adapter's token reader and reads `application/v6/applications/{id}/app_versions` and `application/v6/applications/{id}`. Every request goes through `ctx.http` and reads the JSON body whatever the HTTP status.
+就绪检查用适配器的令牌读取器获取租户访问令牌，再读取 `application/v6/applications/{id}/app_versions` 和 `application/v6/applications/{id}`。所有请求都经过 `ctx.http`，无论 HTTP 状态如何都读取 JSON 正文。
 
-### Source map
+### 源码结构
 
-| File | Role |
+| 文件 | 职责 |
 |---|---|
-| [`src/index.ts`](src/index.ts) | The plugin and the `lark` platform registration |
-| [`src/manifest.ts`](src/manifest.ts) | Bot options, required and requested items, `addons` encoding and page URLs |
-| [`src/registration.ts`](src/registration.ts) | The app registration device flow and `LarkRegistrationError` |
-| [`src/readiness.ts`](src/readiness.ts) | The readiness check |
-| [`src/transport.ts`](src/transport.ts) | Platform requests over `ctx.http` |
+| [`src/index.ts`](src/index.ts) | 插件与 `lark` 平台注册 |
+| [`src/manifest.ts`](src/manifest.ts) | 机器人选项、必需与申请的各项、`addons` 编码和页面 URL |
+| [`src/registration.ts`](src/registration.ts) | 应用注册设备流与 `LarkRegistrationError` |
+| [`src/readiness.ts`](src/readiness.ts) | 就绪检查 |
+| [`src/transport.ts`](src/transport.ts) | 经 `ctx.http` 的平台请求 |
 
 </details>
 
 -----
 
 <a id="further-exploration"></a>
-## Further Exploration
+## 进一步阅读
 
-- [IM connector](../im-connector/README.md) — bot records, provisioning and readiness through `ctx.imConnector`.
-- [Lark adapter](../../../vendor/im/adapter-lark/README.md) — what a running bot does on the platform.
-- [IM subsystem](../../../docs/subsystems/im.md) — the IM host and its admission rules.
+- [IM 接入](../im-connector/README.md) — 通过 `ctx.imConnector` 管理机器人记录、创建应用和检查就绪状态。
+- [飞书适配器](../../../vendor/im/adapter-lark/README.md) — 运行中的机器人在平台上做什么。
+- [IM 子系统](../../../docs/subsystems/im.md) — IM 宿主及其接纳规则。
 
 -----
 
 <a id="model-experience"></a>
-## Model Experience
+## 模型体验
 
-None, as the plugin only runs adapters and sets up platform applications, and message content reaches models through the [IM host](../im/README.md#model-experience).
+无，因为插件只运行适配器并配置平台应用，消息内容经 [IM 宿主](../im/README.md#model-experience)到达模型。
 
-#### KV Cache effect
+#### KV Cache 影响
 
-Independent: the plugin starts no model request and adds no text to one.
+无关：插件不发起模型请求，也不向请求添加文本。
 
-## Known Limitations and Deferred Work
+## 已知限制与后续工作
 
 <a id="known-limitations-and-deferred-work"></a>
 
-The following constraints apply to `@deepseek-ai/dsh-im-connector-lark`:
+以下约束适用于 `@deepseek-ai/dsh-im-connector-lark`：
 
-- **Requested items depend on the platform** — the creation page adds the requested scopes, events and callbacks only where the platform enables extra configuration for the page, and drops names it does not know; the readiness check reports what is still missing.
-- **The long connection is not checked** — whether the application delivers events over the long connection is set in its console and is not part of the readiness report.
-- **No user authorization** — the bot acts as the application only; user access tokens are not obtained.
+- **申请的各项取决于平台**——只有平台为创建页面开启了额外配置时，页面才会追加申请的权限、事件和回调，并会丢弃它不认识的名称；就绪检查报告仍缺少的部分。
+- **不检查长连接**——应用是否通过长连接推送事件在其开发者后台设置，不在就绪报告之内。
+- **不做用户授权**——机器人只以应用身份行动，不获取用户访问令牌。
 
 <a id="dev-note"></a>
-### Dev Note
+### 开发备注
 
 <details>
-<summary>Working context for maintainers — click to expand</summary>
+<summary>维护者工作记录——点击展开</summary>
 
-None.
+无。
 
 </details>

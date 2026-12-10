@@ -1,91 +1,90 @@
 ---
-description: "Read CSS media-query answers and the mobile-device class in Web Client Slot components through the useMediaQuery and useMobile standard props."
+description: "在 Web Client Slot 组件中通过标准 props useMediaQuery 与 useMobile 读取 CSS 媒体查询结果和移动设备类别。"
 kind: "package-reference"
 ---
 
 # @deepseek-ai/dsh-client-ui-responsive
 
-English | [中文](README.zh.md)
 
-## Summary
+## 概述
 
-Let any Web Client Slot component switch structure or behavior on a CSS media query, or on whether the page runs on a phone or tablet, without reading `window` itself. `useMediaQuery(query)` answers whether a query matches the page window now and rerenders the component when the answer changes. `useMobile()` answers once per page for automatic focus and soft-keyboard decisions. Style-only differences stay in CSS `@media` rules.
+任何 Web Client Slot 组件都可以按 CSS 媒体查询，或按页面是否运行在手机或平板上，切换渲染结构或行为，而不必自己读取 `window`。`useMediaQuery(query)` 回答查询当前是否在页面窗口中匹配，结果变化时组件重新渲染。`useMobile()` 在每个页面中只判断一次，用于自动聚焦和软键盘相关的决定。纯样式差异仍写在 CSS `@media` 规则中。
 
-## Table of Contents
+## 目录
 
-- [Use this package](#use-this-package)
-- [Understand the implementation](#understand-the-implementation)
-- [Further Exploration](#further-exploration)
-- [Model Experience](#model-experience)
-- [Known Limitations and Deferred Work](#known-limitations-and-deferred-work)
-- [Dev Note](#dev-note)
+- [使用本包](#use-this-package)
+- [了解实现](#understand-the-implementation)
+- [延伸阅读](#further-exploration)
+- [模型体验](#model-experience)
+- [已知限制与暂缓事项](#known-limitations-and-deferred-work)
+- [开发备注](#dev-note)
 
 -----
 
 <a id="use-this-package"></a>
-## Use this package
+## 使用本包
 
-The Web application bundle mounts this Client plugin without configuration fields. It publishes two global standard props, so every Slot component receives them in every scope.
+Web 应用 bundle 挂载此 Client 插件，无需配置字段。它发布两个全局标准 props，因此每个 Slot 组件在任何作用域中都会收到它们。
 
-### Choose a prop or CSS
+### 选择 prop 还是 CSS
 
-- `useMediaQuery(query)` returns whether the CSS media query matches in the page window, and the component rerenders when the answer changes. Use it when the answer selects rendered structure or behavior, such as skipping an entrance under `(prefers-reduced-motion: reduce)`. Keep a style-only difference in a CSS `@media` rule.
-- `useMobile()` returns the `isMobileDevice()` answer of [ui-primitives](../ui-primitives/README.md): phones and tablets recognized from the user agent, including an iPad in desktop mode. The answer stays fixed for the page lifetime. Use it only for behavior such as automatic focus and the soft keyboard; layouts select their breaks with width media queries, as the [responsive rules](../../../.agents/skills/dsh-responsive-ui/SKILL.md#9-input-capabilities-and-mobile-text-fields) require.
+- `useMediaQuery(query)` 返回 CSS 媒体查询当前是否在页面窗口中匹配，结果变化时组件重新渲染。只有当结果决定渲染结构或行为时才使用它，例如在 `(prefers-reduced-motion: reduce)` 下跳过入场动画。纯样式差异保留在 CSS `@media` 规则中。
+- `useMobile()` 返回 [ui-primitives](../ui-primitives/README.md) 的 `isMobileDevice()` 判断：按 user agent 识别的手机和平板，包括桌面模式的 iPad。该结果在页面生命周期内固定不变。它只用于自动聚焦、软键盘等行为；布局按宽度媒体查询选择断点。
 
-### Compose and test
+### 组合与测试
 
-Plugins whose components read these props, among them the composer and the Session panel, inject the `uiResponsive` service that this package provides, so each starts only after both props are published and unloads with them; a plugin whose components read either prop does the same. The service has no public members. A custom Web roster keeps this package whenever it keeps such a plugin; without it, those plugins wait for `uiResponsive` and do not start. A component test that builds props by hand spreads `responsiveHooks(options?)` from the [client test runtime](../../test-support/client-runtime/README.md), whose `SlotTestRuntime` provides a `uiResponsive` stand-in with those defaults.
+组件读取这些 props 的插件（其中包括输入框和会话面板）都 inject 本包提供的 `uiResponsive` 服务，因此只在两个 props 发布之后启动，并随它们一起卸载；组件读取其中任一 prop 的插件也应这样做。该服务没有公开成员。只要自定义 Web roster 保留了这样的插件，就必须保留本包；缺少本包时，这些插件会一直等待 `uiResponsive`，不会启动。手工构造 props 的组件测试展开[客户端测试运行时](../../test-support/client-runtime/README.md)提供的 `responsiveHooks(options?)`，该运行时的 `SlotTestRuntime` 也会提供带同样默认值的 `uiResponsive` 替身。
 
 -----
 
 <a id="understand-the-implementation"></a>
-## Understand the implementation
+## 了解实现
 
 <details>
-<summary>Implementation internals — click to expand</summary>
+<summary>实现细节——点击展开</summary>
 
-The `uiResponsive` service contributes one root standard-source entry through `ctx.slots.provideRoot` when it is constructed. Its keyed `mediaQuery` resolver keeps one observable source per query string for the service lifetime, so components that read the same query share the `MediaQueryList` that `window.matchMedia` returned. Each subscriber adds its own `change` listener and removes it when it unmounts. The renderer binds the resolver to `useMediaQuery`; this package contains no React code. `useMobile` is a plain function prop over the `isMobileDevice()` answer read at construction. Disposing the service fiber withdraws both props and the service, which unloads the plugins that inject it.
+`uiResponsive` 服务在构造时通过 `ctx.slots.provideRoot` 提交一项根标准数据源。其中 keyed 的 `mediaQuery` 解析函数在服务生命周期内为每个查询字符串保留一个 observable source，因此读取同一查询的组件共用 `window.matchMedia` 返回的同一个 `MediaQueryList`。每个订阅者各自添加 `change` 监听，并在卸载时移除。Renderer 把这个解析函数绑定为 `useMediaQuery`；本包不含 React 代码。`useMobile` 是普通函数 prop，返回构造时读取的 `isMobileDevice()` 结果。释放服务 fiber 会同时撤回这两个 props 和服务本身，inject 它的插件随之卸载。
 
-| File | Owns |
+| 文件 | 负责 |
 |---|---|
-| [`src/client/index.ts`](src/client/index.ts) | The `uiResponsive` service, the per-query sources, and the `GlobalStandardProps` declarations |
-| [`src/index.ts`](src/index.ts) | The empty Host Loader entry |
+| [`src/client/index.ts`](src/client/index.ts) | `uiResponsive` 服务、按查询划分的 source 与 `GlobalStandardProps` 声明 |
+| [`src/index.ts`](src/index.ts) | 空的 Host Loader 入口 |
 
 </details>
 
 -----
 
 <a id="further-exploration"></a>
-## Further Exploration
+## 延伸阅读
 
-- [Web Client Slots](../../../docs/subsystems/slots.md#framework-provided-hooks) — the standard props every Slot component receives.
-- [ui-primitives](../ui-primitives/README.md) — the `isMobileDevice()` classification.
-- [Client test runtime](../../test-support/client-runtime/README.md) — `responsiveHooks()` for hand-built props.
+- [Web Client Slots](../../../docs/subsystems/slots.md#framework-provided-hooks) — 每个 Slot 组件收到的标准 props。
+- [ui-primitives](../ui-primitives/README.md) — `isMobileDevice()` 设备分类。
+- [客户端测试运行时](../../test-support/client-runtime/README.md) — 用于手工构造 props 的 `responsiveHooks()`。
 
 -----
 
 <a id="model-experience"></a>
-## Model Experience
+## 模型体验
 
-None, as media-query and device answers only change browser presentation and register nothing model-facing.
+无，因为媒体查询和设备判断只影响浏览器呈现，不注册任何面向模型的内容。
 
-#### KV Cache effect
+#### KV Cache 影响
 
-None; the answers never reach a model request.
+无；这些结果不会进入模型请求。
 
-## Known Limitations and Deferred Work
+## 已知限制与暂缓事项
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- Each distinct query string keeps its `MediaQueryList` for the plugin's lifetime. Pass fixed query strings rather than strings built from changing values.
-- `useMobile` classifies the user agent and says nothing about input capabilities; `(pointer: coarse)` and `(hover: none)` media queries describe those.
+- 每个不同的查询字符串在插件生命周期内保留其 `MediaQueryList`。应传入固定的查询字符串，不要用变化的值拼接查询。
+- `useMobile` 只对 user agent 分类，不描述输入能力；输入能力由 `(pointer: coarse)` 与 `(hover: none)` 媒体查询描述。
 
 <a id="dev-note"></a>
-### Dev Note
+### 开发备注
 
 <details>
-<summary>Working context for maintainers — click to expand</summary>
+<summary>维护者工作上下文——点击展开</summary>
 
-None.
+无。
 
 </details>

@@ -1,63 +1,62 @@
-# Agent Note: Session refactor FAQ
+# Agent Note: Session 重构常见问题
 
 Status: proposed
 
-English | [中文](2026-09-10-session-refactor-faq.zh.md)
 
 ## Problem
 
-`LogicalSession`, service, storage, projection, and query can look like a rename or unnecessary layers. Contributors need short answers that distinguish temporary naming, long-term responsibility, and current stack state.
+`LogicalSession`、service、storage、projection 与 query 容易被理解成重命名或多余层次。贡献者需要短答案区分临时命名、长期职责和当前 stack 状态。
 
 ## Proposal
 
-### Why `LogicalSession`?
+### 为什么叫 `LogicalSession`？
 
-First, `Session` is already used by the existing concrete class. The new name avoids a collision between the abstraction and the compatibility implementation during migration. Repository code migrates to `LogicalSession`, while external developers may keep using deprecated `Session`. After compatibility removal, maintainers can debate renaming `LogicalSession` back to `Session`; that decision is not a prerequisite for the current stages.
+第一，`Session` 已被现有具体类占用。迁移期使用新名字避免抽象与兼容实现冲突。仓库代码迁到 `LogicalSession`，外部开发者仍可使用 deprecated `Session`；移除兼容入口后，再讨论是否把 `LogicalSession` 改名回 `Session`。这不是当前阶段的前置决定。
 
-Second, `Logical` names the separation between a session's identity, events, surface, and append and the physical work of storing, listing, or publishing it. The logical session is what a consumer reads and appends; storage/query can process a durable session record without a live logical session.
+第二，`Logical` 命名的是会话的身份、事件、surface 与 append 同「存储、列举或发布该会话」这些物理工作之间的分离。逻辑会话是消费方读取与追加的对象；storage/query 可以在没有 live 逻辑会话时处理 durable session 记录。
 
-### Is concrete `Session` forbidden immediately?
+### 具体 `Session` 是否立刻禁止？
 
-No. New code is discouraged from depending on it during transition. Stage 1 deliberately preserves the public class, `Session.create`, and `Session.fromRestore` for existing external callers. Repository production code uses `LogicalSession`, and focused compatibility tests protect the deprecated entries until a later removal decision has external migration evidence and a release boundary.
+不是。过渡期不推荐新代码依赖它。阶段 1 明确保留公开类、`Session.create` 与 `Session.fromRestore`，兼容现有外部调用方。仓库生产代码统一使用 `LogicalSession`；专门兼容测试会保护 deprecated 入口，直至后续移除决策具备外部迁移证据与发布边界。
 
-### How do `SessionService` and `SessionStorage` differ?
+### `SessionService` 与 `SessionStorage` 有何不同？
 
-`SessionService` is the logical session entry point and live identity authority. `SessionStorage` is the physical persistence protocol for readers/writers, formats, migration, leases, and I/O. Application features ask the service for logical sessions; they do not ask storage for business objects.
+`SessionService` 是逻辑会话入口和 live identity authority。`SessionStorage` 是物理持久化协议，负责 reader/writer、格式、迁移、租约与 I/O。应用功能向 service 要逻辑会话，不向 storage 要业务对象。
 
-### Where does projection fit?
+### Projection 在哪里？
 
-`SessionProjectionPort` observes canonical events and produces read models such as titles, summaries, statistics, list metadata, and search documents. Projection is rebuildable, does not own Session writes, and cannot become the durable source of truth. The service owns registration, flush, and lifecycle so live and cold paths share semantics.
+`SessionProjectionPort` 观察规范事件并产生 title、summary、统计、列表元数据和搜索文档等读模型。Projection 可重建、不拥有 Session 写入，也不能成为 durable source of truth。service 管理注册、flush 与生命周期，使 live 和 cold 路径共享语义。
 
-### Why no `SessionSearch` or `SessionStats`?
+### 为什么没有 `SessionSearch` 或 `SessionStats`？
 
-`SessionQuery` already covers exact reads, filters, traces, full-text retrieval, list metadata, and statistics reads. Search indexes and statistics aggregations are projections/providers behind query, so two more public services are unnecessary.
+`SessionQuery` 已覆盖精确读取、过滤、trace、全文检索、列表元数据和统计读取。搜索索引与统计聚合是 query 背后的 projection/provider，不需要再增加两个公共服务。
 
-### Must ordinary users migrate?
+### 普通用户需要迁移吗？
 
-Stages 1–3 do not change the disk format or startup flow, so users do not migrate manually. The format catalog migrates supported old formats on first open. The system rebuilds derived data such as query indexes.
+阶段 1–3 不改变磁盘格式或启动方式，用户无需手工迁移。受支持旧格式在首次打开时由 format catalog 迁移；查询索引等派生数据由系统重建。
 
-### What is complete?
+### 当前完成到哪里？
 
-Stage 1 establishes the public logical session interface. Stage 2 centralizes service ownership. Stage 3 builds on Stage 2 to separate storage readers and writers. Drafts for the first three stages exist, but Stages 4–5 and in-memory provider extraction are not complete.
+阶段 1 建立公开逻辑会话接口；阶段 2 集中服务所有权；阶段 3 在阶段 2 的基础上分离存储读取器与写入器。前三个阶段的草稿已齐备，但阶段 4–5 和内存 provider 抽取尚未完成。
 
-### How can I contribute?
+### 我怎样参与？
 
-Follow the reading order in [developer transition rules](2026-09-10-session-developer-transition.md): overview, target protocols, current subsystem docs, then implementation stages. Choose one explicit consumer, migrate its type and entry point, add contract coverage, and avoid combining that work with lifecycle or durable-format changes.
+按[开发者迁移规则](2026-09-10-session-developer-transition.md)的阅读顺序熟悉总览、目标协议、当前子系统文档和实现阶段。选择一个明确消费方，把类型和入口迁到抽象，补合约测试，并避免同时改变生命周期或 durable format。
 
 ## Alternatives considered
 
-**Rename `LogicalSession` to `Session` now.** Rejected because the legacy concrete class remains in use during transition. A rename would create a semantic collision and enlarge the diff.
+**现在就把 `LogicalSession` 改名为 `Session`。** 拒绝，因为旧具体类仍在过渡期使用，会造成含义冲突并扩大 diff。
 
-**Name the interface `SessionRuntime`.** Rejected because the package naming table in [Adding a package](../../../../docs/cookbook/adding-a-package.md) reserves `Runtime` for a component that runs live work and owns dispatch, cancellation, or operation lifecycle. The interface holds one session's identity and log and runs nothing, so that name read as an execution environment.
+**把接口命名为 `SessionRuntime`。** 拒绝，因为[新增包指南](../../../../docs/cookbook/adding-a-package.md)中的包命名表把 `Runtime` 保留给运行实时工作并拥有分发、取消或操作生命周期的组件；该接口只持有一个会话的身份与日志，不运行任何东西，这个名字会被读作运行环境。
 
-**Put the FAQ inside the protocol document.** Rejected because quick naming and status explanations would obscure protocol obligations. The FAQ only routes readers to normative owners.
+**把 FAQ 混入协议正文。** 拒绝，因为快速解释命名与迁移状态会掩盖协议义务；FAQ 只导航到规范 owner。
 
 ## Acceptance criteria
 
-- A new contributor can explain the different responsibilities of logical session, service, storage, projection, and query.
-- The FAQ explains that naming is transitional and leaves a final rename to `Session` for after migration.
-- Each answer links to or follows one normative owner instead of copying full protocols.
+- 新贡献者能解释逻辑会话、service、storage、projection 与 query 的不同责任。
+- FAQ 清楚说明命名是过渡选择，最终是否改回 `Session` 留待迁移完成后决定。
+- 每个答案链接或服从一个规范 owner，不复制完整协议。
 
 ## Risks
 
-The FAQ can become stale as the stack advances. Every stage that updates overview status must review this page. Current branch types, tests, and subsystem docs remain authoritative for implemented behavior.
+FAQ 会随 stack 推进过时。每个阶段更新总览状态时必须同步检查本页；实现事实仍以当前 branch 的类型、测试和子系统文档为准。

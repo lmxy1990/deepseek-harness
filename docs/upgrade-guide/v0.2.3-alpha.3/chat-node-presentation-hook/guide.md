@@ -1,24 +1,23 @@
 ---
 kind: upgrade-guide
-description: "Chat node renderers receive usePresentation from the node slot, and the exported PresentationInjected type is removed."
+description: "Chat 节点 renderer 改由节点槽位提供 usePresentation，导出类型 PresentationInjected 被删除。"
 ---
 
-# Chat node renderers receive `usePresentation` from the slot
+# Chat 节点 renderer 由槽位提供 `usePresentation`
 
-English | [中文](guide.zh.md)
 
-## Change
+## 变更
 
-Every `conversation.chat.node` renderer now receives the work-details policy hook `usePresentation` from the node slot itself. The following types exported from `@deepseek-ai/dsh-client-ui-chat/client` change:
+每个 `conversation.chat.node` renderer 现在都由节点槽位本身获得工作步骤展示策略 hook `usePresentation`。`@deepseek-ai/dsh-client-ui-chat/client` 导出的以下类型有变化：
 
-- `PresentationInjected` is removed. A registration no longer needs its own `hooks: { presentation }` injection to read the policy.
-- `ChatNodeHookContext` gains the required member `usePresentation`, and `ChatNodeInjected.hooks` gains the hook factory `presentation`.
-- `ChatPresentationPolicy` gains the required member `programCallsOpen`, which is `true` only in Verbose work details.
+- 删除 `PresentationInjected`。注册不再需要自行注入 `hooks: { presentation }` 来读取该策略。
+- `ChatNodeHookContext` 新增必需成员 `usePresentation`，`ChatNodeInjected.hooks` 新增 hook 工厂 `presentation`。
+- `ChatPresentationPolicy` 新增必需成员 `programCallsOpen`，仅在「完全展开」工作步骤展示模式下为 `true`。
 
-This affects extensions that reference `PresentationInjected`, and code that builds a `ChatNodeHookContext` or `ChatPresentationPolicy` value itself, such as test stubs that call the node slot's hook factories.
+引用 `PresentationInjected` 的扩展，以及自行构造 `ChatNodeHookContext` 或 `ChatPresentationPolicy` 值的代码（例如调用节点槽位 hook 工厂的测试桩）受影响。
 
-## Migration
+## 迁移
 
-1. Remove references to `PresentationInjected`. A `conversation.chat.node` renderer reads `usePresentation` from its props; drop any `hooks: { presentation }` member from its registration's `inject`.
-2. Add `usePresentation` to every `ChatNodeHookContext` value the extension builds, and `programCallsOpen` to every `ChatPresentationPolicy` literal.
-3. Run the extension's typecheck and confirm it compiles without a missing-export or missing-member error.
+1. 删除对 `PresentationInjected` 的引用。`conversation.chat.node` renderer 从 props 读取 `usePresentation`；从其注册的 `inject` 中去掉 `hooks: { presentation }` 成员。
+2. 在扩展构造的每个 `ChatNodeHookContext` 值中补上 `usePresentation`，在每个 `ChatPresentationPolicy` 字面量中补上 `programCallsOpen`。
+3. 运行扩展的类型检查，确认没有缺少导出或缺少成员的编译错误。

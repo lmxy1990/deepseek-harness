@@ -1,30 +1,29 @@
 ---
 kind: upgrade-guide
-description: "macOS Computer Use reports system-pointer input over a covered point of the selected window as WINDOW_OBSCURED instead of FOREGROUND_REQUIRED."
+description: "macOS Computer Use 把所选窗口内被遮挡点上的系统指针输入报告为 WINDOW_OBSCURED，不再报告为 FOREGROUND_REQUIRED。"
 ---
 
-# macOS Computer Use reports obscured pointer targets
+# macOS Computer Use 报告被遮挡的指针目标
 
-English | [中文](guide.zh.md)
 
-## Change
+## 变更
 
-In v0.2.3-alpha.3, the macOS helper returned `FOREGROUND_REQUIRED` whenever system-pointer input missed the selected window, including when the Dock or another window covered the target point. Activating the application cannot uncover a point under the Dock, so callers that activated and retried received the same error again.
+在 v0.2.3-alpha.3 中，只要系统指针输入没有落到所选窗口，macOS helper 就返回 `FOREGROUND_REQUIRED`，目标点被程序坞或其他窗口遮挡时也是如此。激活应用无法露出程序坞下方的点，所以先激活再重试的调用方会再次收到同一个错误。
 
-The helper now separates the two cases for `click`, `mouseMove` and `drag` with `useSystemInput: true`, and for `toggleMouse` on both routes:
+现在，对于带 `useSystemInput: true` 的 `click`、`mouseMove` 和 `drag`，以及两种路线的 `toggleMouse`，helper 会区分两种情况：
 
-- `FOREGROUND_REQUIRED`: the selected application is not in the foreground, or the pointer is outside the selected window.
-- `WINDOW_OBSCURED`: the selected application is in the foreground and the point is inside the selected window, but another window receives the pointer there. The message names that window as the Dock, a window that stays above application windows, another application window or another window of the selected application. It reports the covered part of the selected window in thousandths of the window width and height, and names the alternatives that apply to the rejected input.
+- `FOREGROUND_REQUIRED`：所选应用不在前台，或指针位于所选窗口之外。
+- `WINDOW_OBSCURED`：所选应用在前台，目标点也在所选窗口内，但该点的指针被其他窗口接收。消息会指明这个窗口是程序坞、位于应用窗口之上的窗口、其他应用的窗口，还是所选应用的另一个窗口；用窗口宽高的千分比报告所选窗口被遮挡的部分；并给出适用于被拒绝输入的替代做法。
 
-Windows already used `WINDOW_OBSCURED` for covered target points. Model-facing Computer Use instructions state that `WINDOW_OBSCURED` must not be retried unchanged.
+Windows 原本就对被遮挡的目标点使用 `WINDOW_OBSCURED`。面向模型的 Computer Use 说明写明，收到 `WINDOW_OBSCURED` 后不能原样重试。
 
-## Migration
+## 迁移
 
-1. Handle `WINDOW_OBSCURED` from macOS wherever code branches on Computer Use error codes, for example a `NativeError` caught in a `cua_run_code` program. Do not respond with `app.activate()` and an unchanged retry.
-2. Follow an alternative from the message:
-   - choose a point outside the reported area;
-   - use an advertised accessibility action such as `app.invoke(id)`;
-   - for `click`, `mouseMove` or `drag`, repeat the call without `useSystemInput`;
-   - for `toggleMouse`, first move the pointer outside the area with `mouseMove` and `useSystemInput: true`.
-3. Keep activation as the response to `FOREGROUND_REQUIRED` only.
-4. To verify, place a window of the selected application under a Dock that stays visible, then call `click` with `useSystemInput: true` on a covered point. The call returns `WINDOW_OBSCURED` with the covered area, and the same `click` without `useSystemInput` reaches the window.
+1. 凡是按 Computer Use 错误码分支的代码，都要处理来自 macOS 的 `WINDOW_OBSCURED`，例如在 `cua_run_code` 程序中捕获的 `NativeError`。不要用 `app.activate()` 后原样重试来应对它。
+2. 按消息中的替代做法处理：
+   - 改选报告区域之外的点；
+   - 使用 `app.invoke(id)` 等已公开的无障碍动作；
+   - 对于 `click`、`mouseMove` 或 `drag`，去掉 `useSystemInput` 后重新调用；
+   - 对于 `toggleMouse`，先用带 `useSystemInput: true` 的 `mouseMove` 把指针移出该区域。
+3. 只在收到 `FOREGROUND_REQUIRED` 时才用激活应对。
+4. 验证方法：把所选应用的一个窗口放到常驻程序坞下方，对被遮挡的点调用带 `useSystemInput: true` 的 `click`。调用返回带遮挡区域的 `WINDOW_OBSCURED`；同一个 `click` 去掉 `useSystemInput` 后能送达窗口。

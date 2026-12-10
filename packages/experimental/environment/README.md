@@ -1,33 +1,32 @@
 ---
-description: "Run self-contained functions in provider-contributed execution environments, with typed origin callbacks."
+description: "在提供方提供的执行环境中运行自包含函数，并通过类型化回调调用发起端。"
 kind: "package-reference"
 ---
 
 # @deepseek-ai/dsh-environment
 
-English | [中文](README.zh.md)
 
-## Summary
+## 概述
 
-Run a tool's file and process operations in a selected execution environment while its state and result formatting stay in the originating dsh. Providers contribute stable handles, display names and transports; one registry runs the same function protocol over every transport. SSH, SSH config discovery and local providers are available separately. Functions receive filesystem and process APIs plus typed callbacks to the origin. A run may carry the caller's sandbox policy, which the target machine enforces or refuses to run. This capability is experimental and requires explicit composition; existing tools keep their current execution providers.
+在选定的执行环境中运行工具的文件和进程操作，同时将状态和结果格式化保留在发起端 dsh 中。提供方提供稳定的句柄、显示名称和传输方式；注册表在所有传输方式上使用同一套函数协议。SSH、SSH 配置发现和本地提供方可分别使用。函数可使用文件系统和进程 API，以及调用发起端的类型化回调。一次运行可以携带调用方的沙箱策略，由目标机器强制执行，否则拒绝运行。此能力为实验性功能，需要显式组合；现有工具继续使用各自当前的执行提供方。
 
-## Table of Contents
+## 目录
 
-- [Use this package](#use-this-package)
-- [Understand the implementation](#understand-the-implementation)
-- [Further Exploration](#further-exploration)
-- [Model Experience](#model-experience)
-- [Known Limitations and Deferred Work](#known-limitations-and-deferred-work)
-- [Dev Note](#dev-note)
+- [使用此包](#use-this-package)
+- [理解实现](#understand-the-implementation)
+- [延伸阅读](#further-exploration)
+- [模型体验](#model-experience)
+- [已知限制与后续工作](#known-limitations-and-deferred-work)
+- [开发备注](#dev-note)
 
 -----
 
 <a id="use-this-package"></a>
-## Use this package
+## 使用此包
 
-Mount the registry and one or more providers, then define each function once and run it with a provider-owned handle. Environment handles are opaque identifiers; display names are user-facing labels and may repeat.
+挂载注册表及一个或多个提供方，然后为每个函数定义一次，并以由提供方管理的句柄运行它。环境句柄是不透明标识符；显示名称是面向用户的标签，可以重复。
 
-### Configuration
+### 配置
 
 ```yaml
 - name: '@deepseek-ai/dsh-environment'
@@ -38,26 +37,26 @@ Mount the registry and one or more providers, then define each function once and
     host: build-box
 ```
 
-The dependency-free `lib/daemon.js` bundle is exported as `./daemon.js` and requires Node `^24.22.3 || >=26.13.1`. The [single SSH provider](../environment-ssh/README.md) installs a missing daemon at remote `~/.cache/dsh/environment/daemon-<protocol major>.js` by default, which is `daemon-1.js` for protocol 1.0; optional `daemonPath` selects another absolute path. Its documentation defines verification, reuse and replacement rules, and how it installs the pinned ripgrep beside the daemon. The [SSH config provider](../environment-ssh-config/README.md) and [local provider](../environment-local/README.md) contribute environments independently.
+无依赖的 `lib/daemon.js` 打包文件通过 `./daemon.js` 导出，需要 Node `^24.22.3 || >=26.13.1`。[单目标 SSH 提供方](../environment-ssh/README.md)默认在远程 `~/.cache/dsh/environment/daemon-<协议 major>.js` 安装缺失的守护进程，协议 1.0 对应 `daemon-1.js`；可选的 `daemonPath` 可指定其他绝对路径。校验、复用和替换规则，以及它如何在守护进程旁安装固定版本的 ripgrep，见该提供方文档。[SSH 配置提供方](../environment-ssh-config/README.md)和[本地提供方](../environment-local/README.md)各自独立提供环境。
 
-| Registry field | Default | Meaning |
+| 注册表字段 | 默认值 | 含义 |
 |---|---|---|
-| `maxFrameBytes` | 1 MiB | Largest frame; a larger message travels as several frames, which interleave with other messages' frames |
-| `maxMessageBytes` | 64 MiB | Largest encoded message: a run's source, arguments and method names, its result, or one origin call or result; also sizes the output tails `exec` keeps |
-| `maxPending` | 64 | Outstanding runs and outstanding origin calls per connection; a connection's runs occupy at most this many daemon worker threads |
-| `cancelGraceMs` | 10000 | Time to answer a cancelled run before closing its connection; the daemon terminates a cancelled run still running after half of it, and its answer also waits up to `killGraceMs` for the run's `exec` process groups; a value not above `killGraceMs` closes the connection first and reports the run's outcome as unknown |
-| `killGraceMs` | 2000 | Time between SIGTERM and SIGKILL for remaining execution-process groups |
-| `connectTimeoutMs` | 30000 | Connection and handshake deadline, excluding human trust confirmation |
+| `maxFrameBytes` | 1 MiB | 单帧的大小上限；更大的消息分成多个帧传输，并与其他消息的帧交错 |
+| `maxMessageBytes` | 64 MiB | 编码后单条消息的大小上限，消息可以是一次运行的源码、参数和方法名称，该运行的结果，或单次发起端调用或其结果；也决定 `exec` 保留的输出尾部大小 |
+| `maxPending` | 64 | 每个连接中未完成运行和未完成发起端调用各自的数量上限；一个连接的运行最多占用这么多个守护进程 worker 线程 |
+| `cancelGraceMs` | 10000 | 取消运行后等待应答的时限，超时则关闭连接；取消后超过该时长一半仍未停止的运行会被守护进程终止，其应答还会为该运行的 `exec` 进程组最多等待 `killGraceMs`；不大于 `killGraceMs` 时连接会先关闭，该运行的结果即为未知 |
+| `killGraceMs` | 2000 | 对剩余执行进程组发送 SIGTERM 后，等待发送 SIGKILL 的时间 |
+| `connectTimeoutMs` | 30000 | 连接和握手的时限，不计人工信任确认耗时 |
 
-Both byte limits are at least 1024, and `maxFrameBytes` is at most `maxMessageBytes`. The generated [configuration catalog](../../../docs/config-catalog.md#deepseek-aidsh-environment) owns the exhaustive field reference.
+两个字节上限均不得小于 1024，且 `maxFrameBytes` 不得大于 `maxMessageBytes`。完整字段参考见生成的[配置目录](../../../docs/config-catalog.md#deepseek-aidsh-environment)。
 
-### Registry and execution
+### 注册表与执行
 
-A provider registers `{ handle, displayName }` together with an `EnvironmentTransport`, using `ctx.effect(() => ctx.environments.register(info, transport))`. `ctx.environments.handle(value)` admits a non-empty identifier without interpreting its format. Duplicate handles fail; display names need not be unique. `list()` returns public metadata snapshots, and `get(handle)` returns the current registration's metadata. Connection details stay with the provider.
+提供方通过 `ctx.effect(() => ctx.environments.register(info, transport))` 将 `{ handle, displayName }` 与 `EnvironmentTransport` 一同注册。`ctx.environments.handle(value)` 接受非空标识符，不解析其格式。句柄重复会失败；显示名称无需唯一。`list()` 返回公开元数据的快照，`get(handle)` 返回当前注册项的元数据。连接细节由提供方保管。
 
-The payload-free `environments/change` event fires once per registration and once per effective unregistration, after `list()` and `get(handle)` reflect the change. Consumers that show environments, such as a host picker, re-read `list()` when it fires. A listener runs synchronously and may register or run environments; a failing listener is logged and does not undo the change.
+不带载荷的 `environments/change` 事件在每次注册和每次实际生效的注销时各触发一次，触发时 `list()` 和 `get(handle)` 已反映该变化。展示环境的消费方（例如主机选择器）在该事件触发时重新读取 `list()`。监听器同步运行，可以注册或运行环境；监听器失败会被记录日志，且不会撤销该变化。
 
-`ctx.environments.define(fn, options)` binds a function, its result validation and its origin handlers and returns an `EnvironmentRunner`. The origin method names are the own property names of `options.handlers` when defining; names added to that object later are neither exposed nor served, while each origin call looks its handler up on the object when the call arrives. Calling the runner with an environment handle, arguments and `{ signal }` runs the function at most once in that environment. Defining contacts no environment and requires no registration, so a definition made when a plugin loads serves every later call in every environment. The registry reuses one connection per registration and opens different environments independently. Unregistering a provider removes its metadata and closes its connection. A later call of the same definition with the same handle resolves the handle's new registration; a run already in progress never switches to a replacement registration.
+`ctx.environments.define(fn, options)` 绑定函数、其结果校验和发起端处理函数，并返回 `EnvironmentRunner`。发起端方法名称是定义时 `options.handlers` 的自有属性名；之后添加到该对象上的名称不会成为发起端方法，对这些名称的调用也不会得到处理，而每次发起端调用都在到达时从该对象上查找其处理函数。使用环境句柄、参数和 `{ signal }` 调用该运行器时，函数在该环境中最多运行一次。定义时不与任何环境通信，也不要求环境已注册，因此插件加载时创建的定义可用于之后在任意环境中的每次调用。注册表为每个注册项复用一个连接，并独立连接不同环境。注销提供方会移除其元数据并关闭连接。同一定义之后以同一句柄进行的调用会解析到该句柄的新注册项；已在进行的运行不会切换到替代注册项。
 
 ```ts
 import type { Context } from '@deepseek-ai/cordis'
@@ -96,111 +95,111 @@ export function apply(ctx: Context): void {
 }
 ```
 
-A run may carry a `SandboxExecutionPolicy` from `@deepseek-ai/dsh-sandbox` as its `sandbox` option, with absolute paths on the target machine; absent means `danger-full-access`, and `sessionId` stays on this host. `ctx.environments.capabilities(handle, { signal })` opens or reuses the environment's connection and reports what its daemon enforces: the daemon's `platform`, its `cwd`, which is the workspace root a call that names no directory should use, and its `EnvironmentSandboxCapability`, whose `runners` list the usable `bwrap` or `landlock` runners in preference order and whose `enforcement` is `full` exactly when one of them is usable. A daemon that reports `none` still runs a confined mode: its file guard fences the run's writes, and each command the run starts fails with `SANDBOX_UNAVAILABLE`, naming the mode and the platform, instead of running unconfined.
+一次运行可以通过 `sandbox` 选项携带来自 `@deepseek-ai/dsh-sandbox` 的 `SandboxExecutionPolicy`，其中的路径是目标机器上的绝对路径；缺省表示 `danger-full-access`，而 `sessionId` 留在本机。`ctx.environments.capabilities(handle, { signal })` 打开或复用该环境的连接，并报告其守护进程强制执行什么：守护进程的 `platform`、其 `cwd`（未指名目录的调用应使用的 workspace 根目录），以及 `EnvironmentSandboxCapability`——其 `runners` 按偏好顺序列出可用的 `bwrap` 或 `landlock` runner，并且仅当其中之一可用时其 `enforcement` 才是 `full`。报告 `none` 的守护进程仍会执行受限模式的运行：该次运行的写入受其文件围栏约束，而该次运行启动的每个命令都会以 `SANDBOX_UNAVAILABLE` 失败并指名模式和平台，而不是不加约束地运行。
 
-The registry and handlers run in the originating dsh process. Only the function's source and the handler names, which `define` reads and hashes once, and each call's arguments travel to the execution process. `EnvironmentContext` provides that process's `fs`, `path`, `cwd`, `platform`, `sandbox`, shell-free `exec`, `signal`, `limits` and `origin`, and `ripgrep`, the absolute path of the ripgrep executable the daemon was started with, which is absent when its provider installed none. `env.sandbox` reports the run's policy read-only — its `mode`, `enforcement`, `workspaceRoot`, `additionalWritableRoots` and `canWrite(path)` — and `env.fs` fences every write-class operation by that policy: the guard resolves the target's real path first, so a path outside the writable roots is refused with `SANDBOX_DENIED` even when it escapes through `..`, a symlink or a hard link. Reads stay unrestricted, and `danger-full-access` skips the check. A function must reference only its arguments, `EnvironmentContext` and the globals of its `node:vm` context. Each run gets a fresh context in a worker thread, without `require`, `import` or `process`; besides JavaScript built-ins, the context supplies `setTimeout`, `clearTimeout`, `setInterval`, `clearInterval`, `queueMicrotask`, `Buffer`, `TextEncoder`, `TextDecoder`, `URL`, `URLSearchParams`, `structuredClone`, `AbortController`, `AbortSignal`, `atob`, `btoa` and `performance`. These utilities, the function's arguments and the values that `env` returns come from the worker's realm, so `instanceof` checks against the context's own intrinsics, such as `Uint8Array`, can be false for their objects. A worker serves its runs one at a time, and every run on it shares the same worker-realm objects, such as `Buffer`, `URL`, `env.fs` and `env.path`; a function that modifies them, for example by assigning a property, changes them for the worker's later runs. Timers that the run starts with `setTimeout`, `setInterval` or `AbortSignal.timeout` and that are still pending when the run ends never fire. The context also supplies a no-op `__name` for esbuild `keepNames`; other emitted helpers must be self-contained.
+注册表和处理函数在发起端 dsh 进程中运行。只有函数源码和处理函数名称（由 `define` 读取一次并计算哈希）以及每次调用的参数会传到执行进程。`EnvironmentContext` 提供该进程的 `fs`、`path`、`cwd`、`platform`、`sandbox`、不经 shell 的 `exec`、`signal`、`limits` 和 `origin`，以及 `ripgrep`：守护进程启动时指定的 ripgrep 可执行文件的绝对路径，提供方未安装时不存在该字段。`env.sandbox` 以只读方式报告本次运行的策略——其 `mode`、`enforcement`、`workspaceRoot`、`additionalWritableRoots` 和 `canWrite(path)`——而 `env.fs` 以该策略围栏每一个写入类操作：围栏先解析目标的真实路径，因此即使路径通过 `..`、符号链接或硬链接逃逸，可写根目录之外的目标仍会以 `SANDBOX_DENIED` 被拒绝。读取不受限制，`danger-full-access` 跳过该检查。函数只能引用自身参数、`EnvironmentContext` 和其 `node:vm` 上下文中的全局变量。每次运行都在 worker 线程中获得全新的上下文，其中没有 `require`、`import` 或 `process`；除 JavaScript 内置对象外，上下文还提供 `setTimeout`、`clearTimeout`、`setInterval`、`clearInterval`、`queueMicrotask`、`Buffer`、`TextEncoder`、`TextDecoder`、`URL`、`URLSearchParams`、`structuredClone`、`AbortController`、`AbortSignal`、`atob`、`btoa` 和 `performance`。这些实用 API、函数的参数和 `env` 返回的值都来自 worker 的 realm，因此用该上下文自身的内置对象（如 `Uint8Array`）对这些对象执行 `instanceof` 检查时，结果可能为 false。一个 worker 每次只执行一个运行，同一 worker 上的所有运行共享相同的 worker realm 对象，例如 `Buffer`、`URL`、`env.fs` 和 `env.path`；函数若修改这些对象（例如为其属性赋值），该修改会影响该 worker 之后的运行。运行通过 `setTimeout`、`setInterval` 或 `AbortSignal.timeout` 启动、且在运行结束时仍未触发的定时器不会再触发。上下文还为 esbuild 的 `keepNames` 提供空操作 `__name`；其他生成的辅助函数必须自包含。
 
-The type of the function's first parameter fixes each call's arguments; interfaces work as well as type literals, and an unannotated parameter accepts any `EnvironmentValue`. The own methods of `env.origin` come from the definition's `handlers`, which serve every call and receive only the parameters the function sends. Host state that belongs to one call, such as a tool call's background job, therefore needs a definition made for that call; defining per call only reads the handler names and hashes the function source with them, and definitions with identical source and handler names in the same order share a connection's definition cache. The methods' parameter and awaited result types are inferred; detached calls work without a receiver. Annotate every inline handler parameter, including `signal: AbortSignal` when used, so TypeScript can infer handlers before checking the function. A `void` return annotation permits discarded values in TypeScript, so its call result is `EnvironmentValue`. Handlers receiving untrusted input accept `unknown` and validate it themselves.
+函数第一个参数的类型决定每次调用接受的参数；接口与类型字面量同样适用，未标注类型的参数接受任意 `EnvironmentValue`。`env.origin` 的自有方法来自所属定义的 `handlers`，这些处理函数供每次调用使用，并且只接收函数发送的参数。因此，属于单次调用的发起端状态（例如某次工具调用的后台任务）需要专为该次调用创建的定义；为每次调用分别定义时，定义操作只读取处理函数名称，并对函数源码连同这些名称计算哈希，源码和处理函数名称都相同且名称顺序一致的定义共用连接中的定义缓存。这些方法的参数类型和 `await` 后的结果类型会自动推导；方法可脱离对象调用，无需接收者。请为内联处理函数的每个参数标注类型，使用 `signal` 时也须标注 `signal: AbortSignal`，以便 TypeScript 在检查函数前推导处理函数类型。TypeScript 允许标注返回 `void` 的函数返回被丢弃的值，因此其调用结果类型为 `EnvironmentValue`。接收不可信输入的处理函数应接受 `unknown` 并自行校验。
 
-Arguments, results, origin parameters and origin results are `EnvironmentValue`s, copied by structured clone over the connection and between the execution process's threads. Besides plain objects, arrays and primitives other than symbols, they may contain `Uint8Array` and other typed arrays, `undefined`, `Date`, `RegExp`, `Map`, `Set`, `bigint` and errors, which keep only their message, stack, cause and a standard name such as `TypeError`. Class instances arrive as plain objects, and a `Buffer` arrives as a `Uint8Array`. Omitted parameters and undefined results remain `undefined`. A value that structured clone cannot copy, such as a function, fails its message before anything is sent: arguments fail the call with `ENVIRONMENT_REQUEST_REFUSED`, a result fails it with `ENVIRONMENT_RUN_FAILED`, and origin parameters or handler results reject the origin call inside the function.
+参数、结果、发起端参数和发起端结果都是 `EnvironmentValue`，在连接上以及执行进程的线程之间通过结构化克隆复制。除普通对象、数组和非 symbol 的原始值外，它们还可以包含 `Uint8Array` 及其他类型化数组、`undefined`、`Date`、`RegExp`、`Map`、`Set`、`bigint` 和错误；错误只保留消息、堆栈、cause 以及 `TypeError` 之类的标准名称。类实例到达时变为普通对象，`Buffer` 到达时变为 `Uint8Array`。省略的参数和 `undefined` 结果保持为 `undefined`。结构化克隆无法复制的值（例如函数）会使其所在消息在发送任何内容之前失败：若是参数，调用以 `ENVIRONMENT_REQUEST_REFUSED` 失败；若是结果，调用以 `ENVIRONMENT_RUN_FAILED` 失败；若是发起端参数或处理函数结果，该发起端调用会在函数内被拒绝。
 
-Each encoded message must fit `maxMessageBytes`; a larger one is refused before sending, with the same failures as a value that cannot be copied, and the connection stays open. Callers split larger data across several runs or origin calls: `ctx.environments.limits.maxMessageBytes` reports the limit to callers, and `env.limits.maxMessageBytes` to functions. Binary data counts its byte length; strings count at most two bytes per UTF-16 code unit. The registry sends messages larger than `maxFrameBytes` as several frames, so callers never handle frames.
+每条编码后的消息都必须在 `maxMessageBytes` 以内；更大的消息会在发送前被拒绝，失败方式与无法复制的值相同，连接保持打开。调用方把更大的数据拆分到多次运行或多次发起端调用中：`ctx.environments.limits.maxMessageBytes` 向调用方报告该上限，`env.limits.maxMessageBytes` 向函数报告该上限。二进制数据按字节长度计算；字符串每个 UTF-16 码元最多计两个字节。注册表会把大于 `maxFrameBytes` 的消息拆成多个帧发送，因此调用方无需处理帧。
 
-### Cancellation and failures
+### 取消与失败
 
-Aborting a call's signal aborts its origin handlers immediately and sends cancellation to the execution process, which aborts the function's context signal and terminates its `exec` process groups. Returning or throwing from the function aborts its context signal, ends remaining origin calls and terminates remaining `exec` process groups. Completed effects are never rolled back. If a cancelled function has not stopped within half of `cancelGraceMs`, the execution process terminates its worker thread and answers the cancellation, so the connection and its other runs continue. The daemon answers every run, cancelled or not, only once each `exec` process group the run started has ended; ending a remaining group takes SIGTERM and, `killGraceMs` later, SIGKILL. A daemon that does not answer a cancellation within `cancelGraceMs` loses its connection.
+中止某次调用的信号会立即中止该次调用中的发起端处理函数，并向执行进程发送取消请求，执行进程会中止函数的上下文信号，并终止其 `exec` 进程组。函数返回或抛出异常时，会中止其上下文信号、结束剩余发起端调用，并终止剩余的 `exec` 进程组。已完成的副作用不会回滚。如果被取消的函数在 `cancelGraceMs` 的一半时间内仍未停止，执行进程会终止其 worker 线程并应答该取消请求，因此连接及其上的其他运行可以继续。无论运行是否被取消，守护进程都只在该运行启动的每个 `exec` 进程组结束后才应答它；结束仍在运行的进程组时先发送 SIGTERM，`killGraceMs` 之后再发送 SIGKILL。未在 `cancelGraceMs` 内应答取消请求的守护进程会失去连接。
 
-A call rejects with the abort reason as soon as its signal aborts. A call that passes `awaitStop: true` waits for the daemon's answer instead: it rejects with `ENVIRONMENT_RUN_STOPPED` once every process the run started has ended, resolves with the result when the run finished before the cancellation reached it, and rejects with `ENVIRONMENT_OUTCOME_UNKNOWN` when the connection ends before the daemon answers. Such a call cancelled before its run was sent, while connecting or before its request left, rejects with `ENVIRONMENT_RUN_STOPPED`, because nothing ran.
+调用的信号一旦中止，调用就以中止原因拒绝。传入 `awaitStop: true` 的调用则改为等待守护进程的应答：运行启动的每个进程都结束后，它以 `ENVIRONMENT_RUN_STOPPED` 拒绝；运行在取消送达之前已经完成时，它返回该结果；连接在守护进程应答之前结束时，它以 `ENVIRONMENT_OUTCOME_UNKNOWN` 拒绝。这样的调用若在运行发送之前（连接期间或请求发出之前）被取消，会以 `ENVIRONMENT_RUN_STOPPED` 拒绝，因为没有任何内容运行。
 
-`exec` returns exit code, signal, stdout and stderr, including non-zero exits. It reads a command's output until the command exits: each stream keeps its last `floor((maxMessageBytes - 4096) / 4)` bytes, so a result that returns both streams fits one message, and `stdoutTruncated` or `stderrTruncated` reports that earlier bytes were discarded. Without `input`, a command's standard input is the null device. Only the run's cancellation or end, or the connection closing, ends a command early. The run's result must also fit `maxMessageBytes`. Each call validates the returned value through the definition's `result`. `EnvironmentError` codes distinguish unreachable environments, unknown outcomes after disconnection, runs stopped after a cancellation, refused requests, execution failures, invalid results and disposed registries, and `SANDBOX_UNAVAILABLE` reports a command this environment cannot confine under the run's policy. A file operation the run's policy refuses fails the run with `ENVIRONMENT_RUN_FAILED` and `remote.code` set to `SANDBOX_DENIED`, naming the operation, the path, the mode and the writable roots that would have allowed it. A connection lost before sending is reopened once; a sent run is never replayed. Provider `HarnessError`s pass through. A call's `confirm` option lets a waiting caller answer transport trust questions; confirmation time does not count toward the connection deadline.
+`exec` 返回退出码、信号、stdout 和 stderr，包括非零退出的情况。它会一直读取命令的输出，直到命令退出：每条流保留最后 `floor((maxMessageBytes - 4096) / 4)` 字节，因此同时返回两条流的结果能放进一条消息，`stdoutTruncated` 或 `stderrTruncated` 表示更早的字节已被丢弃。未提供 `input` 时，命令的标准输入为空设备。只有该次运行被取消或结束，或者连接关闭，才会提前结束命令。运行的结果也必须在 `maxMessageBytes` 以内。每次调用都通过所属定义的 `result` 校验返回值。`EnvironmentError` 错误码区分环境不可达、断连后结果未知、取消后运行已停止、请求被拒绝、执行失败、结果无效和注册表已销毁等情况，`SANDBOX_UNAVAILABLE` 则报告此环境无法在该次运行的策略下约束的命令。本次运行的策略拒绝的文件操作会以 `ENVIRONMENT_RUN_FAILED` 使运行失败，并将 `remote.code` 设为 `SANDBOX_DENIED`，同时指名操作、路径、模式以及本可允许它的可写根目录。发送前丢失的连接会重连一次；已发送的运行不会重放。提供方的 `HarnessError` 会原样传递。调用时传入的 `confirm` 选项允许等待中的调用方回答传输方式的信任确认问题；确认耗时不计入连接时限。
 
-When the function throws, the run fails with `ENVIRONMENT_RUN_FAILED`, the thrown error's message, and `remote` holding its `name`, `message` and string `code`, such as an errno name like `ENOENT` or a `HarnessError` code. A worker thread that fails or exits during the run, and a daemon that cannot send a result, report that failure in `remote` instead. An origin call whose handler throws rejects inside the function with an error carrying the handler error's `name`, `message` and `code`.
+函数抛出异常时，运行以 `ENVIRONMENT_RUN_FAILED` 失败，错误消息取自所抛出错误的消息，`remote` 保存该错误的 `name`、`message` 和字符串 `code`，例如 `ENOENT` 这类 errno 名称或某个 `HarnessError` 错误码。如果 worker 线程在运行期间失败或退出，或者守护进程无法发送结果，`remote` 改为报告这一失败。处理函数抛出异常的发起端调用会在函数内被拒绝，所带错误包含处理函数错误的 `name`、`message` 和 `code`。
 
-### Execution daemon
+### 执行守护进程
 
-The standalone build starts with `// dsh-environment-daemon ` followed by the JSON fields `version`, `protocol`, `capabilities` and `node`, taken from the environment package version, the protocol version (`{ major, minor }`), the capabilities the daemon implements and the repository Node engine range. A protocol `major` change alters existing messages and both ends must share it; a `minor` change only appends capability names, so a peer ignores the ones it does not know. This release speaks protocol 1.0 and lists no capabilities. Providers can inspect this first line without executing the daemon; the SSH provider also verifies the complete bundle's SHA-256 digest.
+独立构建产物以 `// dsh-environment-daemon ` 开头，后接包含 `version`、`protocol`、`capabilities` 和 `node` 字段的 JSON，分别取自环境包版本、协议版本（`{ major, minor }`）、守护进程实现的能力以及仓库的 Node 引擎版本范围。协议 `major` 变化会改变已有消息的含义，两端必须一致；`minor` 变化只追加能力名称，因此对端会忽略自己不认识的名称。本版本使用协议 1.0，不列出任何能力。提供方无需执行守护进程即可检查首行；SSH 提供方还会校验整个打包文件的 SHA-256 摘要。
 
-`node daemon.js serve --stdio` serves one connection on standard input/output. The entry accepts only `serve --stdio`, with optional `--auth-timeout-ms` and `--ripgrep <absolute path>`, which names the executable that runs read as `env.ripgrep`. Both SSH and local providers start a fresh daemon for each new connection; reusing a live channel keeps the same process. The daemon has no resident listener or state shared across connections.
+`node daemon.js serve --stdio` 通过标准输入输出服务一个连接。入口仅接受 `serve --stdio`，可选参数为 `--auth-timeout-ms` 和 `--ripgrep <绝对路径>`，后者指定运行通过 `env.ripgrep` 读取的可执行文件。SSH 和本地提供方均为每个新连接启动全新的守护进程；复用活跃通道时保留同一进程。守护进程没有常驻监听器，也不在连接之间共享状态。
 
-The daemon runs each connection's functions on a pool of worker threads. A run occupies one worker and returns it when the run settles, so the pool grows to the connection's peak concurrency, which `maxPending` bounds; a terminated worker counts until it exits, so the pool can briefly hold more. Closing the connection ends every worker. A function that blocks its thread therefore delays no other run. An exception that no code catches, such as one thrown in a timer callback, fails the run its worker is serving, which can be a later run when a finished run left code pending on that worker; between runs, the worker reports it on the daemon's standard error and keeps serving. A worker that fails or exits during a run fails only that run and is retired, and a run that finds no idle worker starts a new one. `exec`, its process-group cleanup and origin calls stay on the daemon's main thread. The daemon discards what a worker writes to `process.stdout`, because the daemon's standard output carries the protocol; code that writes to file descriptor 1 directly, for example through `/dev/stdout`, corrupts the connection.
+守护进程在 worker 线程池上运行每个连接的函数。一次运行占用一个 worker，并在运行结束时归还，线程池因而增长到该连接的峰值并发数，该并发数受 `maxPending` 限制；被终止的 worker 在退出之前仍计入线程池，这可能使线程池短暂地超出这一上限。关闭连接会结束所有 worker。因此，阻塞自身线程的函数不会延迟其他运行。没有任何代码捕获的异常（例如在定时器回调中抛出的异常）会使其 worker 正在执行的运行失败，如果已结束的运行在该 worker 上留下了待执行的代码，失败的可能是之后的某次运行；在两次运行之间，worker 会把这类异常报告到守护进程的标准错误，并继续服务。在运行期间失败或退出的 worker 只会使该运行失败，随后被停用；找不到空闲 worker 的运行会启动新的 worker。`exec`、其进程组清理和发起端调用都留在守护进程的主线程上。守护进程会丢弃 worker 写入 `process.stdout` 的内容，因为守护进程的标准输出承载协议；直接写入文件描述符 1 的代码（例如通过 `/dev/stdout`）会破坏连接。
 
-Each run names its definition, which consists of the function source and its origin method names, by the SHA-256 hash of the JSON encoding of `[source, methods]`; equal sources with different handler names are therefore different definitions. The registry includes the definition in a connection's runs until the daemon has answered one of them; the daemon verifies the hash of every definition it receives, keeps the definition until the connection closes, and refuses a run that names an unknown hash. Each worker compiles a definition's source once and evaluates it in a fresh context for every run. A new connection, including one opened after a daemon exits, receives each definition again.
+每次运行都以 `[source, methods]` 经 JSON 编码后的 SHA-256 哈希指明其定义，定义由函数源码及其发起端方法名称组成；因此，源码相同但处理函数名称不同时，定义也不同。注册表在一个连接的运行中附带定义，直到守护进程应答其中一次运行；守护进程校验收到的每个定义的哈希，将定义保留到连接关闭，并拒绝指明未知哈希的运行。每个 worker 对一个定义的源码只编译一次，并在每次运行时于全新的上下文中对其求值。新连接（包括守护进程退出后打开的连接）会重新接收每个定义。
 
-The `auth` request opens every connection. It names the host's protocol `{ major, minor }`, the capabilities the host requires of the daemon (none in this release), its own package version for refusal messages, and the mechanisms and limits of the connection. The reply names the daemon's protocol and capability list, its identity — package version, Node version, platform and artifact path — and what it can enforce. Each direction drops a field it does not know, so a release that appends one still connects. The verdict is fixed for the connection: both ends require an equal protocol `major` and every required capability, and a capability list is read from the handshake rather than asked for again. A daemon that cannot serve the handshake refuses it with `ENVIRONMENT_PROTOCOL_UNSUPPORTED`; the registry reports that code with both versions and protocols, the missing capabilities, the daemon's absolute path and the action.
+`auth` 请求开启每个连接。它给出 host 的协议 `{ major, minor }`、host 对守护进程要求的能力（本版本没有）、host 自身的包版本（供拒绝消息使用），以及该连接的机制与限制。应答给出守护进程的协议与能力清单、它的身份——包版本、Node 版本、平台和产物路径——以及它能强制执行什么。两个方向都会丢弃自己不认识的字段，因此追加字段的发布仍能连接。判定结果对该连接固定：两端都要求协议 `major` 相同且所要求的能力齐备，能力清单读取自握手而不再次询问。无法完成握手的守护进程会以 `ENVIRONMENT_PROTOCOL_UNSUPPORTED` 拒绝；注册表以该错误码报告双方的版本与协议、缺失的能力、守护进程的绝对路径以及应采取的动作。
 
-The reply also reports the daemon's `platform`, its working directory and what it can enforce, and the registry caches those facts for the connection's lifetime. A run's policy resolves on the daemon before its worker exists, and the run's file guard fences every write under `read-only` and `workspace-write` whether or not a runner is usable there. Every `exec` call of a confined run is wrapped by the selected runner — `bwrap` on Linux, from the profile `@deepseek-ai/dsh-util-bwrap` builds for `dsh-sandbox-local` too — so a command runs confined on that machine exactly as it would locally. Each `exec` result reports `sandbox`: the run's `mode`, the runner's `enforcement` when it wrapped the command, and `denied`, which is true when that command's own failure was a file effect the runner refused. On a daemon without a usable runner, and when the runner cannot start the command, the `exec` rejects with `SANDBOX_UNAVAILABLE` and never falls back to running it unconfined.
+应答还会报告守护进程的 `platform`、其工作目录以及它能强制执行什么，注册表为连接的整个生命周期缓存这些事实。一次运行的策略在其 worker 存在之前就在守护进程上解析完成；无论那里是否有可用的 runner，在 `read-only` 和 `workspace-write` 下该次运行的每次写入都受其文件围栏约束。受限运行的每个 `exec` 调用由被选中的 runner 包装——Linux 上是 `bwrap`，profile 由 `@deepseek-ai/dsh-util-bwrap` 构建，`dsh-sandbox-local` 也使用它——因此命令在该机器上的受限方式与本机完全一致。每个 `exec` 结果报告 `sandbox`：运行的 `mode`、runner 包装该命令时的 `enforcement`，以及 `denied`——当该命令自身的失败是 runner 拒绝的文件效果时为真。在没有可用 runner 的守护进程上，以及 runner 无法启动命令时，该次 `exec` 会以 `SANDBOX_UNAVAILABLE` 拒绝，绝不退化为不加约束地运行命令。
 
-The `transport` authentication mechanism trusts the channel supplied by the provider. SSH authenticates the user and destination; the local provider owns the child process and its pipes. Callers must trust the provider, daemon files and execution machine. A network transport must authenticate its channel before using this mechanism.
+`transport` 认证机制信任提供方提供的通道。SSH 验证用户和目标机器；本地提供方管理子进程及其管道。调用方必须信任提供方、守护进程文件和执行机器。网络传输必须先认证其通道，才能使用此机制。
 
 -----
 
 <a id="understand-the-implementation"></a>
-## Understand the implementation
+## 理解实现
 
 <details>
-<summary>Implementation internals — click to expand</summary>
+<summary>实现细节 — 点击展开</summary>
 
-Providers own discovery, daemon startup and shutdown, and any mechanism that keeps an execution process alive. The registry owns metadata, cached connections and the common symmetric request peer. Every connection authenticates before accepting runs. Every run sends a definition hash, the definition until the connection holds it, and arguments; a definition holds the function source and its origin-method names, and the execution process constructs those methods as RPC calls. Inside the execution process, values cross between the main thread and a worker by `postMessage` structured clone, and errors cross as their `name`, `message` and string `code`. Origin handlers are scoped to both their run and its owning connection.
+提供方负责发现环境、启动和停止守护进程，以及任何维持执行进程存活的机制。注册表负责元数据、连接缓存和通用的对称请求通信端。每个连接均在接受运行前完成认证。每次运行发送定义哈希、定义（仅在连接尚未持有时）和参数；定义包含函数源码及其发起端方法名称，执行进程将这些方法构造为 RPC 调用。在执行进程内部，值通过 `postMessage` 结构化克隆在主线程与 worker 之间传递，错误则以其 `name`、`message` 和字符串 `code` 传递。发起端处理函数同时受其运行及该运行所属连接的作用域约束。
 
-Each frame is a 4-byte big-endian length followed by a `node:v8` encoding, validated after decoding. A request, result or error whose encoding exceeds `maxFrameBytes` travels as `part` frames carrying its request id, direction, total size and one slice. Every part but a message's last carries at least 1024 bytes minus the part frame's own fields. The sender queues each part after the previous one is written, so other messages' frames interleave; the receiver checks the total size against `maxMessageBytes` and decodes the reassembled message. A peer sends messages as parts only while their sizes together fit `maxMessageBytes`; a further one waits in order until earlier ones leave room, while messages that fit one frame never wait for room and queue only behind one part of each message in flight. The receiver keeps at most `maxMessageBytes` of partially received messages and closes the connection on a peer that sends more at once. Error frames carry the thrown error's `name`, `message` and string `code`.
+每个帧由 4 字节大端长度和其后的 `node:v8` 编码组成，解码后再校验。编码超过 `maxFrameBytes` 的请求、结果或错误以多个 `part` 帧传输，每帧携带其请求 id、方向、总大小和一段切片。除消息的最后一段外，每一段携带的数据至少为 1024 字节减去 `part` 帧自身字段所占的字节数。发送方在前一段写出后才将下一段排入队列，因此其他消息的帧会与之交错；接收方按 `maxMessageBytes` 检查总大小，并解码重组后的消息。通信端同时分段发送的消息，大小之和不超过 `maxMessageBytes`；更多的消息按顺序等待，直到之前的消息腾出额度，而单帧即可容纳的消息从不因额度而等待，只排在每条正在传输的消息的一个分段之后。接收方保留的仅部分接收的消息总计不超过 `maxMessageBytes`，对端若同时发送更多，接收方会关闭连接。错误帧携带所抛出错误的 `name`、`message` 和字符串 `code`。
 
-Requests have per-peer identifiers and cancellation accounting. A request cancelled before any of its frames was sent rejects at once and frees its slot. Cancelling a sent request stops sending its remaining parts and retains its pending slot until the peer answers. A peer that receives the cancellation drops the partial request and answers with an error, or stops sending its answer's remaining parts and reports the cancellation instead. The requester drops the answer's parts, unless the request waits for its answer after the cancellation, as an `awaitStop` run does; that answer then settles the request. Closing a connection drops every partially received message. Invalid frames, pending-limit violations or disconnected streams close the peer and reject its pending work. A result that cannot be encoded or exceeds `maxMessageBytes` fails its request visibly. A new connection starts a separate daemon; the registry never replays a sent run.
+请求使用各通信端独立的标识符和取消计数。在任何帧发出之前被取消的请求会立即拒绝并释放其名额。取消已发送的请求会停止发送其剩余分段，并保留其待处理名额直到对端应答。收到取消的对端会丢弃仅部分接收的请求并以错误应答，或者停止发送其应答的剩余分段并改为报告取消。请求方会丢弃该应答的分段，除非该请求像带 `awaitStop` 的运行那样，在取消后仍等待其应答；此时由该应答完成该请求。关闭连接会丢弃所有仅部分接收的消息。无效帧、待处理数量超限或流断连会关闭通信端，并拒绝其待处理工作。无法编码或超过 `maxMessageBytes` 的结果会使对应请求明确失败。新连接启动独立的守护进程；注册表不会重放已发送的运行。
 
-| File | Owns |
+| 文件 | 职责 |
 |---|---|
-| [`src/index.ts`](src/index.ts) | Registry metadata, definitions, connections and origin dispatch |
-| [`src/types.ts`](src/types.ts) | Execution-context and transport interfaces |
-| [`src/handle.ts`](src/handle.ts) | Provider-owned branded handles |
-| [`src/protocol.ts`](src/protocol.ts) | Symmetric request peer, frame splitting and validation |
-| [`src/daemon.ts`](src/daemon.ts) | Worker pool, definition cache, `exec` and process cleanup |
-| [`src/sandbox.ts`](src/sandbox.ts) | Runner selection, run-policy resolution, the `exec` wrap and its denial classification |
-| [`src/worker-loop.ts`](src/worker-loop.ts) | Run evaluation, timers and base utilities in a worker thread |
-| [`src/daemon-entry.ts`](src/daemon-entry.ts) | One stdio connection and daemon options |
+| [`src/index.ts`](src/index.ts) | 注册表元数据、定义、连接和发起端调用分发 |
+| [`src/types.ts`](src/types.ts) | 执行上下文与传输接口 |
+| [`src/handle.ts`](src/handle.ts) | 由提供方管理的品牌类型句柄 |
+| [`src/protocol.ts`](src/protocol.ts) | 对称请求通信端、帧拆分和校验 |
+| [`src/daemon.ts`](src/daemon.ts) | worker 线程池、定义缓存、`exec` 和进程清理 |
+| [`src/sandbox.ts`](src/sandbox.ts) | runner 选择、运行策略解析、`exec` 包装及其拒绝分类 |
+| [`src/worker-loop.ts`](src/worker-loop.ts) | worker 线程内的运行求值、定时器和基础实用 API |
+| [`src/daemon-entry.ts`](src/daemon-entry.ts) | 单个 stdio 连接与守护进程选项 |
 
 </details>
 
 -----
 
 <a id="further-exploration"></a>
-## Further Exploration
+## 延伸阅读
 
-- [Environment subsystem](../../../docs/subsystems/environment.md) — public service reference.
-- [SSH provider](../environment-ssh/README.md) — one configured destination.
-- [SSH config provider](../environment-ssh-config/README.md) — concrete OpenSSH aliases.
-- [Local provider](../environment-local/README.md) — a managed local execution process.
-- [SSH filesystem/process providers](../../ssh/README.md) — Session-wide execution-provider replacement.
+- [执行环境子系统](../../../docs/subsystems/environment.md) — 公共服务参考。
+- [SSH 提供方](../environment-ssh/README.md) — 单个配置的目标机器。
+- [SSH 配置提供方](../environment-ssh-config/README.md) — 具体的 OpenSSH 别名。
+- [本地提供方](../environment-local/README.md) — 受管理的本地执行进程。
+- [SSH 文件系统与进程提供方](../../ssh/README.md) — 替换整个 Session 的执行提供方。
 
 -----
 
 <a id="model-experience"></a>
-## Model Experience
+## 模型体验
 
-Indirectly, through the tools calling defined functions; those tools own model schemas, rendered output and logged results. A refusal this package produces — `SANDBOX_UNAVAILABLE` for a command the environment cannot confine, or a `SANDBOX_DENIED` write that names the path, the mode and the writable roots — reaches the model only as the failure text a tool renders for the call. This package adds no prompt section, model tool or Session event.
+通过调用已定义函数的工具间接影响模型；这些工具负责模型 schema、渲染输出和日志结果。本包产生的拒绝——环境无法约束的命令所对应的 `SANDBOX_UNAVAILABLE`，或指名路径、模式和可写根目录的 `SANDBOX_DENIED` 写入——只作为工具为该次调用渲染的失败文本到达模型。本包不增加提示词段落、模型工具或 Session 事件。
 
-#### KV Cache effect
+#### KV 缓存影响
 
-None; this package neither assembles nor sends model requests.
+无；本包不组装或发送模型请求。
 
-## Known Limitations and Deferred Work
+## 已知限制与后续工作
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- **`node:vm` separates globals, not permissions.** A function reaches the target machine through `env.fs` and `env.exec` only, and the run's policy fences exactly those two faces; code that found another channel into the daemon would not be fenced.
-- **Confinement needs a usable runner on the target.** The daemon artifact carries only runners that are a program plus argv, so it confines commands with `bwrap` on Linux and cannot carry the Landlock launcher, the macOS profile or the Windows ACL runner. Under a confined mode on another platform, or on a Linux host whose bubblewrap cannot create the profile, file operations still run behind the file guard, but every command fails with `SANDBOX_UNAVAILABLE`; `danger-full-access` runs there normally.
-- **The file guard and the run's commands grant different temp areas.** Under `workspace-write`, `env.fs` writes only inside the policy's workspace root and additional writable roots, while a confined command also gets the bwrap profile's ephemeral `/tmp`. The guard is a policy check over the paths a run names, not a kernel boundary: a command's own writes are the kernel's to refuse, and reads are never fenced.
-- **A confined policy cannot widen at run time.** Escalation stays with the tool that owns the approval: a run's `env.sandbox` is read-only, and a widened retry is a new run with a wider policy.
-- **No shipped tool or profile consumes this capability.** Existing tools keep their current filesystem and subprocess services.
-- **No remote process supervisor.** The daemon uses Node standard-library APIs and ends its workers and `exec` process groups only after it observes its connection close. A network failure that SSH does not report to the remote daemon leaves them running; a daemon killed with `SIGKILL` leaves its `exec` process groups running.
-- **Frames use the `node:v8` serialization format.** Node 24 and 26 write the same format version; a peer on a later Node release whose format the other cannot read fails the connection with an undecodable-frame error.
-- **Split messages are sent in order.** A message close to `maxMessageBytes` makes every later message larger than one frame in the same direction wait until it is sent.
-- **Definitions are cached per connection.** Every new connection receives each definition again, and its daemon keeps every definition it receives until the connection closes. There is no connection heartbeat. Callers supply cancellation for stalled work; completed effects are never rolled back.
+- **`node:vm` 隔离的是全局对象，不是权限。** 函数只能通过 `env.fs` 和 `env.exec` 抵达目标机器，而运行策略恰好围栏这两个面；若代码找到了进入守护进程的其他通道，该通道不受围栏约束。
+- **强制执行需要目标机器上有可用的 runner。** 守护进程产物只携带“一个程序加 argv”形式的 runner，因此在 Linux 上用 `bwrap` 约束命令，无法携带 Landlock launcher、macOS profile 或 Windows ACL runner。在其他平台上，或在其 bubblewrap 无法创建 profile 的 Linux 主机上，受限模式下的文件操作仍在文件围栏约束下运行，但每个命令都会以 `SANDBOX_UNAVAILABLE` 失败；`danger-full-access` 在这些机器上正常运行。
+- **文件围栏与运行的命令授予的临时区域不同。** 在 `workspace-write` 下，`env.fs` 只能写入策略的 workspace 根目录与额外可写根目录，而受限命令还会得到 bwrap profile 提供的临时 `/tmp`。该围栏是针对运行所指名路径的策略检查，而不是内核边界：命令自身的写入由内核拒绝，读取永不受围栏限制。
+- **受限策略在运行时无法放宽。** 升权留给拥有审批的工具：运行的 `env.sandbox` 是只读的，放宽后的重试是以更宽策略发起的新运行。
+- **尚无随产品交付的工具或配置使用此能力。** 现有工具继续使用各自当前的文件系统和子进程服务。
+- **没有远程进程监管器。** 守护进程使用 Node 标准库 API，只有在观察到连接关闭后才会结束其 worker 和 `exec` 进程组。如果 SSH 没有把网络故障报告给远程守护进程，它们会继续运行；被 `SIGKILL` 终止的守护进程会留下仍在运行的 `exec` 进程组。
+- **帧使用 `node:v8` 序列化格式。** Node 24 和 26 写入相同的格式版本；如果某个对端运行更新的 Node 版本，且另一端无法读取其格式，连接会因帧无法解码的错误而失败。
+- **分段消息按顺序发送。** 大小接近 `maxMessageBytes` 的消息会使同一方向上之后所有单帧容纳不下的消息等待，直到该消息发送完毕。
+- **定义按连接缓存。** 每个新连接都会重新接收每个定义，其守护进程会保留收到的每个定义，直到连接关闭。没有连接心跳。调用方为停滞的工作提供取消信号；已完成的副作用不会回滚。
 
 <a id="dev-note"></a>
-### Dev Note
+### 开发备注
 
 <details>
-<summary>Working context for maintainers — click to expand</summary>
+<summary>维护者工作背景 — 点击展开</summary>
 
-Protocol tests launch the daemon's TypeScript source over stdio: `daemonLaunchArgv` starts it through the tsx hook pinned to this repository's tsconfig, because a plain-Node child would resolve a workspace import through package `exports` into an unbuilt `lib/`. The built `lib/daemon.js` artifact starts under plain Node with no hook. Published-path smokes launch the built, standalone `lib/daemon.js` bundle. Vitest coverage does not observe worker threads, so `tests/worker-loop.spec.ts` runs `runWorker` in the test process over a `MessageChannel`, while daemon and composition specs exercise real workers.
+协议测试在标准输入输出上启动守护进程的 TypeScript 源码：`daemonLaunchArgv` 通过绑定到本仓库 tsconfig 的 tsx 钩子启动它，因为纯 Node 子进程会把工作区导入按包 `exports` 解析到尚未构建的 `lib/`。构建产物 `lib/daemon.js` 则在纯 Node 下启动，不带钩子。发布路径冒烟测试启动构建后的独立 `lib/daemon.js` 包。Vitest 覆盖率统计观察不到 worker 线程，因此 `tests/worker-loop.spec.ts` 在测试进程中通过 `MessageChannel` 运行 `runWorker`，守护进程测试和组合测试则使用真实的 worker。
 
 </details>

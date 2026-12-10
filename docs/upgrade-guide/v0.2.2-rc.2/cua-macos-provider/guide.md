@@ -1,24 +1,23 @@
 ---
 kind: upgrade-guide
-description: "Update direct dependencies and configuration overrides for the renamed macOS Computer Use provider."
+description: "更新直接依赖和配置中引用的 macOS Computer Use 提供方名称。"
 ---
 
-# macOS Computer Use provider name
+# macOS Computer Use 提供方名称
 
-English | [中文](guide.zh.md)
 
-## Change
+## 变更
 
-The Computer Use bundle picks up the renamed macOS provider automatically. Direct dependencies and overrides use the following names.
+Computer Use 组合会自动加载改名后的 macOS 提供方。直接依赖或覆盖配置使用的名称如下。
 
-| Name | Previous | New |
+| 名称 | 旧值 | 新值 |
 |---|---|---|
-| npm package | `@deepseek-ai/dsh-experimental-cua-macos` | `@deepseek-ai/dsh-cua-macos` |
-| Cordis plugin | `experimental-cua-macos` | `cua-macos` |
-| Bundle entry ID | `cua` | `cua-macos` |
+| npm 包 | `@deepseek-ai/dsh-experimental-cua-macos` | `@deepseek-ai/dsh-cua-macos` |
+| Cordis 插件 | `experimental-cua-macos` | `cua-macos` |
+| 组合配置行 ID | `cua` | `cua-macos` |
 
-## Migration
+## 迁移
 
-1. New versions are published under the new npm name. Update direct dependencies and imports to `@deepseek-ai/dsh-cua-macos` and refresh your lockfile. In custom Cordis compositions, update the provider's `name` if it references the old package.
-2. In home or profile `cordis.patch.yml` and other overlays targeting the bundled provider, change `id: cua` to `id: cua-macos`. Keep the whole existing `config`, including any `agentPreset`, `helperPath` or `sourceSigning` values. If an overlay still targets the old bundle entry, `--dump-config` reports `patch: entry "cua" not found` and the Loader skips that override. Source builds then use the default ad-hoc signature unless another entry supplies `sourceSigning`. macOS may ask for permission again after the helper is rebuilt. Custom compositions can keep their own entry IDs.
-3. On macOS with Computer Use enabled, run `dsh --profile web --dump-config` (substitute your profile). Check that the `cua-macos` entry loads the new package and has your expected configuration.
+1. 后续版本使用新包名发布。将直接依赖和导入改为 `@deepseek-ai/dsh-cua-macos`，并更新锁文件。如果自定义 Cordis 配置的 `name` 引用了旧包，也要更新。
+2. 如果主目录或配置档的 `cordis.patch.yml` 及其他覆盖配置指向组合提供的 macOS 后端，将 `id: cua` 改为 `id: cua-macos`。保留完整的 `config`，包括已设置的 `agentPreset`、`helperPath` 和 `sourceSigning`。如果仍指向组合的旧配置行，`--dump-config` 会提示 `patch: entry "cua" not found`，Loader 会跳过这条覆盖配置。如果其他配置也没有指定 `sourceSigning`，源码构建会使用默认的临时签名，重新构建 helper 后，macOS 可能再次要求授权。自定义组合可以保留自行指定的配置行 ID。
+3. 在 macOS 上启用 Computer Use 后，运行 `dsh --profile web --dump-config`，将 `web` 换成实际使用的配置档。检查 `cua-macos` 行是否加载了新包，以及各项配置是否符合预期。

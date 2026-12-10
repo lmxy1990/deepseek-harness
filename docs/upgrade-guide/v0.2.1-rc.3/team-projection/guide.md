@@ -1,20 +1,19 @@
 ---
 kind: upgrade-guide
-description: "Team projection stops restoring historical teammates and mailbox state while retaining tasks and saved mode."
+description: "Team 投影停止恢复历史队友与邮箱状态，同时保留任务和保存的模式。"
 ---
 
-# Team projection retains tasks and mode
+# Team 投影保留任务与模式
 
-English | [中文](guide.zh.md)
 
-## Change
+## 变更
 
-The `agentTeam` projection no longer restores `members`, `messages`, or `delivered` from historical `team/member` and `team/message/*` events. It ignores their payloads, so historical roster or mailbox validation failures no longer block task reads or writes. Historical teammates are not restored and queued mail is not delivered.
+`agentTeam` 投影不再从历史 `team/member` 和 `team/message/*` 事件恢复 `members`、`messages` 或 `delivered`。投影忽略这些载荷，因此历史名册或邮箱校验失败不再阻止任务读写。不恢复历史队友，也不投递排队邮件。
 
-Task revisions, task owners, deleted-task records, and the saved Team mode remain supported. Ordinary subagent discovery and messaging are unchanged. The Session format and committed log files do not change; projection checkpoint version 7 rebuilds older cached state from the log.
+任务修订、任务所有者、已删除任务记录和保存的 Team 模式仍受支持。普通子代理发现与通信保持不变。Session 格式和已提交日志文件不变；投影检查点版本 7 从日志重建旧缓存状态。
 
-## Migration
+## 迁移
 
-1. No data conversion or configuration change is required. Open the Session normally to rebuild incompatible projection checkpoints.
-2. Use `list_agents` and `send_message` for current teammates. Read historical roster or mailbox events from the original Session log if you need an archive; the Team projection no longer supplies these collections.
-3. Confirm that the task board and saved Team mode are restored. Historical roster and mailbox records do not grant task-assignment authority.
+1. 无需转换数据或修改配置。正常打开 Session 即可重建不兼容的投影检查点。
+2. 使用 `list_agents` 和 `send_message` 与当前队友协作。需要归档信息时，从原始 Session 日志读取历史名册或邮箱事件；Team 投影不再提供这些集合。
+3. 确认任务板和保存的 Team 模式已恢复。历史名册与邮箱记录不授予任务分配权限。

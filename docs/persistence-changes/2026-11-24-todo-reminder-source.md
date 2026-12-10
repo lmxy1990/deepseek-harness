@@ -1,25 +1,24 @@
 ---
-description: "Records a persistence type transition and its compatibility acknowledgement."
+description: "记录持久化类型更改及其兼容性确认。"
 kind: persistence-change
 ---
 
 # 2026-11-24-todo-reminder-source
 
-English | [中文](2026-11-24-todo-reminder-source.zh.md)
 
-## Summary
+## 概述
 
-Adds the todo-reminder message producer kind using snapshot form and bounded reminder text.
+新增使用 snapshot 形式与有界提醒文本的 todo-reminder 消息来源类型。
 
-## Table of Contents
+## 目录
 
-- [Declaration](#declaration)
-- [Compatibility](#compatibility)
-- [Verification](#verification)
-- [Dev Note](#dev-note)
+- [声明](#declaration)
+- [兼容性](#compatibility)
+- [验证](#verification)
+- [开发备注](#dev-note)
 
 <a id="declaration"></a>
-## Declaration
+## 声明
 
 ```yaml persistence-change
 schemaVersion: 1
@@ -45,16 +44,16 @@ changes:
 ```
 
 <a id="compatibility"></a>
-## Compatibility
+## 兼容性
 
-This remains Session format V4. Current readers retain every existing source kind and event field. Released V4 readers accept nonempty unknown producer kinds in user and developer messages, preserve their snapshot metadata and text, and derive model history normally. The same source objects may occur in queued inbox or title-request messages without altering event discriminators, headers, or existing source meanings.
+本变更仍保持 Session 格式 V4。当前读取器保留所有既有来源类型和事件字段。已发布的 V4 读取器接受用户消息和开发者消息中的非空未知生产者类型，保留其 snapshot 元数据与文本内容，并正常推导模型历史。相同的来源对象也可能出现在队列收件箱或标题请求消息中，不会改变事件判别字段、头部或既有来源语义。
 
 <a id="verification"></a>
-## Verification
+## 验证
 
-pnpm exec vitest run packages/session/session-format-v3-to-v4/tests/attribution.spec.ts packages/session/session-format-v3-to-v4/tests/message-sources.spec.ts (12 tests passed); pnpm exec vitest run packages/todo/tool-todo/tests/ (5 files, 48 tests passed, 100% coverage); pnpm exec vitest run --config vitest.snapshot.config.ts -t todo-update-reminder (1 passed).
+pnpm exec vitest run packages/session/session-format-v3-to-v4/tests/attribution.spec.ts packages/session/session-format-v3-to-v4/tests/message-sources.spec.ts（12 项通过）；pnpm exec vitest run packages/todo/tool-todo/tests/（5 个文件、48 项通过，100% 覆盖率）；pnpm exec vitest run --config vitest.snapshot.config.ts -t todo-update-reminder（1 项通过）。
 
 <a id="dev-note"></a>
-## Dev Note
+## 开发备注
 
-None.
+无。

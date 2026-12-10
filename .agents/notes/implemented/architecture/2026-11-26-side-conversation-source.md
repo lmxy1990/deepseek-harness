@@ -1,31 +1,30 @@
-# Agent Note: A side conversation records its source as `parentSession`
+# Agent Note: 侧栏对话把来源记录为 `parentSession`
 
 Status: implemented
 
-English | [中文](2026-11-26-side-conversation-source.zh.md)
 
-## Problem
+## 问题
 
-A side conversation is an ordinary fork opened beside its source; listing a source's side conversations needs a durable source relationship. The [independent-forks decision](2026-10-23-independent-session-forks.md) left ordinary forks without a durable source id, so nothing durable connected a side conversation to the conversation it was forked from. The only durable relationship field, `SessionHeader.parentSession`, was written for subagents alone, and three consumers read its presence as proof of delegation: auto-review granted the sender matching `parentSession` direct-parent instruction authority, IM resolved a child's hosted chat and grants by walking `parentSession`, and the session log export packed every `parentSession` descendant as a subagent log.
+侧栏对话是在来源旁边打开的普通 fork；要列出一个来源的侧栏对话，需要持久的来源关系。[独立 fork 决策](2026-10-23-independent-session-forks.md)让普通 fork 不再持久记录来源 id，因此没有任何持久字段把侧栏对话和分出它的对话联系起来。唯一的持久关系字段 `SessionHeader.parentSession` 只为 subagent 写入，而有三个消费者把它的存在当作委派的证据：auto-review 给与 `parentSession` 匹配的发送者授予直接父级指令权威，IM 沿 `parentSession` 解析子会话的宿主 chat 与授权，会话日志导出把每个 `parentSession` 后代都打包为 subagent 日志。
 
-## Decision
+## 决策
 
-A fork with `origin: 'side'` records its source as `parentSession` on the Host header and as `parentSessionId` on the Client placeholder; ordinary forks still record nothing. `parentSession` means the Session that created this one; what kind of child it is comes only from `origin`.
+`origin: 'side'` 的 fork 在 Host header 上把来源记录为 `parentSession`，在 Client 占位行上记录为 `parentSessionId`；普通 fork 仍然不记录。`parentSession` 表示创建本会话的那个 Session；它是哪一种子会话只由 `origin` 决定。
 
-- `origin: 'subagent'` is the sole classification for delegation. [auto-review](../../../../packages/experimental/auto-review/src/index.ts) grants direct-parent instruction authority only to a subagent's delegating parent, [IM](../../../../packages/experimental/im/src/sessions.ts) follows only subagent creators when it resolves a hosted chat, and the [session log export](../../../../packages/session-query/session-log-export/src/archive.ts) packs only subagents as descendant logs; a side conversation and an ordinary fork that retained its source id before the independent-forks decision get neither. Every other reader of `parentSession` already classified by `origin` or uses the field only as a relationship: lineage tracing, the session query tool's parent column, and telemetry's `session.parent_id` include side conversations.
-- The left Sidebar resolves the viewed Session's row through side sources as it does through subagent creators, so a side conversation open in the main view highlights its source; side rows stay flat and unlisted.
+- `origin: 'subagent'` 是委派的唯一分类依据。[auto-review](../../../../packages/experimental/auto-review/src/index.ts) 只对 subagent 的委派父级授予直接父级指令权威，[IM](../../../../packages/experimental/im/src/sessions.ts) 解析宿主 chat 时只经过 subagent 的创建者，[会话日志导出](../../../../packages/session-query/session-log-export/src/archive.ts)只把 subagent 打包为后代日志；侧栏对话以及在独立 fork 决策之前保留了来源 id 的普通 fork 都不享有这两者。其余读取 `parentSession` 的地方要么本来就按 `origin` 分类，要么只把它当关系使用：lineage 追溯、session query 工具的 parent 列和 telemetry 的 `session.parent_id` 都包含侧栏对话。
+- 左侧栏像沿 subagent 创建者那样沿侧栏来源解析当前查看会话所在的行，因此在主视图打开的侧栏对话会高亮其来源；侧栏对话本身的行保持平铺且不列出。
 
-## Alternatives considered
+## 曾考虑的替代方案
 
-**A separate `sourceSession` header field.** Additive and safe for every existing reader, but it is a second relationship field with one more persisted header member, a Client summary field, and its own catalog and migration acknowledgements. The three consumers above needed an `origin` check either way, because a subagent whose creator is a side conversation already walks through one.
+**单独的 `sourceSession` header 字段。** 只增不改，对所有现有读取方都安全，但它是第二个关系字段，多一个持久化 header 成员、一个 Client 摘要字段，以及各自的目录与迁移确认。上述三个消费者无论如何都需要检查 `origin`，因为创建者是侧栏对话的 subagent 本来就会经过一个侧栏对话。
 
-**Record the source for every ordinary fork.** Nothing technical prevents it: historical ordinary forks carry `parentSession`, and the released reader requires a parent for inherited delivery acknowledgements, so the field would only widen compatibility. It reverses the product choice that an ordinary branch is an independent conversation, which no current consumer asks for; the side conversation is the one child whose source needs the relationship.
+**为每个普通 fork 记录来源。** 技术上没有障碍：历史普通 fork 带有 `parentSession`，已发布的 reader 对继承的投递确认要求有 parent，这个字段只会扩大兼容性。但它推翻了"普通分支是独立对话"的产品选择，而当前没有消费者需要它；侧栏对话是唯一需要这层关系的子会话。
 
-## Consequences
+## 影响
 
-- A reader that keys on `parentSession` alone treats a side conversation as delegated work. Classification reads `origin`; `parentSession` is a relationship.
-- Side conversations created before the source was recorded carry no `parentSession`. Listing them is outside this decision.
+- 只看 `parentSession` 的读取方会把侧栏对话当作被委派的工作。分类读 `origin`；`parentSession` 是关系。
+- 在记录来源之前创建的侧栏对话没有 `parentSession`。是否列出它们不在本决策范围内。
 
-## Testing
+## 测试
 
-[`session-fork.host.spec.ts`](../../../../packages/api/session-controller/tests/session-fork.host.spec.ts) and the Client manager and service specs cover the recorded source and placeholder; the auto-review, IM, session log export, and Workspace tree specs cover each consumer's `origin` rule.
+[`session-fork.host.spec.ts`](../../../../packages/api/session-controller/tests/session-fork.host.spec.ts) 以及 Client manager 与 service 的测试覆盖记录的来源和占位行；auto-review、IM、会话日志导出和 Workspace tree 的测试覆盖各消费者的 `origin` 规则。

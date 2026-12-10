@@ -1,31 +1,30 @@
 ---
-description: "Handle IM chat slash commands (`/stop`, `/clear`, `/new`, `/status`, `/help`, and passthrough commands such as `/compact`) before routing strategies run."
+description: "在路由策略运行前处理 IM 聊天斜杠命令（`/stop`、`/clear`、`/new`、`/status`、`/help` 以及 `/compact` 等透传命令）。"
 kind: "package-reference"
 ---
 
 # @deepseek-ai/dsh-im-session-commands
 
-English | [中文](README.zh.md)
 
-## Summary
+## 概述
 
-Execute slash commands in IM chats without sending the command text to the model. `/stop` cancels running turns bound to the chat, `/clear` and `/new` reset the session whose home is the chat to a fresh context, `/status` reports session identity, model, run state, queued messages, and last activity age, `/help` lists available commands, and configured passthrough commands such as `/compact` run against the `dsh` command registry. The plugin registers at the head of the `im/message` waterfall, replies directly in the chat, and forwards non-command messages to the next listener. Privileged commands can be restricted to configured administrator user ids.
+在 IM 聊天中直接执行斜杠命令，而不将命令文本发送给模型。`/stop` 取消当前聊天正在运行的轮次，`/clear` 与 `/new` 将以该聊天为 home 的会话重置为全新上下文，`/status` 报告会话 id、模型、运行状态、排队消息数与最近活动时间，`/help` 列出可用命令，配置在 `passthrough` 中的命令（如 `/compact`）则转发给 `dsh` 命令注册表执行。本插件挂载在 `im/message` 事件链最前端，直接在聊天中回复结果，并将非命令消息继续向后传递。特权命令可配置为仅允许指定管理员执行。
 
-## Table of Contents
+## 目录
 
-- [Use this package](#use-this-package)
-- [Understand the implementation](#understand-the-implementation)
-- [Further Exploration](#further-exploration)
-- [Model Experience](#model-experience)
-- [Known Limitations and Deferred Work](#known-limitations-and-deferred-work)
-- [Dev Note](#dev-note)
+- [使用方式](#use-this-package)
+- [实现机制](#understand-the-implementation)
+- [进一步阅读](#further-exploration)
+- [模型体验](#model-experience)
+- [已知限制与后续工作](#known-limitations-and-deferred-work)
+- [开发备注](#dev-note)
 
 -----
 
 <a id="use-this-package"></a>
-## Use this package
+## 使用方式
 
-Mount `@deepseek-ai/dsh-im-session-commands` alongside `@deepseek-ai/dsh-im`. Because it registers its `im/message` listener with `{ prepend: true }`, commands it handles never reach downstream routing strategies. The shipped [IM profile](../im-bundle/README.md) mounts it with the default configuration below.
+将 `@deepseek-ai/dsh-im-session-commands` 与 `@deepseek-ai/dsh-im` 一起挂载。本插件使用 `{ prepend: true }` 注册 `im/message` 监听器，因此被它处理的命令不会进入后续路由策略。随附的 [IM profile](../im-bundle/README.md) 使用以下默认配置挂载本插件。
 
 ```yaml
 - id: im-session-commands
@@ -39,100 +38,100 @@ Mount `@deepseek-ai/dsh-im-session-commands` alongside `@deepseek-ai/dsh-im`. Be
     retentionMs: 604800000
 ```
 
-| Field | Default | Meaning |
+| 字段 | 默认值 | 含义 |
 |---|---|---|
-| `allow` | `'all'` | `'all'` allows any sender to run privileged commands; `'admins'` restricts them to `admins` |
-| `admins` | `[]` | Sender ids allowed when `allow: 'admins'`: a platform user id (`ou_xxx`) or `botId\|userId` |
-| `passthrough` | `['compact']` | Command names forwarded to `ctx.commands` |
-| `resettable` | `['dispatcher']` | Session `owner` names that `/clear` and `/new` are allowed to reset |
-| `locale` | `'zh'` | Reply language (`'zh'` or `'en'`) |
-| `retentionMs` | 7 days | Minimum age before recorded command receipts expire |
+| `allow` | `'all'` | `'all'` 允许所有发送者执行特权命令；`'admins'` 仅允许 `admins` 中的用户执行 |
+| `admins` | `[]` | `allow: 'admins'` 时允许执行特权命令的用户 id 列表：可填平台用户 id（如 `ou_xxx`）或 `botId\|userId` |
+| `passthrough` | `['compact']` | 转发给 `ctx.commands` 执行的命令名列表 |
+| `resettable` | `['dispatcher']` | 允许被 `/clear` 与 `/new` 重置的会话 `owner` 名称列表 |
+| `locale` | `'zh'` | 命令回复语言（`'zh'` 或 `'en'`） |
+| `retentionMs` | 7 天 | 已记录命令回执的最短保留时间 |
 
-See the generated [configuration catalog](../../../docs/config-catalog.md#deepseek-aidsh-im-session-commands) for the complete schema.
+完整字段定义见生成的[配置目录](../../../docs/config-catalog.md#deepseek-aidsh-im-session-commands)。
 
-### Commands
+### 支持的命令
 
-| Command | Behavior | Default `zh` reply |
+| 命令 | 行为 | 默认 `zh` 回复 |
 |---|---|---|
-| `/stop` | Cancel running sessions bound to the chat (or bound to the message's thread when any session is confined to that thread) | `已停止 {count} 个会话。` |
-| `/clear` | Reset the chat's `home` sessions whose `owner` is listed in `resettable` | `已重置 {count} 个会话，下一轮对话将使用新的上下文。` |
-| `/new` | Alias for `/clear` | `已重置 {count} 个会话，下一轮对话将使用新的上下文。` |
-| `/status` | Report the `home` session's id, model, run state, queued inbox count, and time since last activity | Five `标签：值` lines |
-| `/help` | List the built-in commands followed by registered `passthrough` commands | `可用命令：` plus one line per command |
-| `<passthrough>` | Execute the named command in `ctx.commands` against the chat's `home` session | The command's output text, or `已完成。` |
+| `/stop` | 取消绑定到该聊天的所有运行中会话（若消息位于某个被会话绑定的话题线程内，则仅取消绑定到该线程的会话） | `已停止 {count} 个会话。` |
+| `/clear` | 重置该聊天中 `owner` 在 `resettable` 列表内的 `home` 会话 | `已重置 {count} 个会话，下一轮对话将使用新的上下文。` |
+| `/new` | 与 `/clear` 相同 | `已重置 {count} 个会话，下一轮对话将使用新的上下文。` |
+| `/status` | 报告该聊天 `home` 会话的会话 id、模型、运行状态、收件箱排队消息数以及最近活动距今时间 | 五行 `标签：值` 文本 |
+| `/help` | 列出内置命令以及已在 `ctx.commands` 中注册的 `passthrough` 命令 | `可用命令：` 加每条命令一行 |
+| `<passthrough>` | 针对该聊天的 `home` 会话执行 `ctx.commands` 中注册的同名命令 | 命令自身的返回文本，或 `已完成。` |
 
-When no matching session is active or present, the plugin replies with `没有正在运行的会话。`, `没有可重置的会话。`, or `当前聊天还没有会话。`. Senders rejected by `allow: 'admins'` receive `你没有权限执行这个命令。`. If a side-effecting command was interrupted before its receipt could settle, a replayed retry replies with `该命令此前已开始执行，但结果未能落盘（结果未知，未重复执行）。`. `/status` and `/help` are always permitted for all senders because they do not modify session state.
+当没有匹配的运行中会话或可操作会话时，插件仍会回复 `没有正在运行的会话。`、`没有可重置的会话。` 或 `当前聊天还没有会话。`。被 `allow: 'admins'` 拒绝的发送者会收到 `你没有权限执行这个命令。`。若带副作用的命令在回执落定前中断，重放重试会回复 `该命令此前已开始执行，但结果未能落盘（结果未知，未重复执行）。`。`/status` 与 `/help` 不会修改会话状态，因此始终对所有发送者开放。
 
-### Command matching rules
+### 命令匹配规则
 
-The plugin handles a message only when `message.addressed` is `true` and `message.command` is present (in group chats, leading `@bot` mentions are stripped before parsing `/name`; only a `/name` token followed by whitespace or end-of-text is parsed as a command, so paths or calls like `/new/project` and `/clear()` remain plain text). If a message does not address the bot, does not start with a slash command, or names a command that is neither built-in nor registered under `passthrough`, the plugin calls `next()` so downstream routing plugins receive the message unchanged.
+本插件仅处理 `message.addressed` 为 `true` 且解析出了 `message.command` 的消息（在群聊中，消息开头的 `@bot` 提及会在解析 `/name` 前去除；只有 `/name` 后紧跟空白或文本结束才会被解析为命令，因此 `/new/project`、`/clear()` 等属于普通文本）。如果群消息未 `@` 机器人、不包含斜杠命令，或命令名既不是内置命令也未在 `passthrough` 中配置并注册，插件会调用 `next()` 将消息原样交给后续路由插件处理。
 
 -----
 
 <a id="understand-the-implementation"></a>
-## Understand the implementation
+## 实现机制
 
 <details>
-<summary>Implementation internals — click to expand</summary>
+<summary>实现细节——点击展开</summary>
 
-`SessionCommands` coordinates four services: `ctx.im` (session lookup, `stop`, and `reset`), `ctx.commands` (passthrough command listing and execution), `ctx.agents` (live agent status and inbox queue inspection), and `ctx.storageDomain` (the `im_session_commands` domain). Execution is serialized per `message.key`. Command receipts follow a two-phase `pending` → side effects → `done` lifecycle in `im_session_commands`: before running side-effecting work (`/stop`, `/clear`, `/new`, or a `passthrough` command), `SessionCommands` persists a `pending` receipt with the target session list, then runs the command (passing a message-keyed `operationId` and `expectedGeneration` on resets so re-running an unsettled `/clear` or `/new` neither advances a later generation nor resets twice), and settles the receipt to `done` with the reply text before calling `event.reply` and returning `{ kind: 'handled', by: 'session-commands', sessions }`. If a passthrough `execute()` returns `undefined`, the `pending` receipt is rolled back so retries still pass through. If a retry or restart re-enters `im/message`, a `done` receipt is replayed directly without recomputing, while an interrupted `pending` receipt is settled to `done` with the `interrupted` reply without re-running side effects; both `done` and `pending` receipts expire after `retentionMs`.
+`SessionCommands` 协调四个服务：`ctx.im`（查询会话、停止与重置）、`ctx.commands`（列出并执行透传命令）、`ctx.agents`（读取活动 agent 的运行状态与收件箱队列）与 `ctx.storageDomain`（`im_session_commands` 存储域）。执行按 `message.key` 串行化。命令回执在 `im_session_commands` 中遵循 `pending` → 执行副作用 → `done` 的两阶段生命周期：在执行带副作用的命令（`/stop`、`/clear`、`/new` 或 `passthrough` 命令）之前，`SessionCommands` 先持久化一条包含目标会话列表的 `pending` 回执，再执行命令（重置调用传入由 `message.key` 派生的 `operationId` 与当前 `expectedGeneration`，使未决的 `/clear` 或 `/new` 重跑时既不会重复推进代次也不会误重置后续代次），随后在调用 `event.reply` 前将回执更新为包含回复文本的 `done` 状态并返回 `{ kind: 'handled', by: 'session-commands', sessions }`。若透传命令的 `execute()` 返回 `undefined`，则回滚该 `pending` 回执以便重试继续透传。若重试或重启再次进入 `im/message`，`done` 回执会直接重放而不会在已变更的会话状态上重新求值，中断遗留的 `pending` 回执则会落定为带 `interrupted` 提示的 `done` 回执而不会重跑副作用；`done` 与 `pending` 回执均在超过 `retentionMs` 后过期清理。
 
-Target sessions are selected from `ctx.im.sessions.forChat(chat)`: if the message arrived in a thread and at least one session bound to the chat is confined to that thread (`binding.thread === message.thread.id`), only those thread-bound sessions are targeted; otherwise all sessions bound to the chat are targeted. `/clear` and `/new` further filter targets to sessions where `binding.home === true` and `resettable` includes `record.owner`.
+目标会话从 `ctx.im.sessions.forChat(chat)` 中选取：若消息位于某个话题线程内，且存在限定在该线程（`binding.thread === message.thread.id`）的会话，则仅以这些线程会话为目标；否则以绑定到该聊天的所有会话为目标。`/clear` 与 `/new` 会进一步筛选出 `binding.home === true` 且 `record.owner` 在 `resettable` 列表中的会话。
 
-### Source map
+### 源码结构
 
-| File | Role |
+| 文件 | 职责 |
 |---|---|
-| [`src/index.ts`](src/index.ts) | Plugin entry; registers the prepended `im/message` listener, opens `im_session_commands`, and aborts in-flight passthrough calls on dispose |
-| [`src/commands.ts`](src/commands.ts) | Permission checks, target session selection, durable command receipts, built-in command handlers, and passthrough execution |
-| [`src/locale.ts`](src/locale.ts) | `zh` and `en` reply templates, `{count}` substitution, and relative time formatting |
-| [`src/config.ts`](src/config.ts) | Configuration schema and defaults |
+| [`src/index.ts`](src/index.ts) | 插件入口；注册前置 `im/message` 监听器、打开 `im_session_commands` 存储域，并在插件卸载时中止进行中的透传命令 |
+| [`src/commands.ts`](src/commands.ts) | 权限检查、目标会话筛选、持久化命令回执、内置命令处理与透传命令转发 |
+| [`src/locale.ts`](src/locale.ts) | `zh` 与 `en` 回复文案表、`{count}` 占位符替换与相对时间格式化 |
+| [`src/config.ts`](src/config.ts) | 配置 schema 与默认值 |
 
 </details>
 
 -----
 
 <a id="further-exploration"></a>
-## Further Exploration
+## 进一步阅读
 
-- [IM host service](../im/README.md) — `im/message` waterfall, hosted sessions, and outcome persistence.
-- [Dispatcher sessions](../im/README.md#dispatcher-sessions) — create the `dispatcher` sessions that `/clear` and `/new` reset.
-- [IM bundle](../im-bundle/README.md) — the bundle that mounts this plugin.
-- [IM subsystem](../../../docs/subsystems/im.md) — public types and Cordis API catalog.
+- [IM 宿主服务](../im/README.md) — `im/message` 事件链、托管会话与处理结果持久化。
+- [分派会话](../im/README.md#dispatcher-sessions) — 创建可被 `/clear` 与 `/new` 重置的 `dispatcher` 会话。
+- [IM 组合包](../im-bundle/README.md) — 挂载本插件的组合包。
+- [IM 子系统](../../../docs/subsystems/im.md) — 公开类型与 Cordis API 目录。
 
 -----
 
 <a id="model-experience"></a>
-## Model Experience
+## 模型体验
 
-Indirectly, through `ctx.commands` when executing configured `passthrough` commands (by default `/compact`, which delegates to `dsh-compaction` and runs a summarize model request), while built-in commands answer in the chat without calling a model.
+间接影响，通过 `ctx.commands` 执行配置的 `passthrough` 命令（默认 `/compact` 委托给 `dsh-compaction` 发起摘要模型请求），而内建命令只直接在聊天中回复、不调用模型。
 
-#### KV Cache effect
+#### KV Cache 影响
 
-Independent for built-in commands: they start no model request, and a reset only makes the next turn of that session build a fresh prefix. Passthrough commands delegate their KV-cache behaviour to the target command plugin.
+内建命令为独立影响：不发起任何模型请求，执行重置只会让该会话的下一轮构建全新前缀。`passthrough` 命令的 KV Cache 行为由目标命令插件决定。
 
-## Known Limitations and Deferred Work
+## 已知限制与后续工作
 
 <a id="known-limitations-and-deferred-work"></a>
 
-The following constraints apply to `@deepseek-ai/dsh-im-session-commands`:
+`@deepseek-ai/dsh-im-session-commands` 当前存在以下限制：
 
-- **Group commands require addressing the bot** — an unaddressed `/stop` in a group chat is ignored by this plugin and passed to downstream listeners.
-- **`/stop` cancels all running sessions targeted in the chat or thread** — it does not accept a session id or task number argument to stop a single session selectively.
-- **`/clear` and `/new` are identical** — both reset the session generation immediately without archiving or exporting the prior transcript.
-- **Only `resettable` owners are reset** — with the default `resettable: ['dispatcher']`, sessions owned by other plugins are not reset by `/clear` or `/new`. The shared dispatcher session's home is the first chat it heard, so only that chat can reset it.
-- **Resetting a session changes its `sessionId`** — any background tasks started by the previous `sessionId` remain linked to the old id and will not appear in the new session's `task_list`.
-- **`/status` requires a `home` session** — if no session has `home: true` for the chat, `/status` replies `当前聊天还没有会话。`; for a session whose agent is not currently loaded in memory, `queued` reports `0`.
-- **Unregistered `passthrough` names fall through** — if a command name in `passthrough` is not registered in `ctx.commands`, the message is passed to downstream routing strategies as regular text.
-- **Built-in replies support `zh` and `en` only** — `locale` selects between the two built-in string tables.
-- **`admins` matches user ids only** — administrator checks compare `message.sender.id` and `${bot}|${message.sender.id}`, never display names.
+- **群聊命令必须 `@` 机器人** — 群聊中未 `@` 机器人的 `/stop` 不会被本插件执行，而是会传递给后续监听器。
+- **`/stop` 会停止目标范围内的全部运行中会话** — 不支持通过参数指定只停止某一个会话或单个后台任务。
+- **`/clear` 与 `/new` 行为完全相同** — 两者都会立即推进会话代次并切换上下文，不提供历史归档、撤销或导出功能。
+- **仅重置 `resettable` 中列出的 owner** — 默认 `resettable: ['dispatcher']` 下，其他插件创建的会话不会被 `/clear` 或 `/new` 重置。共享分派会话的 home 是它最先收到消息的聊天，因此只有该聊天能重置它。
+- **重置会话会改变 `sessionId`** — 重置前由旧 `sessionId` 启动的后台任务仍关联在旧 id 上，不会出现在新会话的 `task_list` 中。
+- **`/status` 要求聊天存在 `home` 会话** — 若当前聊天尚无 `home: true` 的会话，`/status` 会回复 `当前聊天还没有会话。`；若会话的 agent 尚未加载到内存，排队消息数显示为 `0`。
+- **未注册的 `passthrough` 命令会继续向后传递** — 若 `passthrough` 中配置的命令名未在 `ctx.commands` 中注册，该消息会作为普通文本交给后续路由策略。
+- **内置回复仅支持 `zh` 与 `en`** — `locale` 仅可在这两套内置文案表之间切换。
+- **`admins` 仅按用户 id 匹配** — 管理员校验比对的是 `message.sender.id` 或 `${bot}|${message.sender.id}`，不匹配用户显示名称。
 
 <a id="dev-note"></a>
-### Dev Note
+### 开发备注
 
 <details>
-<summary>Working context for maintainers — click to expand</summary>
+<summary>维护者工作记录——点击展开</summary>
 
-`/status` and `/help` are intentionally unprivileged. Adding a built-in command requires updating `BUILTIN_ORDER`, `describe`, and both locale tables in [`src/locale.ts`](src/locale.ts).
+`/status` 与 `/help` 刻意保持非特权状态。新增内置命令时需同步更新 [`src/locale.ts`](src/locale.ts) 中的 `BUILTIN_ORDER`、`describe` 以及中英文文案表。
 
 </details>
