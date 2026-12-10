@@ -1,15 +1,17 @@
 import assert from 'node:assert/strict'
 import { Context } from '@deepseek-ai/cordis'
+import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import SystemPrompt, { renderPrompt } from '@deepseek-ai/dsh-system-prompt'
 import Tools from '@deepseek-ai/dsh-tools'
-import * as NativeExecutor from '@deepseek-ai/dsh-tool-executor-native'
+import * as NativeRegistry from '@deepseek-ai/dsh-tool-registry-native'
 import { ToolCallId } from '@deepseek-ai/dsh-llm'
 import * as Greeting from './greet-tool.ts'
 const ctx = new Context()
 try {
+  await ctx.plugin(SessionProjectionRegistry)
   await ctx.plugin(SystemPrompt)
   await ctx.plugin(Tools)
-  await ctx.plugin(NativeExecutor)
+  await ctx.plugin(NativeRegistry)
   const greeting = ctx.plugin(Greeting)
   await greeting
   const prompt = await ctx.systemPrompt.assemble()

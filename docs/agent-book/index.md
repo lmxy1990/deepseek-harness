@@ -65,5 +65,11 @@ flowchart LR
 | DSH 工具 | `node --import tsx/esm docs/agent-book/examples/03-dsh-tools.ts` | schema、提示词贡献、工具执行和 disposer |
 | DSH AgentLoop | `node --import tsx/esm docs/agent-book/examples/04-dsh-loop.ts` | mock adapter 驱动真实 DSH Loop 的工具往返 |
 | provider 替换 | `node --import tsx/esm docs/agent-book/examples/05-replace-llm-provider.ts` | 不修改 consumer，替换同一 provider 的 adapter |
+| 动态 context | `node --import tsx/esm docs/agent-book/examples/06-system-prompt-context.ts` | section、动态 context、refresh 与 disposer |
+| waterfall 策略 | `node --import tsx/esm docs/agent-book/examples/07-tool-waterfall.ts` | `next()` 委托、deny 短路与工具未执行 |
 
-后四个 TypeScript 示例需要已安装仓库依赖。它们是源码学习实验，不代表独立应用启动方式；示例不访问真实模型服务。
+后六个 TypeScript 示例需要已安装仓库依赖。它们是源码学习实验，不代表独立应用启动方式；示例不访问真实模型服务。
+
+## 源码实验读法
+
+第 10～17 章按“概念 → 源码地图 → 核心函数阅读卡 → 预测行为 → 运行示例 → 观察 Session/请求 → 对照测试”的方式学习。前九章负责建立 Agent 工程认知，后八章负责把这些概念落到 DSH 的真实函数、服务、事件和插件生命周期。阅读时优先记录对象如何流动、谁提交事实、谁拥有失败，而不是背诵行号。

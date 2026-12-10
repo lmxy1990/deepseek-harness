@@ -9,7 +9,7 @@
 | 本章概念 | DSH 对应 | 首要阅读位置 |
 |---|---|---|
 | 系统说明 | SystemPrompt | `packages/core/system-prompt/src/index.ts` |
-| 历史投影 | Session.deriveMessages() | `packages/core/session/src/index.ts` |
+| 历史投影 | Session.deriveMessages() | `packages/core/session/src/session.ts`、`packages/core/session-store/src/index.ts` |
 | 请求构造 | buildRequest() | `packages/core/agent-loop/src/agent.ts` |
 
 

@@ -9,8 +9,8 @@
 | 本章概念 | DSH 对应 | 首要阅读位置 |
 |---|---|---|
 | 工具注册 | ToolsService.register() | `packages/core/tools/src/index.ts` |
-| 工具解析 | ToolsService.resolve() | 同上 |
-| 工具执行 | ToolsService.execute() 与 executor | `packages/core/tool-executor-native/src/index.ts` |
+| step 工具快照 | ToolStep.capture() / ToolRegistry.getAll() | `packages/core/tools/src/step.ts`、`packages/core/tools/src/index.ts` |
+| 工具执行 | ToolsService.execute() 与 executor | `packages/core/tool-registry-native/src/index.ts` |
 
 
 ## 工具调用分工
@@ -68,7 +68,7 @@ flowchart TB
 
 工具结果至少应能区分成功、业务失败、参数错误、权限拒绝、超时和未知结果。把所有情况拼成一段字符串会让模型无法判断是否可以修正参数、是否应该请求用户批准，或是否已经发生了不可逆副作用。
 
-在 DSH 中，`ToolsService.register()` 要求工具提供模型定义和输出呈现信息，并返回 disposer。工具注册、schema 暴露和执行器选择是三个相互关联但不同的步骤；阅读 `packages/core/tools/src/index.ts` 时应分别追踪 `register()`、`resolve()`、`execute()`。
+在 DSH 中，`ToolsService.register()` 要求工具提供模型定义和输出呈现信息，并返回 disposer。工具注册、schema 暴露和执行器选择是三个相互关联但不同的步骤；阅读 `packages/core/tools/src/index.ts` 时应分别追踪 `register()`、`ToolStep.capture()` 对当前 Agent 工具声明的快照，以及 `execute()`。
 
 ## 练习：设计一个只读工具
 

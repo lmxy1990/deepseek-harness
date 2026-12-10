@@ -58,13 +58,19 @@ flowchart TB
 
 ## 映射到 DSH
 
-DSH 中，[Agent loop](../../packages/core/agent-loop/src/agent.ts) 编排 turn/step；[LLM runtime](../../packages/llm/llm/src/index.ts) 提供 adapter 路由；[Tools service](../../packages/core/tools/src/index.ts) 管注册、step 工具集与执行分派；[SystemPrompt](../../packages/core/system-prompt/src/index.ts) 组织提示词、动态 context 与 schema；[Session](../../packages/core/session/src/index.ts) 提供事件和消息投影；[BasicCompactionEngine](../../packages/compaction/compaction-basic/src/index.ts) 实现一种上下文压力策略。文件和命令等能力由更具体的插件提供。
+DSH 中，[Agent loop](../../packages/core/agent-loop/src/agent.ts) 编排 turn/step；[LLM runtime](../../packages/llm/llm/src/index.ts) 提供 adapter 路由；[Tools service](../../packages/core/tools/src/index.ts) 管注册、step 工具集与执行分派；[SystemPrompt](../../packages/core/system-prompt/src/index.ts) 组织提示词、动态 context 与 schema；[Session 接口](../../packages/core/session/src/session.ts) 与 [Session store](../../packages/core/session-store/src/index.ts) 提供事件和消息投影；[BasicCompactionEngine](../../packages/compaction/compaction-basic/src/index.ts) 实现一种上下文压力策略。文件和命令等能力由更具体的插件提供。
 
 一个请求可以沿 `ReactLoopAgent.preStep()` → `prepareRequest()` → `ctx.llm` → `step()` 中的工具分支 → `ctx.tools.execute()` → Session 事件 → 下一次 `buildRequest()` 跟踪。模块分包不代表这些调用跨进程。
 
 ## 阅读练习
 
 选“搜索代码并修改一个文件”。分别写出 Loop、LLM、工具、权限、文件系统、Session、UI/SDK 各自需要知道什么。再设想 adapter 超时和文件写入超时，说明二者的恢复语义为什么不同。
+
+## 模块追踪实验
+
+不要只根据包名给系统分层。选择一次 `read_file`、Shell 命令或其他工具调用，从 `ReactLoopAgent.preStep()` 开始记录每个对象经过哪个职责模块：模型选择、工具快照、prompt assembly、`buildRequest()`、adapter、tool execution、Session append。然后再反向检查每一步是“控制流”“数据投影”还是“外部副作用”。如果某个步骤同时承担三种责任，就继续往它依赖的 service/provider 拆。
+
+实验完成后应能写出一张不依赖具体产品名称的表：每个模块的输入、输出、生命周期拥有者、失败拥有者和可替换点。这个表比记住 package 目录更适合迁移到其他 Agent 工程。
 
 ## 思考题
 

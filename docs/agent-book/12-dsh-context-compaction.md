@@ -18,13 +18,13 @@
 ```mermaid
 sequenceDiagram
   participant A as ReactLoopAgent.preStep
-  participant T as Tools.resolve
+  participant T as ToolStep.capture
   participant P as SystemPrompt.assemble
   participant R as RuntimeContextProjection
   participant S as Session
   participant C as Compaction
   participant M as 模型
-  A->>T: 解析本 step 工具集
+  A->>T: ToolStep.capture(ctx.tools, agent)
   A->>P: 当前 agent、模型、工具集
   P-->>A: 提示词、schema、context sections
   A->>R: 构造运行时上下文
@@ -53,6 +53,38 @@ DSH 的 compaction 不是物理删除原始 append-only 事件。它提交新的
 ## 阅读与运行
 
 按这个顺序看 `agent.ts` 的 `preStep()` 和 `buildRequest()`，SystemPrompt 的 `assemble()` 与 `refreshContext()`，compaction 的 `compactIfNeeded()`、`compactSurfaceRegion()`、`summarizeWithLlm()`，最后看 `packages/compaction/compaction-basic/tests/compaction-basic.spec.ts`、`manual-compaction.spec.ts` 和 `runtime-context-admission.spec.ts`。
+
+## 动手验证一次上下文变化
+
+先运行 `node --import tsx/esm docs/agent-book/examples/04-dsh-loop.ts`，记录第一次和第二次模型请求的 `messages`。第一次请求重点看系统说明、当前用户输入和工具 schema；工具执行后再看第二次请求，确认工具结果来自 Session surface 的消息投影，而不是直接把上一次 provider 响应对象原样复用。
+
+接着沿 `ReactLoopAgent.preStep()` → `SystemPrompt.assemble()` → `buildRequest()` 阅读，分别标出静态 section、动态 context、工具 schema、Session 历史和当前 inbox 输入进入请求的位置。最后阅读 `BasicCompactionEngine.compactIfNeeded()` 与 `compactSurfaceRegion()`，回答“压缩改变的是原始事件日志，还是之后用于 `deriveMessages()` 的 surface”。只有把这两条路径区分开，才算真正理解 DSH 的 context。
+
+## 核心函数阅读卡
+
+| 函数 | 读取什么 | 产生什么 | 为什么重要 |
+|---|---|---|---|
+| `SystemPrompt.assemble()` | 当前 scope 的 sections、context providers、tool step、model selection | 一次 prompt assembly | 决定本 step 的系统说明、动态资料和工具 schema |
+| `SystemPrompt.refreshContext()` | 已装配 assembly 对应的动态 context providers | 刷新的 context snapshots | 说明“动态 context 刷新”不等于重跑全部 prompt assembly |
+| `ReactLoopAgent.buildRequest()` | assembly、Session surface、runtime context、当前 step | 最终 `GenerateOptions` 与 request 事实 | 把多个来源合成为真正送给模型的请求 |
+| `BasicCompactionEngine.compactIfNeeded()` | token 测量、触发原因、目标模型容量 | 不压缩或一次 compaction 结果 | 负责“是否需要压缩”的策略判断 |
+| `selectCompactableRange()` | 当前 Session surface 与测量结果 | 可压缩区间 | 决定哪些历史允许被摘要替换 |
+| `compactSurfaceRegion()` | 选定区间、summarizer、Session | compaction 事件和新的 surface 表达 | 负责稳定性检查与事务式提交，而不是简单删消息 |
+| `summarizeWithLlm()` | 待压缩上下文、模型选择 | 摘要文本与 usage | 把摘要生成本身也作为一次受控模型调用 |
+
+## 可运行实验：section 与动态 context
+
+```sh
+node --import tsx/esm docs/agent-book/examples/06-system-prompt-context.ts
+```
+
+这个实验同时注册一个静态 section 和一个动态 context。改变外部变量后调用 `refreshContext()`，可以观察到 context 内容更新而 sections 保持不变；释放 disposer 后，两种贡献都会从新的 assembly 中消失。它直接验证了“静态说明”和“动态运行资料”是两条不同的注册与刷新路径。
+
+## 三份对象必须分开看
+
+调试上下文时同时保存三份快照：`session.snapshotEvents()`、`session.deriveMessages()`、真正发给 adapter 的 `GenerateOptions.messages`。这三者经常不同。第一份是运行事实，第二份是 Session surface 的模型投影，第三份还可能叠加 system prompt、runtime context 与当前 step 的请求信息。
+
+如果你只打印最终 `messages`，会误以为“上下文管理只是数组拼接”；如果只看 Session 事件，又会误以为“事件日志里的所有内容都会进入模型”。本章真正要建立的是这三层之间的映射关系。
 
 ## 思考题
 

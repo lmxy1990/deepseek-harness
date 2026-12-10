@@ -45,7 +45,7 @@ Cordis 允许插件组合，不自动保证任意两个插件组合都兼容。�
 
 先运行 `docs/agent-book/examples/03-dsh-tools.ts`，识别工具 provider、schema 消费者和执行器；再读 [添加工具教程](../cookbook/adding-a-tool.md)。然后阅读 [添加 LLM adapter 教程](../cookbook/adding-an-llm-adapter.md)，比较 adapter 与工具的责任：adapter 转换模型协议，Loop 决定是否执行工具，工具执行器负责外部动作。不要通过独立 package bin 或 demo 作为 DSH 应用启动入口；应用运行须经支持的 `dsh` profile。
 
-真正改动仓库功能时，还应查看 `docs/architecture.md`、对应包 README、升级指南和 Session 格式要求。这里的练习说明设计关系，不替代包的权威 API 文档。
+真正改动实现时，应先从本书的源码映射进入对应包 README、服务类型、provider、consumer 和测试；涉及持久化事件时还要确认当前 Session 格式与恢复行为。这里的练习说明设计关系，不替代包的 API 文档。
 
 ## 可运行实验：替换 provider 而不改 Loop
 
@@ -53,7 +53,7 @@ Cordis 允许插件组合，不自动保证任意两个插件组合都兼容。�
 node --import tsx/esm docs/agent-book/examples/05-replace-llm-provider.ts
 ```
 
-这个实验在同一个 Cordis `Context` 中先注册一个 `book-replace` adapter，完成一次 `ctx.llm.stream()`，再释放旧注册并让第二个 adapter 接管同一 provider。调用方只依赖 provider 名称和统一流接口，没有改变。真实应用中还要用 profile/bundle 组合和 AgentLoop 验证模型元数据、错误、取消、Session checkpoint 及切换期间的可用性；这个最小实验只证明 provider 注册与替换关系。
+这个实验分别创建两套相同的 Cordis/AgentLoop 组合，只替换注册到同一 provider 名称 `book-replace` 的 adapter：第一套使用仓库的 `MockAdapter`，第二套使用本书的 `BookAdapter`。两次运行都经过同一个 AgentLoop、同一个 `greet` 工具和相同的 Session 观察逻辑，并都完成“两次模型请求 + 一次工具结果”。它证明的是：consumer 和 Loop 只依赖统一 LLM 接口时，可以在不修改它们的情况下换掉 adapter 实现。它不是同一运行中对 adapter 做热切换；真实应用还要通过 profile/bundle 组合验证实际加载的实现、模型元数据、错误、取消和 Session checkpoint。
 
 ```mermaid
 sequenceDiagram
@@ -64,11 +64,28 @@ sequenceDiagram
   C->>R: stream(provider=book-replace)
   R->>A: 转发请求
   A-->>C: 第一实现
-  Note over R,A: 释放旧 registration
-  C->>R: 同样的 stream 请求
+  Note over C,R: 第二次实验重新创建相同组合，仅更换 adapter
+  C->>R: 相同 provider / 相同 AgentLoop 调用
   R->>B: 转发请求
   B-->>C: 替换实现
 ```
+
+## 扩展点决策表
+
+| 需求 | 首选扩展点 | 通常不需要改 | 必须额外验证 |
+|---|---|---|---|
+| 增加一个文件/业务操作 | `ctx.tools.register()` | AgentLoop、LLM adapter | schema、guard、失败、结果呈现、Session 记录 |
+| 接入新的模型供应商协议 | `ctx.llm.registerAdapter()` | AgentLoop、Tools | model metadata、stream 转换、错误、取消 |
+| 增加系统说明或动态环境资料 | `ctx.systemPrompt.section()` / `context()` | provider adapter | 顺序、scope、模型可见性、恢复 |
+| 在 step 前增加策略 | `agent/pre-step` 等已有事件 | Loop 主控制流 | waterfall/next、取消、重复执行 |
+| 替换压缩策略实现 | `ctx.compaction` 的 `CompactionEngine` provider | AgentLoop、Tools、LLM adapter | range、摘要失败、并发、Session surface |
+| 替换 Session 后端 | `ctx.sessionPersistence` 的 `SessionPersistence` provider | AgentLoop 的基本控制 | flush、恢复、兼容格式、失败保证 |
+
+这张表体现“一切皆插件”的真正价值：新算法如果能满足既有 seam，就可以只替换对应 provider，其他模块保持不动；如果需求跨越多个 seam，就应明确每一层的责任，而不是把逻辑塞进一个万能插件。
+
+## 替换 provider 的验证清单
+
+以 `05-replace-llm-provider.ts` 为最小例子，替换 adapter 后至少验证五件事：consumer 不需要改调用代码；新实现能够注册到预期 route；相同 AgentLoop 与工具组合仍能完成任务；错误与取消语义仍然成立；模型可见输入和关键结果仍可由 Session 恢复。若要研究“运行中卸载旧 adapter 再由新 adapter 接管”，还需要单独编写生命周期实验，不能由当前示例推断。生产 profile 还要额外验证配置确实选择了新实现，而不是只在测试 Context 中成功。
 
 ## 思考题
 

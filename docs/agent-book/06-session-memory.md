@@ -9,7 +9,7 @@
 | 本章概念 | DSH 对应 | 首要阅读位置 |
 |---|---|---|
 | 事实记录 | Session events | `packages/core/session/src/` |
-| 请求历史 | deriveMessages() | `packages/core/session/src/index.ts` |
+| 请求历史 | deriveMessages() | `packages/core/session/src/session.ts`、`packages/core/session-store/src/index.ts` |
 | 长期用途 | 独立记忆/检索插件 | 按实际 profile 查配置 |
 
 
@@ -30,7 +30,7 @@ Session 是一次交互的可追溯记录；当前轮状态服务于正在执行
 
 ## DSH 的 Session 取向
 
-DSH Session 以事件记录为基础，并通过投影供运行时和界面读取。核心实现见 `packages/core/session/src/index.ts` 和 `types.ts`。Agent 请求历史由 Session 事件派生，而不是把每种派生视图都当成另一份权威存储。Session 事件格式有兼容要求，修改前应阅读根 `AGENTS.md` 指向的持久化规范。
+DSH Session 以事件记录为基础，并通过投影供运行时和界面读取。Session 接口定义见 `packages/core/session/src/session.ts`，事件日志、surface 与 `deriveMessages()` 的运行实现集中在 `packages/core/session-store/src/index.ts`；事件类型定义则从 `packages/core/session/src/types.ts` 继续追踪。Agent 请求历史由 Session 事件派生，而不是把每种派生视图都当成另一份权威存储。Session 事件格式有兼容要求，修改前应阅读根 `AGENTS.md` 指向的持久化规范。
 
 ## Session 是事实，记忆是用途
 
