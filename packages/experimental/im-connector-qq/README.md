@@ -1,118 +1,117 @@
 ---
-description: "QQ official bots for the IM connector: the qq platform, bot binding by QR code, and a check of the bot's credentials."
+description: "IM 接入的 QQ 官方机器人：qq 平台、扫码绑定机器人，以及机器人凭据检查。"
 kind: "package-reference"
 ---
 
 # @deepseek-ai/dsh-im-connector-qq
 
-English | [中文](README.zh.md)
 
-## Summary
+## 概述
 
-Run QQ official bots through [`@deepseek-ai/dsh-im-connector`](../im-connector/README.md). The plugin registers the `qq` platform: each bot runs one [`@deepseek-ai/cordis-plugin-im-adapter-qq`](../../../vendor/im/adapter-qq/src/index.ts) instance with the bot's own application. A human binds a bot by scanning a QR code with mobile QQ, and a readiness check reports whether the platform accepts the bot's credentials.
+通过 [`@deepseek-ai/dsh-im-connector`](../im-connector/README.md) 运行 QQ 官方机器人。插件注册 `qq` 平台：每个机器人以自己的应用运行一个 [`@deepseek-ai/cordis-plugin-im-adapter-qq`](../../../vendor/im/adapter-qq/src/index.ts) 实例。用户用手机 QQ 扫码即可绑定机器人；就绪检查报告平台是否接受机器人的凭据。
 
-## Table of Contents
+## 目录
 
-- [Use this package](#use-this-package)
-- [Understand the implementation](#understand-the-implementation)
-- [Further Exploration](#further-exploration)
-- [Model Experience](#model-experience)
-- [Known Limitations and Deferred Work](#known-limitations-and-deferred-work)
-- [Dev Note](#dev-note)
+- [使用方式](#use-this-package)
+- [实现机制](#understand-the-implementation)
+- [进一步阅读](#further-exploration)
+- [模型体验](#model-experience)
+- [已知限制与后续工作](#known-limitations-and-deferred-work)
+- [开发备注](#dev-note)
 
 -----
 
 <a id="use-this-package"></a>
-## Use this package
+## 使用方式
 
-Mount the plugin after the connector, with `@deepseek-ai/cordis-plugin-http` and `@deepseek-ai/cordis-plugin-im-core`. It has no configuration.
+在 IM 接入之后挂载本插件，并同时挂载 `@deepseek-ai/cordis-plugin-http` 和 `@deepseek-ai/cordis-plugin-im-core`。插件没有配置项。
 
 ```yaml
 - id: im-connector-qq
   name: '@deepseek-ai/dsh-im-connector-qq'
 ```
 
-### Bot options
+### 机器人选项
 
-A bot of the `qq` platform takes these options; the rest of the adapter configuration keeps its defaults.
+`qq` 平台的机器人接受以下选项；适配器的其余配置保持默认值。
 
-| Option | Default | Meaning |
+| 选项 | 默认值 | 含义 |
 |---|---|---|
-| `sandbox` | `false` | Talk to the sandbox REST host |
-| `markdown` | `false` | Send markdown messages; the application needs the markdown permission |
-| `keyboard` | `false` | Send custom keyboards with markdown messages; the application needs the keyboard permission |
-| `stream` | `false` | Stream C2C replies; desktop QQNT clients cannot display streamed messages |
+| `sandbox` | `false` | 使用沙箱 REST 主机 |
+| `markdown` | `false` | 发送 markdown 消息；应用需要 markdown 权限 |
+| `keyboard` | `false` | 在 markdown 消息中携带自定义键盘；应用需要键盘权限 |
+| `stream` | `false` | 流式发送单聊回复；桌面 QQNT 客户端无法显示流式消息 |
 
-The Satori bot id of a bot is `qq:<appId>`.
+机器人的 Satori bot id 为 `qq:<appId>`。
 
-### Bind a bot by scanning
+### 扫码绑定机器人
 
-`ctx.imConnector.provision({ platform: 'qq', label, options, access, interaction })` creates a bind task and sends one notice whose `url` is the bind page. A surface shows the URL as a QR code for mobile QQ and as a link. When the task expires before the human finishes, the run creates a new task and sends a notice with the new page, until the request's signal aborts. Once the human binds a bot, the connector stores it with the bot's credentials and the scanning user's open id as `owner`; with `admitOwner: true` the owner is also added to `access.users`. The page names the integration with the source `dsh-qqbot`.
+`ctx.imConnector.provision({ platform: 'qq', label, options, access, interaction })` 创建一个绑定任务，并发送一条通知，其 `url` 是绑定页面。界面把 URL 显示为供手机 QQ 扫描的二维码和链接。用户完成之前任务过期时，本次运行会创建新任务并发送带新页面的通知，直到请求的信号中止。用户绑定机器人后，IM 接入以该机器人的凭据保存它，以扫码用户的 open id 作为 `owner`；传 `admitOwner: true` 时同时把 owner 加入 `access.users`。页面以 source `dsh-qqbot` 标识本接入。
 
-A bot whose credentials the human already has is created with `ctx.imConnector.create` from its AppID and AppSecret.
+用户已有凭据的机器人通过 `ctx.imConnector.create` 以 AppID 和 AppSecret 创建。
 
-`ctx.imConnector.userAvatar(id, openId)` answers `https://thirdqq.qlogo.cn/qqapp/<AppID>/<openid>/100`, the platform's 100-pixel avatar of a user by the bot's AppID and the user's openid for it, such as the bot's `owner`.
+`ctx.imConnector.userAvatar(id, openId)` 返回 `https://thirdqq.qlogo.cn/qqapp/<AppID>/<openid>/100`：平台按机器人的 AppID 和用户对该应用的 openid 提供的 100 像素用户头像，例如机器人的 `owner`。
 
-### Check readiness
+### 检查就绪状态
 
-`ctx.imConnector.check(id)` asks the token endpoint for an access token with the bot's credentials. It answers `ready` when a token is issued, `incomplete` with a `credentials` issue when the platform refuses the AppID or AppSecret, and `unknown` with the error when the request fails or the answer is unreadable.
+`ctx.imConnector.check(id)` 用机器人的凭据向令牌接口申请访问令牌。签发令牌时结果为 `ready`；平台拒绝 AppID 或 AppSecret 时为带 `credentials` 问题的 `incomplete`；请求失败或回答无法读取时为带错误的 `unknown`。
 
 -----
 
 <a id="understand-the-implementation"></a>
-## Understand the implementation
+## 实现机制
 
 <details>
-<summary>Implementation internals — click to expand</summary>
+<summary>实现细节——点击展开</summary>
 
-Binding generates a random 32-byte key for each task and sends it with `POST https://q.qq.com/lite/create_bind_task`. It polls `POST https://q.qq.com/lite/poll_bind_result` every 2 seconds, retrying a failed, refused or unreadable poll at the same interval. Status 1 is pending, 2 is bound and 3 is expired. A bound answer carries the AppID, the scanning user's open id and the AppSecret encrypted with AES-256-GCM under the task's key: base64 of the 12-byte IV, the ciphertext and the 16-byte tag. Every request goes through `ctx.http` and reads the JSON body whatever the HTTP status.
+绑定为每个任务生成一个随机的 32 字节密钥，随 `POST https://q.qq.com/lite/create_bind_task` 发送。之后每 2 秒轮询一次 `POST https://q.qq.com/lite/poll_bind_result`，失败、被拒或无法读取的轮询按同样间隔重试。状态 1 表示待扫码，2 表示已绑定，3 表示已过期。已绑定的回答携带 AppID、扫码用户的 open id，以及在任务密钥下以 AES-256-GCM 加密的 AppSecret：12 字节 IV、密文和 16 字节认证标签拼接后的 base64。所有请求都经过 `ctx.http`，无论 HTTP 状态如何都读取 JSON 正文。
 
-### Source map
+### 源码结构
 
-| File | Role |
+| 文件 | 职责 |
 |---|---|
-| [`src/index.ts`](src/index.ts) | The plugin and the `qq` platform registration |
-| [`src/options.ts`](src/options.ts) | Bot options |
-| [`src/binding.ts`](src/binding.ts) | The bind flow, the bind page and secret decryption |
-| [`src/readiness.ts`](src/readiness.ts) | The credential check |
+| [`src/index.ts`](src/index.ts) | 插件与 `qq` 平台注册 |
+| [`src/options.ts`](src/options.ts) | 机器人选项 |
+| [`src/binding.ts`](src/binding.ts) | 绑定流程、绑定页面与密钥解密 |
+| [`src/readiness.ts`](src/readiness.ts) | 凭据检查 |
 
 </details>
 
 -----
 
 <a id="further-exploration"></a>
-## Further Exploration
+## 进一步阅读
 
-- [IM connector](../im-connector/README.md) — bot records, provisioning and readiness through `ctx.imConnector`.
-- [QQ adapter](../../../vendor/im/adapter-qq/src/index.ts) — what a running bot does on the platform.
-- [IM subsystem](../../../docs/subsystems/im.md) — the IM host and its admission rules.
+- [IM 接入](../im-connector/README.md) — 通过 `ctx.imConnector` 管理机器人记录、创建应用和检查就绪状态。
+- [QQ 适配器](../../../vendor/im/adapter-qq/src/index.ts) — 运行中的机器人在平台上做什么。
+- [IM 子系统](../../../docs/subsystems/im.md) — IM 宿主及其接纳规则。
 
 -----
 
 <a id="model-experience"></a>
-## Model Experience
+## 模型体验
 
-None, as the plugin only runs adapters and binds platform bots, and message content reaches models through the [IM host](../im/README.md#model-experience).
+无，因为插件只运行适配器并绑定平台机器人，消息内容经 [IM 宿主](../im/README.md#model-experience)到达模型。
 
-#### KV Cache effect
+#### KV Cache 影响
 
-Independent: the plugin starts no model request and adds no text to one.
+无关：插件不发起模型请求，也不向请求添加文本。
 
-## Known Limitations and Deferred Work
+## 已知限制与后续工作
 
 <a id="known-limitations-and-deferred-work"></a>
 
-The following constraints apply to `@deepseek-ai/dsh-im-connector-qq`:
+以下约束适用于 `@deepseek-ai/dsh-im-connector-qq`：
 
-- **The bind endpoints are not publicly documented** — the flow follows the platform's own scan-binding client, and a change on the platform side needs a change here.
-- **Gateway intents are not checked** — the platform offers no read of an application's granted intents; a bot whose application lacks group or C2C message intents is reported `ready` and fails when its gateway connects.
+- **绑定接口没有公开文档** — 流程沿用平台自己的扫码绑定客户端，平台一侧的变化需要这里同步修改。
+- **不检查网关 intents** — 平台不提供读取应用已获授权 intents 的接口；应用缺少群聊或单聊消息 intents 时，机器人仍报告 `ready`，并在网关连接时失败。
 
 <a id="dev-note"></a>
-### Dev Note
+### 开发备注
 
 <details>
-<summary>Working context for maintainers — click to expand</summary>
+<summary>维护者工作记录——点击展开</summary>
 
-None.
+无。
 
 </details>

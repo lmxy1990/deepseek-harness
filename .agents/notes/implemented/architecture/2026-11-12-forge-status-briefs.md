@@ -1,67 +1,66 @@
-# Agent Note: Forge status briefs
+# Agent Note: Forge 状态简报
 
 Status: implemented
 
-English | [中文](2026-11-12-forge-status-briefs.zh.md)
 
 ## Problem
 
-The Session list shows a state glyph for every change request that a listed Session binds, and read the full snapshot of each one for it: up to 100 check contexts, reviewers, review threads, linked issues, and the repository's merge settings. The registry batches every due change request of a forge, and the GitHub provider put a host's whole batch in one GraphQL query. GitHub ends a request after 10 seconds of processing: a snapshot query of 20 deepseek-harness pull requests took 10.2 s, one of 30 answered HTTP 504, and one of 61 HTTP 502. Every watch of a new list run was due at once, so the list of a user with about 30 bound pull requests failed as a whole and retried as a whole. Opening a Session whose change request the list already watched read nothing, so its panel waited up to one idle interval for a newer status.
+会话列表为每个已列出 Session 绑定的变更请求显示一个状态图标，此前为此读取每个变更请求的完整快照：最多 100 个检查 context、评审人、评审讨论、关联 issue 以及仓库的合并设置。注册表把同一个 forge 所有到期的变更请求合成一批，GitHub 提供方此前把一个主机的整批放进同一个 GraphQL 查询。GitHub 在处理一个请求超过 10 秒后终止它：包含 20 个 deepseek-harness pull request 的快照查询耗时 10.2 s，30 个的返回 HTTP 504，61 个的返回 HTTP 502。列表每次新的运行会让所有监听同时到期，所以绑定了约 30 个 pull request 的用户，列表会整批失败、整批重试。打开一个 Session 时，如果列表已经在监听它的变更请求，就不会触发任何读取，面板最长要等一个空闲间隔才有更新的状态。
 
-Other reads repeated without need. Change requests shared a fetch only when they became due in the same millisecond, so 14 list watches cost 30 queries an hour while they stayed aligned and 415 once they had drifted apart. Each time a Session's panel was shown again, the Host probed sign-in and looked the branch up again, and the client forced a second status read. Each saved viewed mark made every open changes view read all marks and all review threads again. A push or a `gh pr merge` by the agent started no status read.
+还有一些读取是不必要的重复。变更请求只有在同一毫秒到期时才共用一次读取，所以 14 个列表监听在保持对齐时每小时 30 个查询，错开之后是 415 个。每次重新显示 Session 的面板，Host 都重新检查登录状态、重新按分支查找，客户端还会强制再读一次状态。每保存一个已审阅标记，所有打开的变更视图都会重读全部标记和全部评审讨论。Agent 的推送或 `gh pr merge` 不会触发状态读取。
 
 ## Decision
 
-**Two levels of status.** A brief holds what a list shows: title, state, draft flag, mergeability, review decision, and combined check outcome. `ctx.forge.watchBrief` watches it; `ctx.forge.watch` watches the snapshot. A watched change request is polled for its snapshot while it has a snapshot watcher and for its brief otherwise. A snapshot holds a brief, so brief watchers receive every result. Providers read briefs through the optional `fetchBriefs`; the registry reads snapshots from a provider without it.
+**两个层级的状态。** 简报包含列表显示的内容：标题、状态、草稿标记、可合并性、评审结论与检查汇总结果。`ctx.forge.watchBrief` 监听简报；`ctx.forge.watch` 监听快照。被监听的变更请求在有快照监听方时轮询快照，否则轮询简报。快照包含简报，所以简报监听方能收到每一次结果。提供方通过可选的 `fetchBriefs` 读取简报；提供方没有该方法时，注册表从它读取快照。
 
-**GitHub brief query.** forge-github reads a brief from the pull request's own scalars and the `statusCheckRollup.state` of its head commit, 25 pull requests per query (`briefBatchSize`). Measured on deepseek-harness pull requests through `gh`, a query of 10 took 1.6 to 2.0 s, one of 25 took 2.5 to 3.4 s, and one of 50 took 2.9 to 6.8 s, at a rate-limit cost of 1 point each; 25 leaves a wider margin to GitHub's 10 seconds than 50 does. In a snapshot query the check contexts are the largest part: 174 of 186 KB and 1.4 of 3.8 s for 8 pull requests.
+**GitHub 简报查询。** forge-github 从 pull request 自身的标量字段和 head 提交的 `statusCheckRollup.state` 读出简报，每个查询 25 个 pull request（`briefBatchSize`）。通过 `gh` 在 deepseek-harness 的 pull request 上实测，10 个的查询用 1.6 至 2.0 s，25 个的用 2.5 至 3.4 s，50 个的用 2.9 至 6.8 s，速率配额各消耗 1 点；25 个比 50 个离 GitHub 的 10 秒上限更远。快照查询里检查 context 占比最大：8 个 pull request 时占 186 KB 中的 174 KB、3.8 s 中的 1.4 s。
 
-**GitHub snapshot queries of bounded size.** A Session can bind many pull requests, and its panel watches the snapshot of each. forge-github puts at most 8 pull requests of a host in one snapshot query (`snapshotBatchSize`): measured the same way, a query of 5 took 3.6 s, one of 8 took 4.4 to 6.3 s, and one of 10 took 5.8 s. Queries are sent one after another, because GitHub asks an account to send its requests serially. A query whose `gh` run fails, and one GitHub refuses, fails only its own pull requests.
+**大小有上限的 GitHub 快照查询。** 一个 Session 可以绑定多个 pull request，它的面板监听其中每一个的快照。forge-github 在一个快照查询里最多放同一主机的 8 个 pull request（`snapshotBatchSize`）：用同样的方式实测，5 个的查询用 3.6 s，8 个的用 4.4 至 6.3 s，10 个的用 5.8 s。查询依次发送，因为 GitHub 要求同一账号串行发送请求。某个查询的 `gh` 运行失败或被 GitHub 拒绝时，只有该查询内的 pull request 失败。
 
-**One provider call per query.** A provider may name `snapshotBatchSize` and `briefBatchSize` to the registry, and forge-github does. The registry then calls the provider once per that many due change requests of a host, one call after another, each within its own `fetchTimeoutMs`, and settles the watches of a call when it returns. A call that fails or outlives its deadline fails only its own change requests, and the results of earlier calls stay published. A provider that names no size, as forge-gitlab, is called once with every due change request of the forge.
+**每个查询一次提供方调用。** 提供方可以向注册表声明 `snapshotBatchSize` 与 `briefBatchSize`，forge-github 声明了这两项。这时注册表为同一主机每这么多个到期的变更请求调用提供方一次，依次调用，每次调用有自己的 `fetchTimeoutMs`，并在调用返回时结算它的监听。某次调用失败或超过时限时，只有它读取的变更请求失败，之前各次调用的结果保持已发布。没有声明大小的提供方（如 forge-gitlab）仍然一次调用读取该 forge 所有到期的变更请求。
 
-**One fetch in flight per forge and level.** A snapshot fetch for an open panel does not wait behind the brief fetch of a long list, and a host sees at most two status requests of one registry at a time.
+**每个 forge、每个层级同时只有一次读取。** 为打开的面板读取快照，不用排在长列表的简报读取后面；一个主机同时最多看到同一个注册表的两个状态请求。
 
-**Polls that share a fetch.** A fetch reads the due change requests of its forge and level, and also those past the midpoint of the wait after their latest status. Change requests that became due at different times therefore return to one fetch: the 14 list watches cost 30 queries an hour at the earlier intervals whether they were bound together, one after another, or had checks running for a while. A change request waits out the backoff after a failed read in full.
+**共用一次读取的轮询。** 一次读取除了读它的 forge 和层级上到期的变更请求，还读距上一次状态的等待已过半的变更请求。所以在不同时刻到期的变更请求会回到同一次读取里：14 个列表监听在此前的间隔下每小时 30 个查询，不论它们是同时绑定、逐个绑定，还是中途有检查运行过一阵。读取失败后的退避时间，变更请求会完整等完。
 
-**Intervals.** An open change request is polled every 15 seconds while its checks run and every 60 seconds otherwise (`activeIntervalMs`, `idleIntervalMs`), at both levels. A status that first reports an unknown mergeability earns one poll at the active interval; one that reports it again waits the idle interval, because 11 of 98 open pull requests measured, all drafts stacked on another pull request's branch, kept reporting it.
+**间隔。** 打开状态的变更请求在检查运行时每 15 秒轮询一次，否则每 60 秒一次（`activeIntervalMs`、`idleIntervalMs`），两个层级相同。状态第一次报告可合并性未知时，按活跃间隔再轮询一次；再次报告未知时等待空闲间隔，因为实测的 98 个打开的 pull request 里有 11 个一直报告未知，它们都是叠在另一个 pull request 分支上的草稿。
 
-**What the list already knows.** The list's run passes the state it stored for a change request as `known`. The registry times the first poll as it would after a read at `known.fetchedAt`, so a merged change request is not read again, and a run that follows another in the same process waits for the interval. Read times stay in memory; a state stored by an earlier process counts as read at the epoch.
+**列表已经知道的状态。** 列表的运行把它为变更请求存下的状态作为 `known` 传入。注册表按“在 `known.fetchedAt` 读过一次”来安排首次轮询，所以已合并的变更请求不再读取，同一进程里紧接着的下一次运行会等到间隔到期。读取时间只保存在内存中；更早的进程存下的状态按在纪元时刻读取处理。
 
-**A status newer than the latest one.** A snapshot watcher and `refresh` may pass `maxAgeMs`. The Session panel and the review page pass `statusMaxAgeMs` (10 seconds) when they start, so opening a Session reads its change requests at once unless they were just read; showing the panel again and focusing the window call the `revisit` Remote, which polls with the same bound, while the reader's refresh stays forced. The installed desktop apps of two peer products do the same: Codex refetches a thread's pull request when the thread mounts with data older than 15 seconds, and Claude prefetches a session's pull request when its row is pressed, with a freshness of 10 seconds.
+**比最近一次更新的状态。** 快照监听方和 `refresh` 都可以传入 `maxAgeMs`。会话面板和评审页开始时传入 `statusMaxAgeMs`（10 秒），所以打开 Session 会立即读取它的变更请求，除非刚刚读过；再次显示面板和窗口获得焦点时调用 `revisit` Remote，它按同样的上限轮询，读者手动刷新则仍然强制读取。两个同类产品已安装的桌面应用也是这样做的：Codex 在线程挂载且数据超过 15 秒时重新读取它的 pull request，Claude 在会话行被按下时预读它的 pull request，新鲜期为 10 秒。
 
-**Reads after the agent's commands.** After a push result, forge-session calls `ctx.forge.expectChange` for the visible change requests in the pushed repository: a watched one is polled at once and then at the active interval until a status reports running checks, for at most one idle interval. When a turn that had a tool result ends, forge-session refreshes the Session's visible change requests with the age of that result as `maxAgeMs`.
+**Agent 的命令之后的读取。** 收到推送结果后，forge-session 为被推送仓库里可见的变更请求调用 `ctx.forge.expectChange`：被监听的变更请求立即轮询，之后按活跃间隔轮询，直到状态报告检查正在运行为止，最长持续一个空闲间隔。有过工具结果的回合结束时，forge-session 刷新该 Session 可见的变更请求，以那个结果距今的时间作为 `maxAgeMs`。
 
-**Nothing read for a hidden page.** The client closes the panel streams, the list's state stream, and the review count stream once the page has been hidden for 30 seconds, and opens them again when it shows. The Host polls only while a stream is open, so it needs no report of the page's visibility, and it keeps polling while any tab of the page is visible.
+**不为隐藏的页面读取。** 页面隐藏满 30 秒后，客户端关闭面板流、列表的状态流和评审计数流，页面再次显示时重新打开。Host 只在有流打开时轮询，所以不需要页面上报可见性；只要页面有一个标签页可见，它就继续轮询。
 
-**Panel state kept between followers.** A Session's panel leaves its last state, snapshots, and branch lookup when its last follower leaves, and the next panel of that Session starts from them unless the Session moved to another directory. It repeats neither the sign-in probe of a host found ready nor the branch lookup of a Session that shows a change request; a status read refused as unauthenticated starts one probe.
+**在关注方之间保留面板状态。** Session 的面板在最后一个关注方离开时留下它最后的状态、快照和分支查找结果，该 Session 的下一个面板从它们开始，除非 Session 换到了其他目录。它不重复已确认就绪的托管平台的登录检查，也不重复已显示变更请求的 Session 的分支查找；状态读取被以未登录拒绝时会触发一次登录检查。
 
-**Viewed marks kept on the Host.** The Host keeps the viewed marks read for a change request by head commit, under the bounds of the kept review threads. A saved mark replaces the kept state of its file and leaves the kept threads, so a save costs the provider's write and no further read.
+**Host 保留已审阅标记。** Host 按 head 提交保留为变更请求读到的已审阅标记，受与所保留评审讨论相同的限制。保存一个标记会替换所保留的对应文件状态，并保留评审讨论，所以一次保存只需要提供方的那次写入，不再读取。
 
 ## Alternatives considered
 
-**Bounding snapshot queries only** keeps each query short, but a list of 61 pull requests then needs 8 queries and 38 s for fields the list never shows.
+**只限制快照查询的大小**能让每个查询足够短，但 61 个 pull request 的列表仍需要 8 个查询和 38 s，而读回的字段列表根本不显示。
 
-**A longer `fetchTimeoutMs` or concurrent snapshot queries** leave GitHub's processing time per query unchanged, and GitHub allows one account 60 s of GraphQL CPU time per 60 s.
+**调大 `fetchTimeoutMs` 或并发发送快照查询**不改变 GitHub 处理每个查询的时间，而且 GitHub 只允许一个账号每 60 s 使用 60 s 的 GraphQL CPU 时间。
 
-**REST with conditional requests** returns HTTP 304 without rate-limit cost through `gh`, but takes one `gh` process per pull request, about 1.2 s each, and carries no combined check state.
+**带条件请求的 REST** 经 `gh` 返回 HTTP 304 时不消耗速率配额，但每个 pull request 要启动一个 `gh` 进程，各约 1.2 s，而且没有检查汇总状态。
 
-**Webhooks** need a server that receives them; the Host is a local process that reads through the user's `gh`.
+**Webhook** 需要一个接收它的服务端；Host 是本地进程，通过用户自己的 `gh` 读取。
 
-**A `level` option on `watch`** would give one method two listener types; two methods keep each listener's update type exact.
+**给 `watch` 加 `level` 选项**会让一个方法有两种监听方类型；分成两个方法，每种监听方的更新类型都是确定的。
 
-**Storing read times** would save the first brief read after a Host restart only when the restart falls within one poll interval, at the cost of a change to the stored record.
+**存储读取时间**只有在 Host 重启恰好落在一个轮询间隔之内时，才能省下重启后的第一次简报读取，代价是改动已存记录。
 
-**A queue per host with a lane for user actions** would let a refresh pass a fetch in flight. The two levels already keep an open panel apart from the list, and a snapshot query takes 2 to 6 s, so the queue would save that much on a refresh at the cost of a second scheduler.
+**每个主机一个队列、用户操作单独一条通道**能让刷新越过正在进行的读取。两个层级已经把打开的面板和列表分开，一个快照查询耗时 2 至 6 s，所以这个队列在一次刷新上最多省下这么多时间，代价是第二套调度。
 
-**A random offset on each interval** spreads requests over time, which is the opposite of what the measured cost needs: it would separate change requests that one query reads together.
+**给每个间隔加随机偏移**会把请求在时间上摊开，这和实测的开销所需要的正相反：它会把一个查询本可以一起读的变更请求分开。
 
-**Pausing a host after a refused read** saves little: 14 change requests that were all refused as unauthenticated backed off together and cost 10 queries in an hour.
+**读取被拒绝后暂停整个主机**省不下多少：14 个全部被以未登录拒绝的变更请求一起退避，一小时只花 10 个查询。
 
-**A budget of one background query per interval** matters only past the size one fetch reads in time; 100 pull requests took two brief queries of 50 and 7.6 s.
+**每个间隔只发一个后台查询的预算**只在超出一次读取能及时读完的规模时才有意义；100 个 pull request 用了两个各 50 个的简报查询，共 7.6 s。
 
-**A faster cadence after a push**, 5 seconds for a minute as one peer product uses, needs two more settings; the active interval shows new checks at most about 10 seconds later.
+**推送之后用更快的节奏**（一个同类产品用 5 秒、持续一分钟）需要再加两个配置项；按活跃间隔，看到新检查最多晚约 10 秒。
 
 ## Consequences
 
-For the case measured, 14 open and 17 merged bound pull requests, a poll of the list is one request of about 1.7 s in place of one query of 31 snapshots, which GitHub answered with HTTP 504, and the merged ones are not read. At the 60-second idle interval that is 59 queries an hour while the page is visible, and none while it is hidden. A change request past the midpoint of its wait is read with any fetch of its lane, so one whose neighbor has running checks is read up to twice as often as its own interval asks; the number of queries does not grow with it. A brief reports GitHub's combined check state, while a snapshot with a complete check list derives its own from the newest run of each check; the two agreed for all 61 open pull requests measured, and nothing reconciles them when they differ. One snapshot query and the continuation pages of its pull requests share one deadline, so a pull request with many review threads can fail the up to 8 pull requests of its query. A viewed mark changed on the code host itself shows after `reviewRefreshMs` or the reader's refresh. A page that stays visible without a reader keeps polling.
+在实测的场景里（绑定了 14 个打开、17 个已合并的 pull request），列表的一次轮询是一个约 1.7 s 的请求，取代原来包含 31 个快照、被 GitHub 以 HTTP 504 拒绝的查询，已合并的不再读取。按 60 秒的空闲间隔，页面可见时每小时 59 个查询，隐藏时没有。等待已过半的变更请求会随它所在通道的任何一次读取一起读，所以相邻的变更请求有检查在运行时，它被读取的频率最高是自身间隔的两倍；查询个数不会因此增加。简报报告 GitHub 的检查汇总状态，检查列表完整的快照则根据每个检查的最新一次运行自行得出结果；实测的 61 个打开的 pull request 两者全部一致，不一致时没有机制去对齐。一个快照查询和它的 pull request 的续页共用一个时限，所以评审讨论很多的 pull request 可能让它所在查询的最多 8 个 pull request 一起失败。在代码托管平台上直接改动的已审阅标记，要等到 `reviewRefreshMs` 之后或读者刷新时才显示。一直可见但没有人看的页面会继续轮询。

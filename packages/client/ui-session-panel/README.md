@@ -1,175 +1,174 @@
 ---
-description: "The Session panel: a header toggle and a floating panel in the Chat View's aside whose sections other plugins register and the reader can reorder, with the built-in Environment section."
+description: "会话面板：会话标题栏开关与 Chat 视图侧边层中的悬浮面板，分栏由其他插件注册，用户可以调整顺序，并内置「环境」分栏。"
 kind: "package-reference"
 ---
 
 # @deepseek-ai/dsh-client-ui-session-panel
 
-English | [中文](README.zh.md)
 
-## Summary
+## 概述
 
-`dsh-client-ui-session-panel` adds a Session header toggle that shows or hides a floating panel of facts about the current Session. The panel lives in the Chat View: it docks beside the transcript, in the Chat View's end gutter or in the room the transcript leaves by moving into its start gutter, and where neither holds it opens over the transcript on request. The reader can drag its sections into another order. It draws section titles, leaves section content to the plugins that register sections, ships the Environment section, and provides the `sessionActivities` service, whose ongoing work the toggle shows.
+`dsh-client-ui-session-panel` 在会话标题栏加一个开关，用来显示或隐藏一块汇总当前会话信息的悬浮面板。面板只出现在 Chat 视图中：它停靠在正文旁，位置是 Chat 视图的末端留白，或者正文移入起始留白后让出的位置；两者都放不下时，按需浮在对话正文上方。用户可以拖动分栏调整顺序。面板只绘制分栏标题，分栏内容交给注册分栏的插件；本包内置「环境」分栏，并提供 `sessionActivities` 服务，开关显示其中进行中的工作。
 
-## Table of Contents
+## 目录
 
-- [Use this package](#use-this-package)
-- [Understand the implementation](#understand-the-implementation)
-- [Further Exploration](#further-exploration)
-- [Model Experience](#model-experience)
-- [Known Limitations and Deferred Work](#known-limitations-and-deferred-work)
-- [Dev Note](#dev-note)
+- [使用本包](#use-this-package)
+- [理解实现](#understand-the-implementation)
+- [进一步探索](#further-exploration)
+- [模型体验](#model-experience)
+- [已知限制与延期工作](#known-limitations-and-deferred-work)
+- [开发备注](#dev-note)
 
 -----
 
 <a id="use-this-package"></a>
-## Use this package
+## 使用本包
 
-The `@deepseek-ai/dsh-web-app` bundle loads this package by default. The toggle is the first Session header utility, before sharing and the schedule catalog. It is an icon button with the panel name and any [work on the Session island](#session-island) as its accessible name, a tooltip that says whether a press shows or hides the panel, shown after 500ms of hover or at once on keyboard focus, and `aria-expanded` for whether the panel shows.
+`@deepseek-ai/dsh-web-app` 套件默认加载本包。开关是会话标题栏的第一个工具按钮，位于共享和计划任务目录之前。它是图标按钮：无障碍名称由面板名称和[会话岛上的运行中工作](#session-island)组成，提示文字说明按下后是显示还是隐藏面板（悬停 500ms 后显示，键盘聚焦时立即显示），`aria-expanded` 表示面板当前是否显示。
 
 <a id="docking"></a>
-### Docking and the overlay
+### 停靠与浮层
 
-The panel docks while the gutter between the transcript column and the Chat frame's end edge is at least 348px: 40px clear of the column and its width handle, the panel's 300px minimum width, and an 8px edge margin. Docked, it is 300–360px wide, 8px from the end edge, starts 12px below the header, stops above the composer stack, and scrolls inside itself in a reserved scrollbar column 2px from its end edge, so its content keeps one width whether or not it scrolls. Pressing the toggle then flips one docking preference that every Session shares and that persists in `localStorage` under `dsh.sessionPanel.pinned`; the panel docks by default.
+正文列到 Chat 外框末端边缘的留白不少于 348px 时，面板停靠：与正文列及其宽度手柄保持 40px 间距，面板最小宽度 300px，外加 8px 边距。停靠时面板宽 300–360px，距末端边缘 8px，位于标题栏下方 12px，止于输入框区域上方，内容在面板内滚动，并为滚动条在距面板末端边缘 2px 处预留一列，因此无论是否滚动，内容宽度都不变。此时按开关会切换所有会话共用的停靠偏好，偏好存放在 `localStorage` 的 `dsh.sessionPanel.pinned` 中；默认停靠。
 
-Where the gutter is narrower than 348px, the Conversation body moves the transcript column and the composer toward the start edge, at their own widths, until the gutter is 348px, and the panel docks in it at its 300px minimum width ([end reserve](../ui-conversation/README.md#end-reserve)). The body moves them only while the docking preference is on, and only as far as leaves 32px before the column: with the default transcript width that takes a Chat frame about 1068px wide, and a transcript dragged wider takes a wider frame. Turning the docking preference off from the toggle centers the transcript again. An embedded Chat View, such as a side conversation, never moves its transcript.
+留白窄于 348px 时，Conversation 主体把正文列和输入框向起始边缘移动，两者宽度不变，直到留白达到 348px，面板以 300px 的最小宽度停靠在其中（[末端预留](../ui-conversation/README.md#end-reserve)）。主体只在停靠偏好开启时移动它们，并且移动后正文列之前至少保留 32px：默认正文宽度下，这要求 Chat 外框约 1068px 宽；正文拖得更宽时需要更宽的外框。用开关关闭停靠偏好后，正文恢复居中。嵌入的 Chat 视图（例如侧边对话）始终不移动正文。
 
-A press that shows or hides the panel, on the toggle or outside an overlay, plays one motion: the panel slides the 8px between it and the end edge, from that edge or to it, and fades, and the transcript and the composer move into or out of the panel's room over the same 160ms and the same curve, `cubic-bezier(0.4, 0, 0.2, 1)`. A hidden panel stays in the page until its exit ends and takes no presses meanwhile. The panel and the transcript change at once, without that motion, when the room to dock changes: on a switch to another Session, on a reload, while the window resizes, and while the transcript width is dragged. Nothing plays for a reader whose system asks for reduced motion.
+用户的一次按下让面板显示或隐藏时（按开关，或在浮层外按下），面板和正文做同一个动作：面板从末端边缘滑过它与边缘之间的 8px 并淡入，或滑回末端边缘并淡出；正文和输入框在同样的 160ms 内、按同一条曲线 `cubic-bezier(0.4, 0, 0.2, 1)` 移入或移出面板的位置。被隐藏的面板在退出动画结束前留在页面里，期间不响应按下。停靠空间发生变化时，面板和正文立即变化，不做这个动作：切换到另一个会话、刷新页面、缩放窗口，以及拖动正文宽度时都是如此。系统要求减少动态效果时不播放任何动画。
 
-Where the start gutter cannot give that room, the docked panel hides, so it never covers the transcript. This includes a narrow window, an expanded right sidebar, and a dragged-wide transcript column. Pressing the toggle then opens the panel over the transcript with the prominent elevation, 280px wide so it covers less of the transcript than the docked panel takes beside it, 8px from the end edge, above the composer stack and not covering it. The overlay closes from the toggle, on Escape, and on a pointer press outside the panel, the toggle, and any open menu, such as a row's context menu; Escape returns focus to the toggle when focus was inside the panel. A modal above the page, an input method composing text, and a handler that already took the key, such as an open menu's, keep Escape; otherwise the overlay takes it first, so with the overlay open the first Escape from the composer closes the overlay and does not count toward stopping a running turn. Closing it does not change the docking preference. At most one Session's overlay is open; it closes once the panel has room to dock and once no Chat View shows the Session, as after switching to another Session or View, and switching back does not reopen it. When the panel hides while focus is inside it, focus moves to the toggle.
+起始留白给不出这段位置时，停靠面板隐藏，保证不遮挡正文。窗口变窄、展开右侧栏、把正文列拖宽都会如此。此时按开关，面板以更强的阴影浮在正文上方，宽 280px，比停靠时窄，以少遮挡正文，距末端边缘 8px，位于输入框区域之上，且不遮挡输入框。浮层可以用开关关闭，也会在按 Esc 时，或在面板、开关和任何已打开的菜单（例如行的上下文菜单）之外按下指针时关闭；焦点原本在面板内时，按 Esc 后焦点回到开关。页面上方有模态框、输入法正在组字，或已有处理程序（例如打开的菜单）接手了这次按键时，Esc 不归浮层；其余情况由浮层先处理，因此浮层打开时，在输入框按下的第一次 Esc 只关闭浮层，不计入停止当前轮次的连按。关闭浮层不改变停靠偏好。同一时间最多一个会话的浮层处于打开状态；面板有位置可以停靠时，以及没有 Chat 视图再显示该会话时（例如切到其他会话或其他视图），浮层都会关闭，切回来也不会重新打开。面板隐藏时如果焦点在面板内，焦点移到开关。
 
-Other Views, such as the trajectory View, show no panel. While no Chat View shows the Session, the toggle is unavailable: it stays in the header, dimmed, and its tooltip asks to switch to the Chat view.
+轨迹等其他视图不显示面板。没有 Chat 视图显示该会话时，开关不可用：它留在标题栏中并变淡，悬停提示请用户切换到「对话」视图。
 
 <a id="section-order"></a>
-### Section order
+### 分栏顺序
 
-Environment always shows first. The other sections show in ascending `order` until the reader arranges them. The title row of each of those sections is a drag source: over it the pointer is a grab cursor and a drag handle shows at the row's end, in the column of the rows' More buttons. The handle is a mark, not a control, and takes no room in the row: the title's trailing content, such as a count, runs to the row's end. The row's end shows one of the two: the trailing content at rest, and the handle in its place while the pointer is over the title row and during a drag. Dragging the row dims its section, and the section under the pointer shows a 2px line on its top or bottom edge, whichever half the pointer is over; a drop moves the dragged section there. Over Environment the line is always on its bottom edge, since a section lands after it. Environment's title row is no drag source and has no handle. While only one other section shows, its title row offers no drag either, with no grab cursor and no handle, since the only place it could land is the place it has.
+「环境」始终排在第一。用户调整之前，其余分栏按 `order` 升序显示。这些分栏的标题行都可以拖动：指针移到标题行上时变为抓手，行末出现拖动图标，位于各行「更多」按钮所在的那一列。图标只是标记，不是控件，也不占用标题行的空间：标题行末尾的内容（例如计数）一直排到行末。行末只显示两者之一：平时显示末尾的内容；指针位于标题行上以及拖动期间，图标取而代之。拖动标题行时，该分栏变淡，指针下方的分栏在上边缘或下边缘显示一条 2px 的线，取决于指针位于它的上半还是下半；松开后被拖动的分栏移到那里。指针在「环境」上方时，线始终在它的下边缘，因为分栏只能落在它之后。「环境」的标题行不能拖动，也没有拖动图标。除它之外只显示一个分栏时，那个分栏的标题行同样不提供拖动，没有抓手指针，也没有拖动图标，因为它唯一能落的位置就是现在的位置。
 
-The order is one preference for every Session, persisted in the browser's `localStorage` under `dsh.sessionPanel.sectionOrder` as a JSON array of the ids of every live section, including the ones with nothing to show. It belongs to the page's origin: another browser, another profile, or a Web server on another host or port starts from the registered order, and nothing sends the order to the Host. A section registered after the reader arranged the others follows the section it follows in the registered order.
+顺序是所有会话共用的一个偏好，保存在浏览器的 `localStorage` 中，键为 `dsh.sessionPanel.sectionOrder`，值是全部有效分栏（包括当前没有内容的分栏）的 id 组成的 JSON 数组。它属于页面所在的源：换一个浏览器、换一个浏览器配置，或访问另一个主机或端口上的 Web 服务，都从注册顺序开始；顺序不会发送到 Host。用户调整之后才注册的分栏，排在按注册顺序位于它前面的那个分栏之后。
 
 <a id="contribute-a-section"></a>
-### Contribute a section
+### 贡献分栏
 
-A section is one `conversation.session.panel.section` list registration: `id` addresses it, `order` sorts it ascending until the reader [arranges the sections](#section-order), and the required `label` is its title, which the panel draws in the active locale. The section component receives `presentation` (`docked` or `overlay`) and `dismissOverlay()` as owner props; it renders its body and renders nothing when it has nothing to show, which hides its title too. Register trailing title content, such as a count, in the keyed `conversation.session.panel.section.actions` slot under the section's `id`; in every section but Environment the [drag handle](#section-order) shows in its place while the title row is hovered, so it holds what the reader reads, not a control they press. A section without a label is reported to the console and not shown. The shipped sections are Environment (`order: 0`), Change requests from the [forge bundle](../../experimental/client-ui-forge/README.md) (`100`), [Subagents](../ui-subagent/README.md) (`200`), Side conversations from the experimental [side conversation plugin](../../experimental/client-ui-sidechat/README.md) (`220`), [Shared tasks](../ui-agent-team/README.md) (`250`), and [Background jobs](../ui-jobs/README.md) (`300`).
+一个分栏是 `conversation.session.panel.section` 列表里的一次注册：`id` 用于寻址，`order` 在用户[调整分栏顺序](#section-order)之前决定升序排列，必填的 `label` 是标题，面板按当前语言绘制。分栏组件通过 owner props 收到 `presentation`（`docked` 或 `overlay`）和 `dismissOverlay()`；它负责渲染正文，没有内容时什么都不渲染，标题随之隐藏。标题尾部的内容（例如计数）注册到以分栏 `id` 为键的 keyed slot `conversation.session.panel.section.actions`；除「环境」外，悬停标题行时由[拖动图标](#section-order)取而代之显示，因此这里放供阅读的内容，不放需要点击的控件。缺少 label 的分栏会报告到控制台，并且不显示。内置的分栏依次是「环境」（`order: 0`）、[forge 套件](../../experimental/client-ui-forge/README.md)的「变更请求」（`100`）、[「子智能体」](../ui-subagent/README.md)（`200`）、实验性[侧栏对话插件](../../experimental/client-ui-sidechat/README.md)的「侧栏对话」（`220`）、[「共享任务」](../ui-agent-team/README.md)（`250`）和[「后台任务」](../ui-jobs/README.md)（`300`）。
 
-Plugins share a title by registering rows in a section owner's row slot. The built-in Environment section (`id: 'environment'`, `order: 0`) declares `conversation.session.panel.environment.row`, whose rows receive the same owner props as a section; its `project` row (`order: 0`) shows the Session's working folder: the current directory from the `workingDirectory` projection, or, before the projection arrives or when it records none, the directory the Session was created in, then the directory of the Workspace that lists the Session. The row shows the folder name followed by its parent folder in tertiary ink, which clips with an ellipsis; its tooltip, shown after 500ms of hover, names the working folder and gives the full path. Both abbreviate the Host home to `~`. Right-clicking the row or pressing its More button opens the shared `directory` context menu. The forge bundle adds its checkout and local changes rows at orders 20 and 30. A plugin that owns a shared section declares its own row slot the same way.
+多个插件共用一个标题时，把行注册到分栏拥有者的行 slot 中。内置「环境」分栏（`id: 'environment'`，`order: 0`）声明 `conversation.session.panel.environment.row`，其中的行与分栏收到相同的 owner props；其 `project` 行（`order: 0`）显示会话的工作目录：`workingDirectory` 投影记录的当前目录；投影尚未送达或没有记录时，依次取会话创建时所在的目录、列出本会话的工作区目录。该行先显示目录名，再以三级文字色显示父目录，放不下时以省略号截断；悬停 500ms 后出现的提示写明工作目录并给出完整路径。两处都把宿主家目录缩写为 `~`。右键该行或点其「更多」按钮会打开共享的 `directory` 上下文菜单。forge 套件在 order 20 与 30 处添加检出行与本地变更行。拥有共享分栏的插件用同样方式声明自己的行 slot。
 
 <a id="session-island"></a>
-### The Session island
+### 会话岛
 
-The island is the part of the toggle that speaks for running work, named after Apple's Dynamic Island because it carries the same idea: only work that is ongoing now puts itself there, never a status, a finished result, or an item that waits for the reader.
+会话岛是开关上说出运行中工作的那部分，名字取自 Apple 的「灵动岛」（Dynamic Island），意思相同：只有此刻正在进行的工作才会出现在这里，状态、已经结束的结果和等待读者处理的条目都不属于它。
 
-A plugin reports a Session's work through the `sessionActivities` service, which this package provides. `ctx.sessionActivities.registerSource(source)` registers one kind of work and returns the disposer the caller holds in its own `ctx.effect`; an `id` that is already registered throws. A plugin with other contributions registers inside `ctx.inject(['sessionActivities'], ...)`, so those do not wait for the panel. A source has an `id`, `title()`, which returns the name of the work in the active locale, such as “Subagents”, and `observe(sessionId)`. Its decorative 16px glyph registers separately in the keyed `conversation.session.panel.activity.icon` slot under `key: id`, so no React component crosses the service boundary. `observe` returns an `ObservableSnapshot<readonly SessionActivity[]>` carrying the Session's complete current list of activities. The service calls `observe` once per Session whose toggle is mounted, subscribes to the returned snapshot, and unsubscribes when the last toggle of that Session unmounts or the source leaves, so a source keeps data live, such as a roster stream, only while subscribed. An activity is an `id` within its source and a `status`:
+插件通过本包提供的 `sessionActivities` 服务上报 Session 的工作。`ctx.sessionActivities.registerSource(source)` 注册一类工作，并返回由调用方放进自己的 `ctx.effect` 的释放函数；`id` 已被注册时抛出错误。还有其他贡献的插件在 `ctx.inject(['sessionActivities'], ...)` 里注册，这样其他贡献不必等待面板。一个来源包含 `id`、返回这类工作在当前语言下名称（例如「子智能体」）的 `title()`，以及 `observe(sessionId)`。它所用的 16px 装饰图标单独注册到 keyed 插槽 `conversation.session.panel.activity.icon`（`key` 等于 `id`），避免 React 组件跨服务边界传递。`observe` 返回一个 `ObservableSnapshot<readonly SessionActivity[]>`，承载该 Session 当前完整的活动列表。服务为每个挂载了开关的 Session 调用一次 `observe` 并订阅返回的快照，在该 Session 的最后一个开关卸载或来源离开时取消订阅，因此来源只在被订阅期间保持数据（例如名册流）存活。一个活动由它在来源内的 `id` 和 `status` 组成：
 
-| Status | The activity |
+| 状态 | 活动 |
 |---|---|
-| `queued` | Is accepted and waits for something before it runs |
-| `running` | Is at work now |
-| `stopping` | Was asked to end and still winds down |
-| `done` | Ended without a failure of its own, by finishing or on request |
-| `failed` | Ended in a failure |
-| `inactive` | Is idle or not started: it neither runs nor waits to run |
+| `queued` | 已被接受，正在等待某个条件才开始运行 |
+| `running` | 正在运行 |
+| `stopping` | 已被要求结束，仍在收尾 |
+| `done` | 已结束且自身没有失败：自行完成，或应要求结束 |
+| `failed` | 以失败结束 |
+| `inactive` | 空闲或尚未开始：既不在运行，也不在等待运行 |
 
-The source owns its icon, its title, which activities it lists, and each one's status. The island counts the activities that are `running` or `stopping` and shows nothing of the others. A source whose work a section lists uses the section's `id`, which puts its part at that section's place in the reader's [section order](#section-order); the parts of other sources follow in registration order. A source that sets `uncounted` reports work without a number, such as a single process, and its part shows no count. [Subagents](../ui-subagent/README.md) and [Background jobs](../ui-jobs/README.md) register the shipped sources.
+图标、标题、列出哪些活动以及每个活动的状态由来源自己决定。会话岛只统计 `running` 或 `stopping` 的活动，其余活动不显示。工作由某个分栏列出的来源使用该分栏的 `id`，它的部分因此排在该分栏在用户[分栏顺序](#section-order)中的位置；其他来源的部分按注册顺序排在后面。设置了 `uncounted` 的来源上报没有数量可报的工作（例如单个进程），它的部分不显示数量。[子智能体](../ui-subagent/README.md)和[后台任务](../ui-jobs/README.md)注册了随包发布的来源。
 
-While any source has ongoing work, a glow in the label ink circles the toggle's border. While the panel is available and hidden, the island replaces the panel glyph with one part per source that has ongoing work: the source's icon and any count, with a divider between parts. A source whose work is ongoing alone shows its title between the two, except in a window narrower than 768px, so a part without a count can be its icon alone. An open panel lists that work itself, and an unavailable toggle outside a Chat View hides the island, so in both states the toggle keeps its glyph under the glow. The island keeps a collapsed part for a source with nothing ongoing, so its stylesheet moves every change: the toggle widens or narrows, the parts that stay slide to their new places, and a count that changed lands enlarged and springs back. With reduced motion the changes are immediate and the border rests. The toggle's accessible name carries every title and count, such as “Session panel Subagents 3, Background jobs 2”. The toggle draws no other marks.
+只要有来源存在进行中的工作，就有一段与文字同色的光晕沿开关的边框循环移动。面板可用且处于隐藏状态时，会话岛把面板图标换成若干部分：每个有进行中工作的来源占一部分，显示该来源的图标和数量（如有），各部分之间有分隔线。只有一个来源有进行中的工作时，图标和数量之间还显示它的标题；窗口宽度小于 768px 时不显示标题，因此没有数量的部分可能只剩图标。面板打开时本身就列着这些工作，而在 Chat 视图之外开关不可用时会话岛也隐藏，因此这两种状态下开关都在光晕下保持原图标。会话岛为没有进行中工作的来源保留一个收起的部分，因此所有变化都由样式表完成过渡：开关变宽或变窄，留下的部分滑到新位置，变化了的数量先放大再弹回原大小。系统设置为减少动态效果时，变化立即完成，边框保持静止。开关的无障碍名称包含每个标题和数量，例如「会话面板 子智能体 3，后台任务 2」。开关不绘制其他标记。
 
-Rows share one look without sharing a component. A section's component, or an Environment row entry, writes its row's markup and marks the parts, and the panel's stylesheet lays them out, so icon, text, and trailing areas line up across packages while each package owns what its row contains.
+各行共享同一外观，但不共享组件。分栏的组件或「环境」分栏的行条目自己写行的标记并标出各个部分，由面板的样式表统一排版，因此不同包的图标、文字与尾部区域对齐，而行里放什么由各包自己决定。
 
-| Mark | Part |
+| 标记 | 部分 |
 |---|---|
-| `data-session-panel-row` | The row: one 28px line. A row with an action or a menu highlights as a whole on hover and while one of its menus is open. |
-| `data-row-part="body"` | The icon and the text. A `<button>` body is the row's action, and its press area covers the whole row; the trailing part and the menu stay separate controls above it. Give the button an `aria-label` that starts with its visible text when that text does not describe the action. |
-| `data-row-part="icon"` | A 16px decorative glyph inside the body, in the row ink; mark it `aria-hidden`. |
-| `data-row-part="content"` | One line of text inside the body, clipped with an ellipsis. |
-| `data-row-part="lines"` | Inside the body of a two-line row, the wrapper of the content and the detail. |
-| `data-row-part="detail"` | A second line under the content, in smaller tertiary type clipped with an ellipsis, such as the consequence of a status or a command to run. The row grows to two lines: the icon stays beside the first, and the trailing part and the menu center on the row. |
-| `data-row-part="trailing"` | A value or control after the body. |
-| `data-row-part="menu"` | Row actions, such as a More button, in a 16px column whose center sits 14px from the row's end. A plain `button` there gets a 24px target and a tertiary glyph that darkens on hover without a fill, so it needs no tooltip of its own. They show on row hover, on focus inside the row, and while one has its menu open, and always without hover. |
+| `data-session-panel-row` | 行：占 28px 一行。带操作或菜单的行在悬停时以及其菜单打开期间整行高亮。 |
+| `data-row-part="body"` | 图标与文字。用 `<button>` 作为 body 时，它就是这一行的操作，点击区域覆盖整行；尾部区域与菜单仍是位于其上的独立控件。可见文字不足以说明操作时，给按钮一个以可见文字开头的 `aria-label`。 |
+| `data-row-part="icon"` | body 内的 16px 装饰图标，沿用行文字颜色；需标记 `aria-hidden`。 |
+| `data-row-part="content"` | body 内的单行文字，溢出时以省略号截断。 |
+| `data-row-part="lines"` | 两行的行里，body 内包住 content 与 detail 的容器。 |
+| `data-row-part="detail"` | content 下方的第二行，使用较小的三级文字并以省略号截断，例如某个状态的后果或要运行的命令。行变为两行：图标留在第一行旁，尾部区域与菜单在整行上居中。 |
+| `data-row-part="trailing"` | body 之后的数值或控件。 |
+| `data-row-part="menu"` | 行操作（例如「更多」按钮），位于 16px 宽的一列，中心距行末端 14px。其中的普通 `button` 有 24px 点击区和三级文字色图标，悬停时图标变深、没有底色，因此不需要自己的 tooltip。鼠标悬停在行上、焦点在行内或其菜单打开时显示，没有悬停能力的设备上始终显示。 |
 
-Leave out a part the row does not have: a `<button>` body or a menu part is what makes the row highlight. A menu part that renders nothing, such as a shared menu button whose target has no menu entries, counts as absent: it takes no room and the row does not highlight for it. Each rule for a part has the specificity of one class, so a row's own class adjusts it.
+行没有的部分就不要写：有 `<button>` body 或菜单部分的行才会高亮。没有渲染任何内容的菜单部分（例如目标没有菜单项时的共享菜单按钮）视同不存在：不占位置，行也不会因它高亮。每条针对某个部分的规则只有一个类的优先级，因此行自己的类可以调整它。
 
-A section whose list can grow long folds it. It shows the first five rows of the list, or of each group the list has, and then a fold control as the last row, which shows the rest or folds them again. A list folds only when that holds back two rows or more, since the control takes a row itself, and it orders its rows so that the ones it holds back are the least current. The plugin offers the control as the `conversation.session.panel.fold` Component Factory: `renderFactorySlot('conversation.session.panel.fold', { expanded, label, name, onToggle })` renders a row marked `data-session-panel-row="fold"` whose body is the button, in the 12px tertiary type of the section counts, with a 14px chevron in the icon column that points down while rows are held back and up once they all show. `label` is the visible text for the current state, such as “Show 14 more” or “Show less”, and `name` is the accessible name, which starts with `label` and names what the list holds. The section keeps the fold state and decides which rows show; a store declared on its registration keeps the choice while the panel is hidden.
+列表可能很长的分栏会把它收起：只显示列表（或列表里每个分组）的前五行，然后以收起控件作为最后一行，用来显示其余的行或再次收起。只有这样做能收起两行及以上时才收起，因为控件自己也占一行；列表按顺序排列，使被收起的是最不需要看的行。插件把这个控件作为 Component Factory `conversation.session.panel.fold` 提供：`renderFactorySlot('conversation.session.panel.fold', { expanded, label, name, onToggle })` 渲染一个标记为 `data-session-panel-row="fold"` 的行，body 就是按钮，使用分栏计数的 12px 三级文字，图标列里是 14px 的箭头，还有行被收起时朝下，全部显示后朝上。`label` 是当前状态的可见文字，例如「显示其余 14 个」或「收起」；`name` 是无障碍名称，以 `label` 开头并说明列表里是什么。收起状态由分栏保存，显示哪些行也由分栏决定；在注册上声明 store 可以让这个选择在面板隐藏期间保留。
 
-A row whose single line clips its name or leaves out its owner, state, or measures shows them in a hover card. The plugin offers the card's content as the `conversation.session.panel.details` Component Factory: wrap the row in a `HoverCard` and pass `renderFactorySlot('conversation.session.panel.details', { title, lines, status, facts })` as its `content`. Every prop is optional data. `title` is the row's full name, which wraps; leave it out when the name can run long, such as a command, and the row's own view shows it in full. `lines` are secondary lines such as the owner, each stopping after six lines. `status` is a `StateDot` state with its label. `facts` are measures on one line, at most one of each `kind`: `tokens` after a database icon and `duration` after a clock, each with its `label`. The details use the card's dark surface in both themes.
+单行显示会截断名称，或放不下负责人、状态、度量的行，把这些内容放进悬停卡片。插件把卡片内容作为 Component Factory `conversation.session.panel.details` 提供：用 `HoverCard` 包住行，并把 `renderFactorySlot('conversation.session.panel.details', { title, lines, status, facts })` 作为它的 `content`。所有属性都是可选的数据。`title` 是行的完整名称，可以换行；名称可能很长（例如命令）而行自己的视图会完整显示它时，不要传。`lines` 是负责人等次要文字行，每行最多显示六行。`status` 是 `StateDot` 的状态及其文字。`facts` 是排在一行里的度量，每种 `kind` 最多一个：`tokens` 前面是数据库图标，`duration` 前面是时钟图标，各带自己的 `label`。卡片内容在两种主题下都使用卡片的深色底面。
 
 -----
 
 <a id="understand-the-implementation"></a>
-## Understand the implementation
+## 理解实现
 
 <details>
-<summary>Implementation internals — click to expand</summary>
+<summary>实现内幕——点击展开</summary>
 
-The panel is the `conversation.chat.aside` occupant of [`dsh-client-ui-chat`](../ui-chat/README.md#scroll-ownership), so it renders only in Chat Views. The toggle and the panel are separate Slot entries that share one plugin-owned state: the persisted docking preference, the Session whose overlay is open, and whether each mounted panel and each Session has room to dock. The stylesheets decide that room. The aside layer publishes its end gutter as `--dsh-chat-aside-gutter`. On itself, the dock probe derives a registered 0px or 1px step, `--dsh-session-panel-reserve-room`. Its stylesheet makes the aside layer an inline-size query container and rounds the layer's width, `round(nearest, 100cqw, 1px)`, to match the whole-pixel scrollport width the body publishes. At rest the layer spans the frame's content width plus the end inset its negative margin reaches across; during the entrance and exit the frame widens by the padding that is leaving while that margin shrinks by the same amount. The layer's width is therefore the scrollport's `clientWidth` before DOM rounds it to a whole pixel, at rest and throughout the motion. From it the step subtracts the content width, the composer's side clearance, 16px, and the docking metrics (40px clear, 8px edge, 300px minimum width). This mirrors the body's `--dsh-chat-end-reserve-max` rather than publishing it down: as an inherited step on the Conversation body, every flip made Chromium recalculate the whole body subtree, transcript included. Only probes inside a main Conversation body declare the step; an embedded occurrence never makes room and keeps the registered initial 0px. Nothing else reads the step, and it does not inherit. The docked width and a zero-height dock probe derive from the gutter, the step, and those metrics. The probe is 1px wide while the gutter holds the panel at its minimum width, from 348px, or while the largest reserve covers that gutter, and 0 otherwise. The panel always renders the probe and attaches it through the injected `createProbeRef`, and the plugin observes only that element with a `ResizeObserver`: it hears the docking decision flip and nothing while the window resizes on one side of it, the transcript width is dragged, or the transcript grows. A probe has room from 1px of width, a Session has room while any of its probes does, and a Session without a probe shows no Chat View. The panel reads its own probe and the toggle its Session, and both decide the presentation with the same pure function, so the toggle's state never disagrees with the panel; opening, closing, or docking the panel renders nothing in the Chat View. Without `ResizeObserver` no probe gains room, and the panel shows only as an overlay. The aside layer also inherits the scrollport's composer and viewport heights.
+面板是 [`dsh-client-ui-chat`](../ui-chat/README.md#scroll-ownership) 中 `conversation.chat.aside` 的占位组件，因此只渲染在 Chat 视图中。开关与面板是两个独立的 Slot 条目，共享一份插件持有的状态：持久化的停靠偏好、打开了浮层的会话，以及每个已挂载的面板和每个会话是否有停靠空间。停靠空间由样式表决定。侧边层把末端留白发布为 `--dsh-chat-aside-gutter`。停靠探针在自身上推导出一个已注册的 0px 或 1px 阶跃值 `--dsh-session-panel-reserve-room`。它的样式表让侧边层成为 inline-size 查询容器，并把该层宽度取整到最近整像素，即 `round(nearest, 100cqw, 1px)`，与主体发布的整数像素滚动容器宽度一致。静止时侧边层的宽度是外框内容宽加上负外边距所伸过的末端内缩量；进入和退出动画期间，外框因内边距退出而变宽的量，正好等于该外边距收缩的量。因此无论在静止时还是整个动画期间，侧边层的宽度都是滚动容器经 DOM 取整为整像素之前的 `clientWidth`。阶跃值再从其中减去内容宽、输入区侧边间距、16px，以及停靠尺寸（间距 40px、边距 8px、最小宽度 300px）。这是对主体 `--dsh-chat-end-reserve-max` 的镜像计算，而不是由主体向下发布：当它是 Conversation 主体上的继承阶跃值时，每翻转一次都会让 Chromium 重算整个主体子树，包括 transcript。只有主 Conversation 主体的探针声明这个阶跃值；嵌入的实例永远不让位，保持注册的初始值 0px。没有其他读者读取这个阶跃值，它也不继承。停靠宽度和一个零高度的停靠探针由留白、阶跃值和这组尺寸推出。留白放得下最小宽度的面板（从 348px 起），或者最大预留覆盖这段留白时，探针宽 1px，否则宽度为 0。面板始终渲染探针，并通过注入的 `createProbeRef` 挂接它；插件只用 `ResizeObserver` 观察这一个元素，所以只在停靠判断翻转时收到通知，窗口在阈值同一侧缩放、拖动正文宽度或正文增长时都不会。探针宽度达到 1px 即有停靠空间；会话的任一探针有空间时该会话就有停靠空间，没有探针的会话表示没有 Chat 视图在显示它。面板读取自己的探针，开关读取所在会话，两者用同一个纯函数决定呈现方式，因此开关状态始终与面板一致；打开、关闭或停靠面板也不会让 Chat 视图重新渲染。没有 `ResizeObserver` 时任何探针都不会获得空间，面板只以浮层显示。侧边层还从滚动容器继承输入框区域与视口高度。
 
-While the docking preference is on, the probe carries `data-session-panel-reserve`, and a `:has()` rule in the panel's stylesheet sets `--dsh-chat-end-reserve` to 348px on the Conversation body, which then pads its scrollport's end by the missing gutter ([end reserve](../ui-conversation/README.md#end-reserve)). The probe's second term derives the largest reserve, not the padding, so its answer is the same before and after the transcript moves: the room the transcript makes never changes the decision that asked for it.
+停靠偏好开启时，探针带有 `data-session-panel-reserve`，面板样式表中的一条 `:has()` 规则据此在 Conversation 主体上把 `--dsh-chat-end-reserve` 设为 348px，主体随即按所缺的留白给滚动容器的末端加上内边距（[末端预留](../ui-conversation/README.md#end-reserve)）。探针的第二项推导的是最大预留而不是内边距，因此正文移动前后它的结果相同：正文让出的位置不会反过来改变提出让位的那项判断。
 
-The panel compares what it showed at its last render with what it shows now. When that changes while its room to dock stayed the same, a press caused it: the panel marks itself with `data-session-panel-motion` (`enter` or `exit`) and its probe with `data-session-panel-moving` until the panel's animation ends, and for as long the Conversation scrollport and the Chat aside layer, each watching the probe inside its own subtree with `:has()`, move the transcript into or out of the panel's room over the same time and curve. The moving mark publishes no duration or curve on the Conversation body: the reserve request that the same press sets or clears once, as the motion starts, is what changes the scrollport padding that then animates. A panel that mounts learns its room in its first frame, which is a change of room, so it shows without the entrance.
+面板把上一次渲染时显示的内容与现在比较。显示与否变了而停靠空间没变，就是用户的一次按下造成的：面板给自己加上 `data-session-panel-motion`（`enter` 或 `exit`），给探针加上 `data-session-panel-moving`，直到面板的动画结束；在此期间，Conversation 滚动容器与 Chat 侧边层各自用 `:has()` 观察自己子树内的探针，以相同的时长和曲线把 transcript 移入或移出面板所需的位置；移动标记不在 Conversation 主体上发布任何时长或曲线；同一次按下在动画开始时一次性设置或清除的预留请求，才会改变随后参与缓动的滚动容器内边距。面板挂载后在第一帧得知自己的停靠空间，这属于空间变化，因此它直接显示，不播放进入动画。
 
-The panel projects the section list's live registrations (`entriesOfSlot`, so a higher-priority registration with the same `id` replaces a shipped section) into `{ id, label }` rows and puts them in the reader's stored order, recomputed only when the ledger version, the locale revision, or that order changes. It renders each body below its title with `renderSlot(..., { only: id })`. CSS hides the section when its body renders nothing, even if an empty [list item root](../../../docs/subsystems/slots.md#list-item-roots) remains. Environment also hides when none of its rows renders content.
+面板把分栏列表的实时注册（`entriesOfSlot`，因此同 `id` 且优先级更高的注册会替换已发布的分栏）投影为 `{ id, label }` 行，并按用户保存的顺序排列，只在台账版本、语言版本或该顺序变化时重新计算。面板用 `renderSlot(..., { only: id })` 在各分栏标题下方渲染正文。正文未渲染任何内容时，即使还留有空的 [list 行根](../../../docs/subsystems/slots.md#list-item-roots)，CSS 也会隐藏整个分栏。「环境」分栏的所有行都未渲染内容时，该分栏也会隐藏。
 
-The `sessionActivities` service keeps the registered sources and, for each Session a toggle holds, the list last read from each source's snapshot. Holds are counted per Session, so several mounted toggles of one Session share one `observe` call and subscription per source, and a source that registers or leaves while a Session is held subscribes or unsubscribes itself only. The island's snapshot is derived from those lists when it is read and keeps its identity until a part's title or count changes, so a status change that leaves a count as it was repaints nothing.
+`sessionActivities` 服务保存已注册的来源，并为每个被开关保持的 Session 保存从各来源快照最近一次读出的列表。保持按 Session 计数，因此同一 Session 的多个已挂载开关对每个来源只共用一次 `observe` 调用与订阅；某个来源在 Session 被保持期间注册或离开时，只订阅或取消订阅它自己。会话岛的快照在读取时由这些列表推导，在某个部分的标题或数量变化之前保持同一引用，因此不改变数量的状态变化不会引起重绘。
 
-| File | Role |
+| 文件 | 作用 |
 |---|---|
-| [`src/client/index.ts`](src/client/index.ts) | Dictionaries, the `sessionActivities` service, the toggle, the panel, the Environment section, and the project row |
-| [`src/client/slots.ts`](src/client/slots.ts) | Slot declarations and component props |
-| [`src/client/visibility.ts`](src/client/visibility.ts) | Presentation, the shared visibility state, the dock probes, and each Session's room to dock |
-| [`src/client/sections.ts`](src/client/sections.ts) | Section roster projection, the reader's stored order with Environment held first, and the move that changes it |
-| [`src/client/SessionPanel.tsx`](src/client/SessionPanel.tsx) | The panel, its dock probe, its section titles with their drag reordering, and Escape handling |
-| [`src/client/SessionPanelToggle.tsx`](src/client/SessionPanelToggle.tsx) | The header toggle and the Session island's markup |
-| [`src/client/glow.ts`](src/client/glow.ts) | The border glow's rounded-rectangle track, resize remapping, and Web Animation controller |
-| [`src/client/activities.ts`](src/client/activities.ts) | The `sessionActivities` service and the Session island's state: each source's activities, observed for the Sessions whose toggle is mounted |
-| [`src/client/SessionPanel.module.css`](src/client/SessionPanel.module.css) | The panel's geometry, the dock probe, the request for the transcript's room, and the rules for marked rows |
-| [`src/client/ProjectRow.tsx`](src/client/ProjectRow.tsx) | The working folder row |
-| [`src/client/PanelFold.tsx`](src/client/PanelFold.tsx) | The fold control of a folded list, offered as a Component Factory |
-| [`src/client/PanelDetails.tsx`](src/client/PanelDetails.tsx) | The details in a row's hover card, offered as a Component Factory |
+| [`src/client/index.ts`](src/client/index.ts) | 字典、`sessionActivities` 服务、开关、面板、「环境」分栏与项目行 |
+| [`src/client/slots.ts`](src/client/slots.ts) | Slot 声明与组件 props |
+| [`src/client/visibility.ts`](src/client/visibility.ts) | 呈现方式、共享可见性状态、停靠探针与每个会话的停靠空间 |
+| [`src/client/sections.ts`](src/client/sections.ts) | 分栏名单投影、用户保存的顺序（「环境」固定第一），以及改变它的移动操作 |
+| [`src/client/SessionPanel.tsx`](src/client/SessionPanel.tsx) | 面板、停靠探针、分栏标题及其拖动排序，以及 Esc 处理 |
+| [`src/client/SessionPanelToggle.tsx`](src/client/SessionPanelToggle.tsx) | 标题栏开关与会话岛的标记 |
+| [`src/client/glow.ts`](src/client/glow.ts) | 边框光晕的圆角矩形轨迹、缩放重映射与 Web Animation 控制器 |
+| [`src/client/activities.ts`](src/client/activities.ts) | `sessionActivities` 服务与会话岛的状态：为挂载了开关的会话观察各来源的活动 |
+| [`src/client/SessionPanel.module.css`](src/client/SessionPanel.module.css) | 面板的几何、停靠探针、向正文申请位置的规则，以及带标记的行的样式规则 |
+| [`src/client/ProjectRow.tsx`](src/client/ProjectRow.tsx) | 工作目录行 |
+| [`src/client/PanelFold.tsx`](src/client/PanelFold.tsx) | 被收起列表的收起控件，以 Component Factory 提供 |
+| [`src/client/PanelDetails.tsx`](src/client/PanelDetails.tsx) | 行的悬停卡片里的详情，以 Component Factory 提供 |
 
 </details>
 
 -----
 
 <a id="further-exploration"></a>
-## Further Exploration
+## 进一步探索
 
-- [Web Client Slots](../../../docs/subsystems/slots.md) — list, keyed, and owner-prop semantics the sections rely on.
-- [`dsh-client-ui-chat`](../ui-chat/README.md#scroll-ownership) — the `conversation.chat.aside` layer and its `--dsh-chat-aside-gutter` property.
-- [`dsh-client-ui-conversation`](../ui-conversation/README.md#end-reserve) — the Session header utilities and the body's end reserve.
-- [`dsh-client-ui-primitives`](../ui-primitives/README.md#component-catalog) — `Button`, `Tooltip`, the icons, and the modal and composition guards.
+- [Web Client Slots](../../../docs/subsystems/slots.md)——分栏依赖的 list、keyed 与 owner props 语义。
+- [`dsh-client-ui-chat`](../ui-chat/README.md#scroll-ownership)——`conversation.chat.aside` 图层及其 `--dsh-chat-aside-gutter` 属性。
+- [`dsh-client-ui-conversation`](../ui-conversation/README.md#end-reserve)——会话标题栏工具区与主体的末端预留。
+- [`dsh-client-ui-primitives`](../ui-primitives/README.md#component-catalog)——`Button`、`Tooltip`、图标，以及模态层与输入法组合的判断。
 
 -----
 
 <a id="model-experience"></a>
-## Model Experience
+## 模型体验
 
-None, as this package renders facts the Client already holds for a human and touches no prompt, message, schema, stream, or tool result.
+无。本包为用户展示客户端已有的信息，不涉及任何 prompt、消息、schema、流或工具结果。
 
-#### KV Cache effect
+#### KV 缓存影响
 
-None; the package never assembles or sends provider requests.
+无；本包从不组装或发送模型请求。
 
-## Known Limitations and Deferred Work
+## 已知限制与延期工作
 
 <a id="known-limitations-and-deferred-work"></a>
 
-These limits define current package constraints, not a task backlog.
+以下限制定义的是当前包的约束，而非任务待办清单。
 
-- **Narrow frames overlay rather than dock** — the transcript keeps its width for the panel, so a Chat frame under about 1068px at the default transcript width, or a frame whose transcript was dragged wide, shows the panel only as the overlay.
-- **Embedded Chat Views make no room** — an embedded transcript follows its frame's width, so the panel docks there only in a gutter that holds it.
-- **No execution environment row** — the Client has no per-Session fact for the local machine, an SSH host, or the sandbox mode, so the Environment section names only the working folder.
-- **Sections cannot be hidden** — every live section shows; the reader can reorder sections but not hide one.
-- **Reordering needs a mouse** — dragging uses the browser's drag and drop, which a touch does not start, and the panel offers no keyboard way to reorder.
-- **The section order stays in one browser** — it is stored in `localStorage`, so it does not follow the reader to another browser or device.
-- **No switch back to Chat from other Views** — `dsh-client-ui-conversation` exposes no View selection to plugins, so the toggle in the trajectory View cannot select the Chat View for the user.
-- **An overlay shows in each Chat View of its Session** — every Chat View occurrence, main or embedded, renders the aside, so a Session shown in the main body and in an embedded Conversation at once shows its overlay in both.
+- **窄外框使用浮层而非停靠**——正文不会为面板变窄，因此默认正文宽度下 Chat 外框窄于约 1068px，或者正文被拖得很宽时，面板只以浮层显示。
+- **嵌入的 Chat 视图不让位**——嵌入的正文跟随外框宽度，因此面板在其中只在留白本身放得下时停靠。
+- **没有运行环境行**——客户端没有区分本机、SSH 主机或沙箱模式的会话级信息，因此「环境」分栏只显示工作目录。
+- **不能隐藏分栏**——所有有内容的分栏都会显示；用户可以调整分栏顺序，但不能隐藏某个分栏。
+- **调整顺序需要鼠标**——拖动使用浏览器的拖放，触摸不会触发拖放，面板也不提供用键盘调整顺序的方式。
+- **分栏顺序只保存在一个浏览器里**——它存放在 `localStorage` 中，不会随用户到另一个浏览器或设备。
+- **不能从其他视图切回 Chat**——`dsh-client-ui-conversation` 没有向插件开放视图选择，因此轨迹视图中的开关无法替用户切换到 Chat 视图。
+- **浮层会出现在其会话的每个 Chat 视图中**——每个 Chat 视图实例（主正文区或嵌入的）都会渲染侧边层，因此同一会话同时显示在主正文区和嵌入的对话中时，两处都会显示浮层。
 
 <a id="dev-note"></a>
-### Dev Note
+### 开发备注
 
 <details>
-<summary>Working context for maintainers — click to expand</summary>
+<summary>维护者工作语境——点击展开</summary>
 
-None.
+无。
 
 </details>

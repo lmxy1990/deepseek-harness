@@ -1,20 +1,19 @@
 ---
 kind: upgrade-guide
-description: "ForgeFailure.code gains rate-limited, which forge-github returns when GitHub refuses a read under its rate limit, so an exhaustive switch over the code no longer compiles."
+description: "ForgeFailure.code 新增 rate-limited，forge-github 在 GitHub 按限流拒绝读取时返回它，对该代码做穷尽 switch 的代码因此无法通过编译。"
 ---
 
-# `ForgeFailure.code` gains `rate-limited`
+# `ForgeFailure.code` 新增 `rate-limited`
 
-English | [中文](guide.zh.md)
 
-## Change
+## 变更
 
-`ForgeFailure['code']` from `@deepseek-ai/dsh-experimental-forge` adds `'rate-limited'`: the host refused the read under its rate limit, and reading again succeeds only after the limit resets. [forge-github](../../../../packages/experimental/forge-github/README.md#use-this-package) now returns it for a GraphQL `RATE_LIMITED` error, HTTP 429, or a message that names a primary or secondary rate limit, which it reported as `unavailable` before. Status polls, check reads, review reads, diffs, file reads, viewer lists, and descriptions can all carry it.
+`@deepseek-ai/dsh-experimental-forge` 的 `ForgeFailure['code']` 新增 `'rate-limited'`：托管平台按限流拒绝了读取，限额重置之后再读才会成功。[forge-github](../../../../packages/experimental/forge-github/README.md#use-this-package) 遇到 GraphQL `RATE_LIMITED` 错误、HTTP 429，或提到主限流、次级限流的消息时返回它，此前这些情况都报告为 `unavailable`。状态轮询、检查读取、评审读取、diff、文件读取、登录用户的列表与描述读取都可能返回它。
 
-A third-party plugin is affected when it switches exhaustively over `ForgeFailure['code']`, ending in `assertNever` or typing a `Record<ForgeFailure['code'], …>`, which then fails to compile, or when it treats every code other than the documented ones as impossible. A provider that never returns `rate-limited` keeps working unchanged.
+受影响的是对 `ForgeFailure['code']` 做穷尽 switch 的第三方插件：以 `assertNever` 结尾、或声明了 `Record<ForgeFailure['code'], …>` 的代码会编译失败；把文档列出的代码之外的值都当作不可能出现的代码也会受影响。从不返回 `rate-limited` 的提供方无需修改。
 
-## Migration
+## 迁移
 
-1. Search for `ForgeFailure['code']`, `failure.code`, and `assertNever(` over forge failures in your plugin, and add a `'rate-limited'` case to each exhaustive switch or record. Read it like `unavailable` when you have no rate-limit handling, or wait before reading again when you do.
-2. A provider that detects its host's rate limit may return `{ code: 'rate-limited', message }` from any read that resolves to `ForgeFailure`.
-3. Run your typecheck; it passes once every exhaustive switch names the new code.
+1. 在插件中搜索 `ForgeFailure['code']`、`failure.code`，以及针对 forge 失败的 `assertNever(`，给每个穷尽的 switch 或 record 加上 `'rate-limited'`。没有限流处理时按 `unavailable` 对待；有限流处理时，等一段时间再读取。
+2. 能识别主机限流的提供方，可以在任何返回 `ForgeFailure` 的读取中返回 `{ code: 'rate-limited', message }`。
+3. 运行类型检查；所有穷尽的 switch 都列出新代码后即可通过。

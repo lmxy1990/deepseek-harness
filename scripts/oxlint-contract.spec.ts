@@ -18,7 +18,7 @@ let repositoryRoot = ''
 let repositoryCopy: Promise<void> | undefined
 
 const copiedPathspecs = [
-  'tsconfig*.json', '.oxlintrc.json', '.oxlintrc.staged.json', 'package.json', 'lefthook.yml',
+  'tsconfig*.json', '.oxlintrc.json', '.oxlintrc.staged.json', 'package.json',
   'apps', 'native', 'packages', 'python', 'scripts', 'vendor', 'website',
 ]
 // Keeps more copies queued than libuv's four default file-system threads run at once.
@@ -41,7 +41,7 @@ function listGitFiles(option: '--cached' | '--deleted'): string[] {
 async function copyRepositorySources(target: string): Promise<void> {
   const deleted = new Set(listGitFiles('--deleted'))
   const paths = listGitFiles('--cached').filter(path =>
-    !deleted.has(path) && (/\.(?:json|[cm]?[jt]sx?)$/u.test(path) || path.endsWith('lefthook.yml')))
+    !deleted.has(path) && /\.(?:json|[cm]?[jt]sx?)$/u.test(path))
   for (const directory of new Set(paths.map(path => dirname(path)))) {
     await mkdir(join(target, directory), { recursive: true })
   }
@@ -279,7 +279,7 @@ export const longProbe = 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 +
     expect(result.status, normalizedOutput(result)).toBe(0)
   }, 90_000)
 
-  it('keeps repository lint workflows Oxlint-only', async () => {
+  it('keeps repository lint commands Oxlint-only', async () => {
     const packageJson: unknown = JSON.parse(await readFile(join(repositoryRoot, 'package.json'), 'utf8'))
     if (!isRecord(packageJson) || !isRecord(packageJson.scripts) || !isRecord(packageJson.devDependencies)) {
       throw new Error('package.json must contain scripts and devDependencies objects')
@@ -293,10 +293,6 @@ export const longProbe = 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 +
     expect(packageJson.devDependencies).not.toHaveProperty('@typescript-eslint/parser')
     expect(existsSync(join(sourceRepositoryRoot, 'eslint.format.config.mjs'))).toBe(false)
 
-    const lefthook = await readFile(join(repositoryRoot, 'lefthook.yml'), 'utf8')
-    expect(lefthook).toContain('scripts/run-oxlint.ts --config .oxlintrc.staged.json --fix')
-    expect(lefthook).not.toContain('node_modules/.bin/eslint')
-    expect(lefthook).not.toContain('eslint.format.config.mjs')
   })
 
   it('reports an unused suppression', async () => {
@@ -398,17 +394,6 @@ export function unrelatedRead(): void {
         rm(configPath, { force: true }),
       ])
     }
-  }, 90_000)
-
-  it('accepts an ignored-only staged selection', () => {
-    const result = runOxlint([
-      '--fix',
-      '--no-error-on-unmatched-pattern',
-      'scripts/install-lefthook.mjs',
-    ])
-
-    expect(result.error).toBeUndefined()
-    expect(result.status, normalizedOutput(result)).toBe(0)
   }, 90_000)
 
   it('keeps staged validation project-free while preserving source rules', async () => {

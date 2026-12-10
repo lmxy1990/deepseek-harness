@@ -1,21 +1,20 @@
-# Agent Note: Event-triggered automation tasks
+# Agent Note: 事件触发的自动化任务
 
 Status: proposed
 
-English | [中文](2026-10-29-event-triggered-automation-tasks.zh.md)
 
-## Problem
+## 问题
 
-Automation tasks run only on time rules today. The Host stores each rule, and every due time queues the task's instruction as a follow-up message in the task's original Session ([Host-owned scheduled messages](../../implemented/architecture/2026-09-16-host-schedule-storage.md)); the model creates and edits tasks through preset-scoped tools ([Preset-scoped Schedule tools](../../implemented/architecture/2026-09-24-preset-scoped-schedule-tools.md)). Work that should start when something else changes, such as a pull request's checks failing, a reviewer requesting changes, or a message arriving, cannot be expressed as a task, so users check those sources by hand across Sessions.
+目前自动化任务只能按时间规则运行。Host 保存每条规则，每到一个到期时间，就把任务的指令作为一条后续消息排进任务的原会话（[Host 拥有的定时消息](../../implemented/architecture/2026-09-16-host-schedule-storage.md)）；模型通过按 preset 提供的工具创建和修改任务（[按 preset 提供的 Schedule 工具](../../implemented/architecture/2026-09-24-preset-scoped-schedule-tools.md)）。有些工作应当在别处发生变化时开始，例如 PR（Pull Request）的检查失败、评审人要求修改、收到一条消息，这些都无法建成任务，用户只能在多个会话之间手动查看这些来源。
 
-Reacting to changes brings two problems that time rules do not have.
+响应变化会带来两个时间规则没有的问题。
 
-- **Cost and noise.** Most observations of a source contain nothing worth a model turn. If every observation reaches the model and silence depends on the model replying with a marker, each poll costs a full turn, and a model that holds a messaging tool reports "nothing new" anyway.
-- **Untrusted input.** Event content is written by other people: comments, reviews, messages. A turn started by that content runs with the permissions of the Session it reaches, so the content must reach the model apart from the user's instruction, and the Session's sandbox and approval settings must still apply.
+- **成本和噪音。** 对来源的大多数观察里，没有值得花一个模型轮次处理的内容。如果每次观察都交给模型，并依靠模型回复一个标记来保持安静，每次轮询都要花一个完整轮次；手里有发消息工具的模型仍然会报告“没有新情况”。
+- **不可信的输入。** 事件内容由其他人写成：评论、评审、消息。由这类内容启动的轮次按其所在会话的权限运行，因此这类内容必须与用户的指令分开交给模型，会话的沙箱和审批设置也必须照常生效。
 
-## Proposal
+## 提案
 
-An automation task becomes an instruction, a source with parameters, and a Session mode. Time is one source among several, so a scheduled task is an automation task whose source is time. Each observation passes three layers, and only the last one calls a model: a source event passes the trigger's filter and becomes a candidate, and the candidate is delivered to the task's target Session, where the model runs the instruction against it. Every source takes the same path after the trigger. This partially supersedes the two notes linked above: tasks stop being bound to their original Session, and task records stop meaning inbox delivery only.
+自动化任务改为由指令、带参数的来源和会话模式组成。时间是多种来源中的一种，因此定时任务就是来源为时间的自动化任务。每次观察依次经过三层，只有最后一层调用模型：来源事件经过触发器过滤成为候选事件（candidate），候选事件投递到任务的目标会话，由模型在该会话中针对它执行指令。所有来源在触发器之后走同一条路径。本提案部分取代上面链接的两篇笔记：任务不再绑定原会话，任务记录也不再只表示收件箱投递。
 
 ```mermaid
 flowchart TD
@@ -30,97 +29,97 @@ flowchart TD
   Trig -- candidate --> Exec
 ```
 
-| Layer | Decides | Model call | Output |
+| 层 | 判断什么 | 是否调用模型 | 输出 |
 |---|---|---|---|
-| Source provider | What changed in the source | No | Events |
-| Event trigger | Whether the change matters to this task | No | A run record; a candidate or nothing |
-| Agent | What the instruction requires for this candidate | Only for delivered candidates | The turn's work and reply in the target Session |
+| 来源提供方（source provider） | 来源里发生了什么变化 | 否 | 事件 |
+| 事件触发器（event trigger） | 这个变化与本任务是否相关 | 否 | 一条运行记录；一个候选事件，或者没有 |
+| agent（智能体） | 对这个候选事件，指令要求做什么 | 只对已投递的候选事件 | 该轮次在目标会话中完成的工作和回复 |
 
-### Layers
+### 分层
 
-**Source providers** are code, packaged as plugins; they provide event sources and are unrelated to model, SSH, or credential providers. A provider owns one kind of source: it polls or subscribes, reports changes as events with a subject, a one-line summary, detail, and links, and declares the JSON schema of the parameters a task can set. One provider serves every task of its kind. Time is the first provider, and today's schedule rules become its parameters. Any installed plugin can register a provider, including one written in Creator mode; a task can name only a registered provider.
+**来源提供方**是代码，以插件形式提供；它们提供事件来源，与模型、SSH 或凭据的提供方无关。一个来源提供方负责一类来源：它轮询或订阅来源，把变化报告为事件（包含对象、一行摘要、详细内容和链接），并声明任务可设置参数的 JSON schema。同类的所有任务共用同一个来源提供方。时间是第一个来源提供方，现有的定时规则成为它的参数。任何已安装的插件都可以注册来源提供方，包括在创造模式中写出的插件；任务只能指定已注册的来源提供方。
 
-**The event trigger** is shared code, registered per source kind and version; each task holds only its parameters and the source state it last observed. For each observation it compares the new state with the stored one, and an observation without a change only updates the last-checked time. A check that turns from passing to failing is a change, a check that stays failing is not, and a pass followed by a new failure is a change again. For a change, the trigger matches the task's conditions, which are parameter fields such as conclusion is failure, author is the user, or commenter is not a bot; merges changes to the same subject inside the provider's merge window, so one push that fails three checks becomes one event; stores the new state with the task; and either delivers a candidate to the Session or drops the change. Each change and each failure writes a run record, listed in the task's Records tab next to today's delivery records: candidate delivered, filtered with its reason, or failed. Consecutive failures with the same cause share one record with a count. Delivery ends the trigger's work: it does not wait for the turn or read a receipt. One queue per task orders its evaluations.
+**事件触发器**是共享的代码，按来源类型和版本注册；每个任务只保存自己的参数和上次观察到的来源状态。每次观察时，它把新状态与保存的状态比较；没有变化的观察只更新最近检查时间。检查从通过变为失败算一次变化，持续失败不算，通过之后再次失败又算一次变化。对一次变化，触发器先匹配任务的条件（参数中的字段，例如结论为失败、作者是用户本人、评论者不是 bot），再在来源提供方的合并窗口内合并同一对象的多次变化（一次推送导致三项检查失败，只算一个事件），然后把新状态和任务一起保存，向会话投递一个候选事件，或者丢弃这次变化。每次变化和每次失败都写一条运行记录，列在任务的运行记录页签中，与现有的投递记录并列：已投递候选事件、已过滤（附原因）或失败。同一原因的连续失败共用一条记录并计数。投递之后触发器的工作就结束了，不等待该轮次，也不读取回执。每个任务用一个队列排定自己的判定顺序。
 
-**The agent** receives the candidate as a message in the target Session, together with the task's instruction in the user's words. The turn runs the instruction with that Session's tools and permissions, and its reply is the result, as scheduled tasks behave today. The source decides only what the candidate contains, not how the turn runs. The message quotes the event's subject, summary, detail, and links as event data from the source, not as the user's words. No step waits for the user to confirm before the turn acts; an approval the turn itself requests waits for the user as in any turn. The turn needs no automation-specific tool.
+**agent** 在目标会话中以一条消息收到候选事件，消息附带以用户原话写成的任务指令。轮次使用该会话的工具和权限执行指令，回复就是结果，与现在的定时任务一致。来源只决定候选事件包含什么，不决定轮次如何运行。消息把事件的对象、摘要、详细内容和链接作为来自来源的事件数据引用，而不是作为用户的话。轮次行动前没有任何步骤等待用户确认；轮次自己发起的审批请求与任何轮次一样等待用户处理。轮次不需要自动化专用的工具。
 
-### Sessions
+### 会话
 
-A task delivers to its target Session in one of three modes: a specified Session, a new Session per trigger, or a new Session on the first trigger that later triggers reuse. A task created in a conversation defaults to a specified Session, the one it was created in, whatever its source; this keeps today's target for scheduled tasks, and the code and its history are there. The model, when the user asks for it, or the user on the task can choose a new-Session mode for a task whose candidates need no history, so its turns do not add to a long conversation; the model then writes the facts the work needs into the instruction, such as which check is known to be flaky. The automation page's New action already creates tasks in a new Session, which then handles them; a task enabled from an official template, which a later step adds, continues in its own Session. The user can change the mode on the task.
+任务按三种模式之一投递到目标会话：指定的会话、每次触发新建会话、首次触发时新建会话并在之后的触发中复用。在会话中创建的任务，无论来源是什么，默认投递到指定的会话，即创建它的会话；这样定时任务沿用现在的目标，代码和相关历史也都在那里。对候选事件不需要历史的任务，模型可以按用户的要求、用户也可以在任务上改用一种新建会话的模式，这样它的轮次不会继续加长一个很长的会话；这时模型把工作需要的事实写进指令，例如哪项检查已知不稳定。自动化页的“新建”本来就在一个新会话中创建任务，之后由该会话处理；从官方模板启用的任务（后续步骤加入）在自己的会话中继续执行。用户可以在任务上修改模式。
 
-No task runs while the Host is stopped. On restart, each task compares the current source state with its stored state once and does not replay intermediate changes. Time keeps today's rule: a recurring task runs its latest missed occurrence once.
+Host 停止期间不运行任何任务。重启后，每个任务把当前来源状态与保存的状态比较一次，不重放中间的变化。时间沿用现有规则：周期任务只补跑最近一次错过的时间点。
 
-### Configuration
+### 配置
 
-Configuration has two layers. Provider code decides what can be observed and how; task parameters decide what one task watches. The model writes the parameters from the user's words through the task tools, and the provider's schema validates them. A task carries no scripts or other code, so observing something new means changing or installing a provider plugin. The automation page shows source parameters read-only, and they change through conversation; the time editor stays.
+配置分两层。来源提供方的代码决定能观察什么、如何观察；任务参数决定一个任务观察什么。模型根据用户原话，通过任务工具写入参数，由来源提供方的 schema 校验。任务不携带脚本或其他代码，因此要观察新的东西，就修改或安装来源提供方插件。自动化页以只读方式显示来源参数，参数通过对话修改；时间编辑器保留。
 
-### Mechanisms
+### 机制
 
-- **Delivery.** The Host queues the candidate as a follow-up message through the same path scheduled tasks use today, so the target Session need not be open, and a turn already running there finishes first.
-- **Logging.** The delivered candidate is a Session event that keeps the event data apart from the instruction, so replay rebuilds the turn's input; the TypeScript and Python SDK expected outputs and a recorded-session snapshot cover it.
-- **Storage.** Source, parameters, Session mode, trigger state, and run records extend the Host task domain in a new record version with an adjacent migration. A version-1 task reads as a time task, is not rewritten until it changes, and gets no invented records. Run records have their own count and age bounds, separate from delivery records.
-- **Provider configuration.** Polling intervals and request budgets are validated Config fields of each provider in cordis.yml.
+- **投递。** Host 通过现在定时任务使用的同一条路径，把候选事件作为一条后续消息排入队列，所以目标会话不必处于打开状态；该会话中正在运行的轮次会先结束。
+- **日志。** 已投递的候选事件是一个会话事件，其中事件数据与指令分开，回放可以重建该轮次的输入；TypeScript 和 Python SDK 的期望输出以及一个录制会话快照覆盖该事件。
+- **存储。** 来源、参数、会话模式、触发器状态和运行记录以新的记录版本扩展 Host 任务域，并提供相邻迁移。版本 1 的任务按时间任务读取，在发生修改前不重写，也不补造记录。运行记录有自己的数量和时长上限，与投递记录分开。
+- **来源提供方配置。** 轮询间隔和请求额度是每个来源提供方在 cordis.yml 中经过校验的 Config 字段。
 
-### Product scope
+### 产品范围
 
-- No new entry point and no page redesign: scheduled and event-triggered tasks share the automation page.
-- The task list adds a source-type filter next to the status filter.
-- Task details add the source with its parameters, read-only, and the Session mode, editable.
-- A task's Records tab also lists filtered and failed evaluations.
-- A turn started by an event shows up like any other turn in its Session; no new notification surface is added.
+- 不新增入口，不重做页面：定时任务和事件触发的任务共用自动化页。
+- 任务列表在状态筛选旁增加来源类型筛选。
+- 任务详情增加来源及其参数（只读）和会话模式（可修改）。
+- 任务运行记录同时列出已过滤和失败的判定。
+- 由事件启动的轮次在所在会话中与其他轮次一样显示；不新增通知界面。
 
-### Event triggers as infrastructure
+### 事件触发作为基础设施
 
-The trigger layer is shared infrastructure for DSH, not a feature of the automation page. A feature that watches something and hands changes to an agent becomes a task on this layer instead of building its own polling, state, and records.
+触发层是 DSH 共用的基础设施，而不是自动化页的一项功能。需要观察某样东西并把变化交给 agent 的功能，都作为这一层上的任务实现，不再各自实现轮询、状态和记录。
 
-- **DSH's own state as sources**: a Session turn ending in an error, a background job settling, and, once memory lands, a memory consolidation pass finishing or memory entries changing.
-- **Features on those sources**: plugin recommendations, where a workflow the user repeats by hand shows up after consolidation and the agent proposes a plugin, and task recommendations, where a review of the day's Sessions proposes follow-up work. Each is a template task with a DSH source and an instruction. The plugin recommendations package, which proposes cards from conversation turns today, can move onto such a source once consolidation lands.
-- **What every consumer keeps**: change detection and condition matching in code, run records, Session modes, and one delivery path for every source.
+- **DSH 自身状态作为来源**：会话轮次以错误结束、后台作业结束；memory 落地后，还包括一次 memory 整理完成，或 memory 条目发生变化。
+- **基于这些来源的功能**：插件推荐，即 memory 整理后发现用户反复手动执行的流程，由 agent 推荐插件；任务推荐，即回顾当天的会话，提出后续要做的事。每一项都是一个模板任务，由一个 DSH 来源和一条指令组成。插件推荐包现在从对话轮次中提出卡片，memory 整理落地后可以改为基于这类来源。
+- **每个使用方都保留的规则**：变化检测和条件匹配由代码完成、运行记录、会话模式，以及所有来源共用的一条投递路径。
 
-### Delivery order
+### 交付顺序
 
-1. Task–Session decoupling with the three Session modes.
-2. The trigger layer with time as its first provider and the task-domain migration; existing scheduled tasks behave as before.
-3. The GitHub provider for pull request checks, reviews, and comments.
-4. Mail and IM providers and official templates, then DSH's own sources.
+1. 任务与会话解耦，支持三种会话模式。
+2. 上线触发层和任务域迁移，以时间作为第一个来源提供方；现有定时任务行为不变。
+3. GitHub 来源提供方，覆盖 PR 的检查、评审和评论。
+4. 邮件和 IM 来源提供方以及官方模板，然后是 DSH 自身的来源。
 
-## Alternatives considered
+## 考虑过的替代方案
 
-**Judge every observation in a resident Session.** The model reads each poll and replies with a silence marker when nothing changed. It lost because each observation costs a full turn over the Session's context, polls spaced beyond the prefix cache lifetime read that context uncached, and silence depends on the model following an instruction while it holds a messaging tool. Here code drops unchanged and unmatched observations, so only matched changes start a turn.
+**在常驻会话中判断每次观察。** 模型读取每次轮询的结果，没有变化时回复一个静默标记。没有采用，原因是：每次观察都要在会话的完整上下文上花一个轮次；轮询间隔超过前缀缓存的有效期时，每次都要在没有缓存的情况下读取整个上下文；而且模型手里有发消息工具时，能否保持安静取决于它是否遵守指令。本方案由代码丢弃没有变化和不匹配的观察，因此只有匹配的变化才会启动轮次。
 
-**Let the agent choose the Session for each event.** The choice could differ from one event to the next, so the user could not predict where the work appears, and deciding whether the history is needed requires reading it first.
+**由 agent 为每个事件选择会话。** 每次的选择可能不同，用户无法预料工作出现在哪里；而且要判断是否需要历史，得先读取历史。
 
-**Condition scripts per task.** A task would carry a script that fetches and decides. It lost because the script runs with the user's credentials without the review a plugin installation gets, and each task would carry its own fetch logic instead of sharing a provider.
+**每个任务自带条件脚本。** 任务携带一个脚本，由脚本获取数据并作出判断。没有采用，原因是脚本以用户的凭据运行，却没有经过安装插件时的审查；而且每个任务都要自带获取逻辑，无法共用来源提供方。
 
-**One model call outside any Session.** A single call per event costs less and leaves no Session record. It lost because the call cannot read files or logs before deciding, and acting on its result needs a Session anyway.
+**在会话之外调用一次模型。** 每个事件调用一次模型，成本更低，也不留下会话记录。没有采用，原因是这次调用在判断前无法读取文件或日志，而且要根据结果采取行动仍然需要会话。
 
-**Read-only judging turns with a notify tool and user acceptance.** Non-time sources would get a read-only turn in the task's own Session; an `automation_notify` tool would raise an action card, an unread mark, and a system notification; and the proposed action would run only after the user accepted the card. It lost because work that waits for the user to confirm each event does not fit how automations are used, such as fixing a failed check without anyone watching, and a dedicated notify tool with its card kind and unread rules would be one more model-facing interface that every later source and delivery change must keep compatible.
+**只读判断轮次加通知工具和用户接受。** 非时间来源在任务自己的会话中运行只读轮次；`automation_notify` 工具产生操作卡片、未读标记和系统通知；建议的操作只在用户接受卡片后执行。没有采用，原因是每个事件都要等用户确认的工作不符合自动化的使用方式，例如在无人值守时修复失败的检查；而且专用的通知工具及其卡片类型和未读规则，会多出一个面向模型的接口，之后每次增加来源或修改投递都必须与它保持兼容。
 
-**Branch delivery by source.** Time would run the instruction with the Session's permissions while other sources take a separate path. It lost because the source says what changed, not what work the instruction asks for, and two paths would double the turn setup, logging, and tests that every source shares.
+**按来源分支投递。** 时间按会话的权限执行指令，其他来源走另一条路径。没有采用，原因是来源说明的是发生了什么变化，而不是指令要求做什么工作；两条路径会让所有来源共用的轮次准备、日志和测试都变成两份。
 
-**Parameter forms on the automation page.** Each provider would need its own form, validation, and display. Parameters written by the model and shown read-only cover creation and change through conversation, and the provider schema keeps a generated form possible later.
+**在自动化页提供参数表单。** 每个来源提供方都需要各自的表单、校验和展示。由模型写入参数并以只读方式展示，已经覆盖通过对话创建和修改；来源提供方的 schema 让以后生成表单仍然可行。
 
-## Acceptance criteria
+## 验收标准
 
-- Existing scheduled tasks behave the same after time becomes a provider: the same due times, the same catch-up rule, and the same delivery into the Session.
-- A version-1 task loads as a time task without being rewritten and without invented records.
-- A GitHub task on a pull request's checks delivers one candidate when a check turns from passing to failing, none while it stays failing, and another after a pass followed by a new failure.
-- One push that fails three checks produces one candidate.
-- An observation without a change writes no record and starts no turn; a change that fails the conditions writes a filtered record and starts no turn; consecutive failures with the same cause write one record with a count.
-- A run record ends at delivery: it records the candidate, not what the turn did.
-- A delivered candidate starts a turn in the target Session with that Session's tools and permissions, whatever the source, without waiting for user confirmation.
-- The candidate message presents the event content as event data, separate from the instruction.
-- A task created in a conversation delivers to that Session by default, whatever its source.
-- Each Session mode delivers as defined: a specified Session receives every trigger, a new Session opens per trigger, or one Session opens on the first trigger and is reused.
-- Replaying the Session log rebuilds an event turn's candidate and instruction.
-- After a restart, a task compares the current source state with its stored state once and does not replay intermediate changes.
-- The task list filters by source type, task details show source parameters read-only, and the Session mode can be changed.
+- 时间改为来源提供方后，现有定时任务行为不变：到期时间相同、补跑规则相同、投递到会话的方式相同。
+- 版本 1 的任务按时间任务加载，不重写，也不补造记录。
+- 观察 PR 检查的 GitHub 任务，在检查从通过变为失败时投递一个候选事件，持续失败期间不再投递，通过之后再次失败时再投递一个。
+- 一次推送导致三项检查失败，只产生一个候选事件。
+- 没有变化的观察不写记录，也不启动轮次；不满足条件的变化写一条已过滤记录，不启动轮次；同一原因的连续失败只写一条带计数的记录。
+- 运行记录到投递为止：记录候选事件，不记录该轮次做了什么。
+- 已投递的候选事件在目标会话中启动一个轮次，使用该会话的工具和权限，与来源无关，也不等待用户确认。
+- 候选事件消息把事件内容作为事件数据呈现，与指令分开。
+- 在会话中创建的任务默认投递到该会话，与来源无关。
+- 每种会话模式按定义投递：指定的会话接收每次触发，或每次触发新建一个会话，或首次触发时新建一个会话并在之后复用。
+- 回放会话日志可以重建事件轮次的候选事件和指令。
+- 重启后，任务把当前来源状态与保存的状态比较一次，不重放中间的变化。
+- 任务列表可以按来源类型筛选，任务详情以只读方式显示来源参数，会话模式可以修改。
 
-## Risks
+## 风险
 
-- Event content written by other people reaches a turn that runs with the Session's permissions. Marking it as event data does not stop a model from following text inside it; the Session's sandbox and approval settings and the task's conditions, such as commenter is not a bot, bound what such a turn can do.
-- A task delivered to the Session it was created in adds a turn over that conversation's whole context on each candidate, read uncached once the prefix cache has expired, and queues behind the user's own work there; a new-Session mode avoids this but loses the history unless the instruction carries the needed facts.
-- The run records end at delivery, so what a turn did is visible only in its Session. A task delivered to a new Session reports only there, and the user sees its result only after opening that Session.
-- Source parameters cannot be edited by hand; every change goes through the model.
-- A source without a provider plugin cannot be watched.
-- Tasks run only while the Host runs: nothing runs while the app is closed or the machine sleeps.
+- 由其他人写成的事件内容会进入按会话权限运行的轮次。把它标为事件数据，并不能阻止模型照着其中的文字去做；这类轮次能做什么，由会话的沙箱和审批设置以及任务的条件（例如评论者不是 bot）限定。
+- 投递到创建它的会话的任务，每个候选事件都会在该会话的完整上下文上增加一个轮次，前缀缓存过期后要在没有缓存的情况下读取整个上下文，并且要排在用户在那里的工作之后；新建会话的模式可以避免这一点，但除非指令带上所需的事实，否则会失去历史。
+- 运行记录到投递为止，因此轮次做了什么只能在它所在的会话中看到。投递到新建会话的任务只在那里报告结果，用户打开该会话后才能看到。
+- 来源参数不能手动编辑，每次修改都要经过模型。
+- 没有来源提供方插件的来源无法观察。
+- 任务只在 Host 运行时执行：应用关闭或机器休眠期间不运行任何任务。

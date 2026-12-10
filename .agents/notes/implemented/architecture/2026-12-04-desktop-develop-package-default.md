@@ -1,21 +1,20 @@
-# Agent Note: Default update channel for develop packages
+# Agent Note: 开发版安装包的默认更新渠道
 
 Status: implemented
 
-English | [中文](2026-12-04-desktop-develop-package-default.zh.md)
 
-## Problem
+## 问题
 
-Internal testers who install a develop package from a direct link need subsequent releases from the development feed (#9204).
+通过直链安装 develop 包的内测用户需要从开发版更新源取得后续版本（#9204）。
 
-## Decision
+## 决策
 
-With no saved channel, Desktop uses develop for develop packages and stable for other packages. This supersedes the uniform default in [public development updates and opt-in nightly builds](2026-12-01-desktop-public-develop-and-opt-in-nightly.md). Saved public channels take precedence, and nightly still requires valid unlock eligibility.
+未保存渠道时，Desktop 对 develop 包使用 develop，对其他包使用 stable。这取代了[公开开发版与每日构建解锁](2026-12-01-desktop-public-develop-and-opt-in-nightly.md)中的统一默认渠道。已保存的公开渠道优先，nightly 仍需有效解锁资格。
 
-## Alternatives considered
+## 考虑过的替代方案
 
-**Default every package to stable.** Direct-link users would need to switch channels manually to receive the next development update.
+**所有包默认使用 stable。** 通过直链安装 develop 包的用户必须先手动切换渠道才能收到下一次开发版更新。
 
-## Consequences
+## 影响
 
-Installation and upgrade use the same rule, so replacing the package can change the next feed checked by a user without a saved channel. Saving a public channel keeps subsequent checks on that feed.
+安装和升级使用同一规则，更换安装包可能改变未保存渠道的用户下一次检查的更新源。选择并保存公开渠道可使后续检查继续使用该渠道。

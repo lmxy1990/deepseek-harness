@@ -1,32 +1,31 @@
 ---
 kind: upgrade-guide
-description: "macOS Computer Use shows windows on other Spaces in place, reports activate dispatch only for a sent request, and rejects unexposed other-Space trees with WINDOW_ON_OTHER_SPACE."
+description: "macOS Computer Use 在窗口所在的桌面原位显示其他桌面的窗口，activate 只在实际发出请求时报告已派发，辅助功能未暴露的其他桌面窗口读树返回 WINDOW_ON_OTHER_SPACE。"
 ---
 
-# macOS Computer Use handles windows on other Spaces
+# macOS Computer Use 处理其他桌面的窗口
 
-English | [中文](guide.zh.md)
 
-## Change
+## 变更
 
-In v0.2.3-alpha.3, the macOS helper treated a window on another Space (desktop) like a missing or current window:
+在 v0.2.3-alpha.3 中，macOS helper 把其他桌面（Space）上的窗口当作不存在的窗口或当前桌面的窗口处理：
 
-- `window.show()` could return `WINDOW_UNAVAILABLE` for a window displayed on another Space, and `app.show()` could request a reopen while the app still had windows there.
-- `app.activate()` returned `dispatched: true` when the app was already in front and could return before a Space switch finished.
-- `getAccessibilityTree()` returned an empty tree for a window that Accessibility does not expose on another Space.
+- 对其他桌面上已显示的窗口，`window.show()` 可能返回 `WINDOW_UNAVAILABLE`；应用在其他桌面仍有窗口时，`app.show()` 可能请求重开应用。
+- 应用已在前台时，`app.activate()` 仍返回 `dispatched: true`，并且可能在桌面切换完成前返回。
+- 对辅助功能未暴露的其他桌面窗口，`getAccessibilityTree()` 返回空树。
 
-The helper now behaves as follows; the `show()` and `activate()` signatures and result fields are unchanged:
+现在 helper 的行为如下，`show()` 和 `activate()` 的签名与结果字段不变：
 
-- `show()` keeps keyboard focus and the Space of the focused display. A window displayed on another Space returns `dispatched: false`. A hidden app is unhidden, and a minimized window is restored on its own Space. When the window state or the return of keyboard focus cannot be confirmed, `show()` returns `BACKGROUND_RESTORE_UNAVAILABLE`; a closed window returns `WINDOW_UNAVAILABLE`. `app.show()` prefers windows on the current Space.
-- With Stage Manager, a window on another Space counts as displayed only when Accessibility confirms its full size. Otherwise `show()` treats it as a strip window: it briefly focuses and raises the window, so the Dock switches its display to that Space and Stage Manager expands it, then refocuses the previous window. The display with the focused window returns to its Space; another display stays on the window’s Space. The user sees these switches; they need no approval. Without a focused window on screen, `show()` returns `BACKGROUND_RESTORE_UNAVAILABLE`.
-- `app.activate()` returns `dispatched: false` when the app was already in front. It waits a bounded time for the foreground and any Space switch to settle; the display can stay on the Space of the activated app.
-- `getAccessibilityTree()` rejects such a window with `WINDOW_ON_OTHER_SPACE`.
-- A coordinate `mouseMove` outside every window of the app returns `HOVER_UNAVAILABLE` instead of `NATIVE_ERROR`. For a window on another Space, `FOREGROUND_REQUIRED` advises using a window on the current Space or asking the user to switch Spaces instead of `app.activate()` or `AXRaise`.
+- `show()` 保持键盘焦点和焦点所在显示器的桌面不变。其他桌面上已显示的窗口返回 `dispatched: false`。隐藏的应用会取消隐藏，最小化的窗口在其所在桌面还原。无法确认窗口状态或无法确认键盘焦点已归还时，`show()` 返回 `BACKGROUND_RESTORE_UNAVAILABLE`；已关闭的窗口返回 `WINDOW_UNAVAILABLE`。`app.show()` 优先选择当前桌面的窗口。
+- 开启台前调度时，只有辅助功能确认了窗口的完整尺寸，其他桌面上的窗口才算已显示。否则 `show()` 把它当作侧栏窗口：短暂聚焦并提起该窗口，程序坞随之把其显示器切到窗口所在桌面，台前调度展开窗口；随后重新聚焦原窗口。原焦点窗口所在的显示器切回原桌面，其他显示器停留在窗口所在桌面。用户会看到这些切换，这一步不需要授权。屏幕上没有焦点窗口时，`show()` 返回 `BACKGROUND_RESTORE_UNAVAILABLE`。
+- 应用已在前台时，`app.activate()` 返回 `dispatched: false`。它会在有限时间内等待前台和可能发生的桌面切换稳定；显示器可能停留在被激活应用所在的桌面。
+- 对上述窗口，`getAccessibilityTree()` 返回 `WINDOW_ON_OTHER_SPACE`。
+- 坐标 `mouseMove` 不在该应用任何窗口内时返回 `HOVER_UNAVAILABLE`，不再返回 `NATIVE_ERROR`。对其他桌面上的窗口，`FOREGROUND_REQUIRED` 建议改用当前桌面的窗口或请用户切换桌面，不再建议 `app.activate()` 或 `AXRaise`。
 
-## Migration
+## 迁移
 
-1. Read `dispatched` from `app.activate()` as “an activation request was sent”. Before window input, read `onCurrentSpace` from `app.getWindows()` or a fresh accessibility tree.
-2. Where code accepted an empty tree from `getAccessibilityTree()`, handle `WINDOW_ON_OTHER_SPACE`: inspect the window screenshot and verify each coordinate input, or ask the user to switch Spaces.
-3. Handle `BACKGROUND_RESTORE_UNAVAILABLE` from `show()` by reporting the error and inspecting the window instead of repeating the call.
-4. For `FOREGROUND_REQUIRED` on a window whose `onCurrentSpace` is false, follow the message instead of activating the app.
-5. To verify, move a window of a test app to another Space and call `window.show()` on it. It returns `dispatched: false`, and the current Space stays selected.
+1. 把 `app.activate()` 返回的 `dispatched` 理解为“已发出激活请求”。窗口输入前，读取 `app.getWindows()` 中的 `onCurrentSpace` 或重新读取辅助功能树。
+2. 原先接受 `getAccessibilityTree()` 返回空树的代码，需要处理 `WINDOW_ON_OTHER_SPACE`：查看窗口截图并核验每次坐标输入的效果，或请用户切换桌面。
+3. `show()` 返回 `BACKGROUND_RESTORE_UNAVAILABLE` 时，报告错误并检查窗口，不要重复同一调用。
+4. 对 `onCurrentSpace` 为 false 的窗口收到 `FOREGROUND_REQUIRED` 时，按消息处理，不要激活应用。
+5. 验证方法：把测试应用的一个窗口移到其他桌面，对它调用 `window.show()`。调用返回 `dispatched: false`，当前桌面保持不变。

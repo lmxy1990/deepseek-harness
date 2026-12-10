@@ -1,50 +1,49 @@
 ---
-description: "Session definitions for packages that read, name, or check Session data: event and header types, the Session and SessionStore interfaces, type guards, validators, fork-seed and interrupted-turn repair functions, and the two package entries."
+description: "面向读取、命名或校验 Session 数据的包的 Session 定义：事件与头部类型、Session 与 SessionStore 接口、类型守卫、校验函数、fork 种子与中断轮次修复函数，以及两个包入口。"
 kind: "package-library"
 ---
 
 # @deepseek-ai/dsh-session
 
-English | [中文](README.zh.md)
 
-## Summary
+## 概述
 
-`dsh-session` gives every package one definition of Session data: the event, header, and sequence types, the `Session` and `SessionStore` interfaces behind `ctx.sessions`, and the validators for one event or for one header with its seed. Code that reads or names Session data imports it to narrow events, check stored records, build a fork seed, or close an interrupted turn. Host code imports the package root; Client code imports `/types`. The package is a library with no composition row: [`dsh-session-store`](../session-store/README.md) provides `ctx.sessions` and owns live sessions.
+`dsh-session` 为所有包提供同一份 Session 数据定义：事件、头部与序列号类型，`ctx.sessions` 背后的 `Session` 与 `SessionStore` 接口，以及针对单个事件或针对单个头部及其 seed 的校验函数。读取或命名 Session 数据的代码导入本包，用来收窄事件类型、检查已存储的记录、构建 fork 种子或关闭被中断的轮次。Host 代码导入包根入口，Client 代码导入 `/types`。本包是库，没有组合行：[`dsh-session-store`](../session-store/README.md) 提供 `ctx.sessions` 并持有实时会话。
 
-## Table of Contents
+## 目录
 
-- [Use this package](#use-this-package)
-- [Understand the implementation](#understand-the-implementation)
-- [Further Exploration](#further-exploration)
-- [Model Experience](#model-experience)
-- [Known Limitations and Deferred Work](#known-limitations-and-deferred-work)
-- [Dev Note](#dev-note)
+- [使用本包](#use-this-package)
+- [理解实现](#understand-the-implementation)
+- [进一步探索](#further-exploration)
+- [模型体验](#model-experience)
+- [已知限制与延期工作](#known-limitations-and-deferred-work)
+- [开发备注](#dev-note)
 
 -----
 
 <a id="use-this-package"></a>
-## Use this package
+## 使用本包
 
-Import this package wherever code reads, names, or checks Session data. It is a library: a composition has no row for it, and importing it provides no service. The plugin [`@deepseek-ai/dsh-session-store`](../session-store/README.md) provides `ctx.sessions`, and its README covers creating, appending to, reading, forking, and flushing sessions.
+凡是读取、命名或校验 Session 数据的代码都导入本包。本包是库：组合中没有它的行，导入它也不会提供任何服务。`ctx.sessions` 由插件 [`@deepseek-ai/dsh-session-store`](../session-store/README.md) 提供，会话的创建、追加、读取、fork 与刷新见该包的 README。
 
-### When to use it
+### 何时使用
 
-Depend on this package alone when the code needs only types, type guards, validators, or the pure functions below. That covers Client code and a Host plugin that uses `ctx.sessions`: the root entry declares the type of the service, and the composition loads its provider. Add [`@deepseek-ai/dsh-session-store`](../session-store/README.md) as a dependency when the code constructs a `Session` or a `SessionPreparation`, calls `validateSessionLog` or `foldSurface`, normalizes, compares, or reconstructs request headers, or writes or reads plugin records.
+代码只需要类型、类型守卫、校验函数或下文的纯函数时，只依赖本包即可。Client 代码以及使用 `ctx.sessions` 的 Host 插件都属于这种情况：包根入口声明该服务的类型，提供方由组合加载。代码需要构造 `Session` 或 `SessionPreparation`、调用 `validateSessionLog` 或 `foldSurface`、规范化、比较或重建请求头，或者写入或读取插件记录时，再把 [`@deepseek-ai/dsh-session-store`](../session-store/README.md) 加为依赖。
 
 <a id="entry-points"></a>
 
-### Entry points
+### 入口
 
-The package has two entries. Host code imports the root. Client code imports `/types`, and so does a Host file that needs only what `/types` exports. The table names the run-time exports and the main types; [`src/index.ts`](src/index.ts) and [`src/types.ts`](src/types.ts) list every export.
+本包有两个入口。Host 代码导入包根入口。Client 代码导入 `/types`，只需要 `/types` 所导出内容的 Host 文件也导入它。下表列出运行时导出和主要类型，完整导出见 [`src/index.ts`](src/index.ts) 与 [`src/types.ts`](src/types.ts)。
 
-| Entry | Exports | Importers |
+| 入口 | 导出 | 导入方 |
 |---|---|---|
-| `@deepseek-ai/dsh-session` | Everything `/types` exports; `interface Session` and `interface SessionStore`; the declarations of `Context.sessions`, the four `session/*` events, and the Typert `session` lookup; `adoptSessionEvent`, `snapshotSessionEvent`, `checkSessionLog`, `buildSessionHeader`, and `needsInheritedSeedMarker`; `buildForkSeed` and `SessionForkError`; `interruptedTurnClosers`, `ToolCallRecovery`, `TOOL_NOT_STARTED`, and `TOOL_OUTCOME_UNKNOWN`; `encodeSeqRanges` and `decodeSeqRanges`; `KNOWN_SESSION_EVENT_TYPES` and `MESSAGE_PROJECTION_EVENT_TYPES` | Host code |
-| `@deepseek-ai/dsh-session/types` | The event, header, and surface types; `SESSION_FORMAT_VERSION`; the constructors `SessionId`, `SessionSeq`, and `SessionLogOffset`; the four type guards; `deriveEventMessage`; `validateSessionEventData`, `validateSurfaceMetadata`, and `assertSourceEventReferences` | Client code; Host files that need only these exports |
+| `@deepseek-ai/dsh-session` | `/types` 导出的全部内容；`interface Session` 与 `interface SessionStore`；`Context.sessions`、四个 `session/*` 事件与 Typert `session` lookup 的声明；`adoptSessionEvent`、`snapshotSessionEvent`、`checkSessionLog`、`buildSessionHeader` 与 `needsInheritedSeedMarker`；`buildForkSeed` 与 `SessionForkError`；`interruptedTurnClosers`、`ToolCallRecovery`、`TOOL_NOT_STARTED` 与 `TOOL_OUTCOME_UNKNOWN`；`encodeSeqRanges` 与 `decodeSeqRanges`；`KNOWN_SESSION_EVENT_TYPES` 与 `MESSAGE_PROJECTION_EVENT_TYPES` | Host 代码 |
+| `@deepseek-ai/dsh-session/types` | 事件、头部与 surface 类型；`SESSION_FORMAT_VERSION`；构造函数 `SessionId`、`SessionSeq` 与 `SessionLogOffset`；四个类型守卫；`deriveEventMessage`；`validateSessionEventData`、`validateSurfaceMetadata` 与 `assertSourceEventReferences` | Client 代码；只需要这些导出的 Host 文件 |
 
-The root entry declares `Context.sessions` with the Host type, and the Client declares the same property with its own type in [session-controller](../../api/session-controller/src/client/index.ts). TypeScript rejects two declarations of one property with different types in one program, so Client code never imports the root. `/types` also loads no `node:` module, while the root imports `node:path` for header validation.
+包根入口以 Host 类型声明 `Context.sessions`，Client 则在 [session-controller](../../api/session-controller/src/client/index.ts) 中以自己的类型声明同一个属性。TypeScript 不允许同一个程序中对同一属性有两个类型不同的声明，因此 Client 代码从不导入包根入口。此外 `/types` 不加载任何 `node:` 模块，而包根入口为校验头部导入了 `node:path`。
 
-A Host plugin that uses the service imports only this package and waits for the provider through `inject`:
+使用该服务的 Host 插件只导入本包，并通过 `inject` 等待提供方：
 
 ```ts
 import type { Context } from '@deepseek-ai/cordis'
@@ -60,7 +59,7 @@ export function apply(ctx: Context): void {
 }
 ```
 
-Client code reaches the same guard through `/types`:
+Client 代码通过 `/types` 使用同一个守卫：
 
 ```ts client
 import { isAppendSurfaceEvent } from '@deepseek-ai/dsh-session/types'
@@ -73,178 +72,178 @@ export function transcriptEvents(events: readonly SessionEvent[]): SessionEvent[
 
 <a id="event-types-and-the-log-format"></a>
 
-### Event types and the log format
+### 事件类型与日志格式
 
-`SessionEventMap` maps each event type to its payload, and `SessionEvent` is one committed log entry: `type`, `seq`, `time`, `data`, and, on message-producing events, `surfaceOp` with optional `sourceEventSeqs`. The map is merge-extensible: a package declares its own events by merging into it through `declare module '@deepseek-ai/dsh-session/types'`. A reader must recognize every event type unless the entry carries `ignorable: true`. The generated [persistence catalog](../../../docs/persistence-catalog.md) lists every event with its payload, and a changed declaration follows the [type acknowledgement procedure](../../../docs/cookbook/reviewing-persistence-type-changes.md).
+`SessionEventMap` 把每种事件类型映射到其载荷，`SessionEvent` 是一条已提交的日志条目：`type`、`seq`、`time`、`data`，产生消息的事件还带有 `surfaceOp`，并可带有 `sourceEventSeqs`。该映射可通过声明合并扩展：包在 `declare module '@deepseek-ai/dsh-session/types'` 中合并声明自己的事件。读取方必须认识每一种事件类型，除非条目带有 `ignorable: true`。生成的[持久化目录](../../../docs/persistence-catalog.md)列出每个事件及其载荷，历史版本见[格式参考](../../../docs/persistence-changes/historical-formats/README.md)。
 
-Surface events (`system/message`, `developer/message`, `user/message`, `assistant/message`, `tool/result`) require `surfaceOp` in both typed events and append input. A replacement uses exactly `{ op: 'replace', startSeq, endSeq }`, with inclusive `SessionSeq` endpoints in current surface order. An Assistant message embeds its exact compact provider stream and forbids `sourceEventSeqs`. Known log-only events forbid both metadata fields and never produce a message.
+surface 事件（`system/message`、`developer/message`、`user/message`、`assistant/message`、`tool/result`）在类型化事件与追加输入中都必须带有 `surfaceOp`。替换操作仅接受 `{ op: 'replace', startSeq, endSeq }`，端点为包含边界的 `SessionSeq`，按当前 surface 顺序解释。assistant 消息会嵌入精确、紧凑的提供方流，并禁止 `sourceEventSeqs`。已知仅日志事件禁止这两个元数据字段，且从不产生消息。
 
-`developer/message` stores tool-addition names and a `headerSeq` reference to an earlier `request/header`. The reference is required exactly when additions are present, and each name must identify exactly one complete schema in that header. Removals name the tool without a header reference. Historical headers remain available across restart, fork, and surface replacement; the current registry and latest header do not select an earlier addition's definition. `sourceEventSeqs` continues to describe derivation and replaced nodes.
+`developer/message` 存储工具添加名称，以及指向更早 `request/header` 的 `headerSeq` 引用。仅在存在添加块时必须携带该引用，每个名称必须在所引用的请求头中恰好对应一个完整模式。移除块仅记录工具名称，不携带请求头引用。重启、fork 和 surface 替换保留历史请求头；较早添加的定义不由当前注册表或最新请求头决定。`sourceEventSeqs` 继续描述派生来源及被替换节点。
 
-`system/message` stores model-visible system text, including source-attributed admissions and the instructions rebuilt on the next model attempt after compaction. Optional source metadata identifies canonical section text separately from source-associated notices; adapters format the recorded blocks for provider requests. The [system-prompt package](../system-prompt/README.md) owns per-Session comparison and prompt assembly. Empty-content system nodes project to no message. The surface fold protects a `system/message` at node 0 from replacements except a system event replacing exactly that node; later system nodes may be shadowed by compaction.
+`system/message` 存储模型可见系统文本，包括带来源归属的准入，以及压缩后下一次模型尝试时重建的指令。可选来源元数据将规范段文本与来源关联通知区分开来；适配器将记录的内容块格式化为提供方请求。[system-prompt 包](../system-prompt/README.md) 负责每个 Session 的比较与提示词组装。空内容系统节点不投影为消息。surface 折叠保护第 0 号节点的 `system/message` 不被替换，除非系统事件恰好替换该节点；后续系统节点可被压缩遮蔽。
 
-### Identify sessions and log positions
+### 标识会话与日志位置
 
-`SessionId` is a type exported by the package root and `/types`. Apply it to an admitted string with `brandString<SessionId>(value)` from `dsh-brand`; branding does not validate or generate an id.
+`SessionId` 是包根入口与 `/types` 导出的类型。使用 `dsh-brand` 的 `brandString<SessionId>(value)` 为已准入的字符串添加品牌；品牌转换不校验或生成 id。
 
-Session log positions use two numeric types. `SessionSeq` identifies an existing event or inclusive event watermark; `SessionLogOffset` identifies a gap, prefix length, or read boundary and may equal the event count. `SessionSeqCursor` adds the `-1` “no event yet” value, while `OptionalSessionSeq` uses `null` when absence is data. The constructors validate non-negative safe integers, and the brands disappear at runtime, so durable JSON and wire values remain ordinary numbers.
+会话日志位置使用两种数字类型。`SessionSeq` 标识已有事件或包含端点的事件水位；`SessionLogOffset` 标识间隙、前缀长度或读取边界，并且可以等于事件数量。`SessionSeqCursor` 添加 `-1` 这个“尚无事件”值，`OptionalSessionSeq` 则在缺失本身属于数据时使用 `null`。构造函数会校验非负安全整数，brand 在运行时会被擦除，因此持久 JSON 与 wire 值仍是普通数字。
 
-### Narrow events with type guards
+### 用类型守卫收窄事件
 
-Four guards report how an event relates to the model-visible surface.
+四个守卫报告事件与模型可见 surface 的关系。
 
-| Guard | True when |
+| 守卫 | 何时为真 |
 |---|---|
-| `isSurfaceEligibleType(type)` | `type` is one of the five message-producing event types |
-| `isSurfaceEvent(event)` | The event has such a type and carries `surfaceOp` |
-| `isAppendSurfaceEvent(event)` | The event is a surface event whose `surfaceOp` is `'append'` |
-| `isReplacementSurfaceEvent(event)` | The event is a surface event whose `surfaceOp` is a `replace` operation |
+| `isSurfaceEligibleType(type)` | `type` 是五种产生消息的事件类型之一 |
+| `isSurfaceEvent(event)` | 事件属于上述类型并带有 `surfaceOp` |
+| `isAppendSurfaceEvent(event)` | 事件是 surface 事件，且 `surfaceOp` 为 `'append'` |
+| `isReplacementSurfaceEvent(event)` | 事件是 surface 事件，且 `surfaceOp` 为 `replace` 操作 |
 
-A human-facing transcript reads the events that `isAppendSurfaceEvent` accepts instead of the surface: a replacement removes the nodes it shadows from the surface, and those nodes are conversation the user already saw.
+面向用户的 transcript（文本记录）读取 `isAppendSurfaceEvent` 接受的事件，而不读取 surface：替换操作会把被遮蔽的节点从 surface 中移除，而这些节点是用户已经看到的对话。
 
 <a id="validate-events-headers-and-seeds"></a>
 
-### Validate events, headers, and seeds
+### 校验事件、头部与 seed
 
-Each validator checks the value it receives against the format and throws on the first violation. None of them reads a live Session.
+每个校验函数按格式检查传入的值，遇到第一处违规即抛出错误。它们都不读取实时会话。
 
-| Function | Checks |
+| 函数 | 检查内容 |
 |---|---|
-| `validateSessionEventData(event, subject)` | The request-header fields, the developer role and tool-change blocks, and the tool failure metadata of one event |
-| `validateSurfaceMetadata(event)` | The `surfaceOp` and `sourceEventSeqs` of one event, without the log it belongs to |
-| `assertSourceEventReferences(event, shadowedSeqs)` | That `sourceEventSeqs` cites only earlier events and includes every node in `shadowedSeqs` |
-| `adoptSessionEvent(event)` | What `validateSessionEventData` and `validateSurfaceMetadata` check, and the message of a message event; it deeply freezes that message in place and returns the same object |
-| `snapshotSessionEvent(event)` | The same as `adoptSessionEvent`, on a `structuredClone` copy of the event |
-| `checkSessionLog(id, header, seed, inheritedEventCount, mode)` | One header, its seed events, and the inherited cut; returns the `CheckSessionLogResult` that the array-backed Session data takes ownership of |
+| `validateSessionEventData(event, subject)` | 单个事件的请求头字段、developer 角色与工具变更块，以及工具失败元数据 |
+| `validateSurfaceMetadata(event)` | 单个事件的 `surfaceOp` 与 `sourceEventSeqs`，不涉及事件所在的日志 |
+| `assertSourceEventReferences(event, shadowedSeqs)` | `sourceEventSeqs` 只引用更早的事件，并包含 `shadowedSeqs` 中的每个节点 |
+| `adoptSessionEvent(event)` | `validateSessionEventData` 与 `validateSurfaceMetadata` 检查的内容，以及消息事件的消息；它就地深度冻结该消息，并返回同一个对象 |
+| `snapshotSessionEvent(event)` | 在事件的 `structuredClone` 副本上执行与 `adoptSessionEvent` 相同的检查 |
+| `checkSessionLog(id, header, seed, inheritedEventCount, mode)` | 单个头部、其 seed 事件与继承切点；返回数组 Session 数据接管所有权的 `CheckSessionLogResult` |
 
-Append, seed/restore, and event adoption/snapshot reject any `header.system` and exactly empty optional request-header fields (`tools: []`, `adapterDefaults: {}`) instead of normalizing input. Tool-result `data.error` is allowed only when the first-class message has `isError === true`; failure identity remains optional. Adoption validates event-local metadata but not referenced history or replacement membership.
+追加、seed/restore 与事件 adoption/snapshot 会拒绝任何 `header.system` 及恰好为空的可选请求头字段（`tools: []`、`adapterDefaults: {}`），而不规范化输入。工具结果的 `data.error` 仅在一等消息的 `isError === true` 时允许存在；失败标识仍是可选的。Adoption 校验事件局部元数据，但不校验所引用的历史或替换端点是否属于 surface。
 
-`checkSessionLog` checks only event envelopes, sequences, and inherited cuts. Surface replay is a separate step: constructing a Session replays the accepted events through a surface validator, while [`validateSessionLog`](../session-store/README.md#validate-a-log) in the Session Store runs both checks over a complete log without constructing a Session.
+`checkSessionLog` 只校验事件信封、序号与继承切点。surface 重放是独立步骤：Session 构造时把已接受的事件经 surface 校验器重放，Session 存储的 [`validateSessionLog`](../session-store/README.md#validate-a-log) 则不构造 Session 就对完整日志运行这两项检查。
 
-`buildSessionHeader(id, meta?)` builds the current-format header from caller-supplied `SessionHeaderMeta` fields; `SessionDataService.create(id, meta)` calls it internally, while direct callers need it only for persistence writes, import, or an explicit complete header. `createdAt` defaults to the current time and `isSeeded` to false; the result is neither validated nor frozen. `needsInheritedSeedMarker(header, events, inheritedEventCount)` reports whether a seeded log lacks `session/end-seed { inherited: true }` at its cut, the condition under which Session construction appends that marker to a borrowed seed; an earlier ancestor marker does not count.
+`buildSessionHeader(id, meta?)` 根据调用方提供的 `SessionHeaderMeta` 字段构建当前格式头部；`SessionDataService.create(id, meta)` 在内部调用它，直接调用方只在持久化写入、导入或需要完整显式头部时使用。`createdAt` 缺省为当前时间，`isSeeded` 缺省为 false；结果既不校验也不冻结。`needsInheritedSeedMarker(header, events, inheritedEventCount)` 报告带 seed 的日志在切点处是否缺少 `session/end-seed { inherited: true }`，这正是 Session 构造为借入 seed 追加该标记的条件；更早的祖先标记不算。
 
 <a id="derived-history"></a>
 
-### Derived history
+### 派生历史
 
-`deriveEventMessage(event, projectedMessages?)` returns the message that one event derives to, or `null` when the event produces none. The surface event types (`system/message`, `developer/message`, `user/message`, `assistant/message`, `tool/result`) supply their recorded message identities and content; empty-content system and developer nodes project to no message. Embedded Assistant streams and `assistant/attempt` events remain replay and diagnostic data only. Ordinary prompts and injected context project without automatic type- or source-specific wrappers. Producers own any framing in their recorded content. The Session Store [caches the derived history](../session-store/README.md#derived-history) of a live Session and applies message projections.
+`deriveEventMessage(event, projectedMessages?)` 返回单个事件派生出的消息；事件不产生消息时返回 `null`。surface 事件类型（`system/message`、`developer/message`、`user/message`、`assistant/message`、`tool/result`）提供记录的消息身份和内容，空内容的 system 和 developer 节点不派生消息。嵌入式 Assistant stream 与 `assistant/attempt` 事件只保留回放和诊断数据。普通提示与注入上下文在派生时不会按类型或来源自动添加包装。生产方负责记录内容中的所有框定格式。Session 存储为实时会话[缓存派生历史](../session-store/README.md#derived-history)并应用消息投影。
 
 <a id="build-a-fork-seed"></a>
 
-### Build a fork seed
+### 构建 fork 种子
 
-`buildForkSeed(events, boundary)` places an inherited marker after the copied events, adds missing error tool results only for the open step, and closes that step and turn with a `forked` reason. Closed steps and turns remain unchanged, including historical missing results. The function does not check `boundary`: the caller passes the sequence number of an existing event in a log that is contiguous from zero. The returned array holds the source event objects themselves, followed by the new marker and closers. `SessionData.fork(childId, { at, meta? })` builds the child through `buildForkCreation` and the mounted `sessionData` provider.
+`buildForkSeed(events, boundary)` 在复制事件之后放置继承标记，仅为开放步骤补缺失的错误工具结果，并以 `forked` 原因关闭步骤和轮次。已关闭的步骤与轮次保持原样，包括历史缺失结果。该函数不检查 `boundary`：调用方传入的是一条从零开始连续的日志中某个已有事件的序列号。返回的数组先是源事件对象本身，然后是新的标记与结束事件。`SessionData.fork(childId, { at, meta? })` 通过 `buildForkCreation` 与已挂载的 `sessionData` provider 构建子数据。
 
 <a id="close-an-interrupted-turn"></a>
 
-### Close an interrupted turn
+### 关闭被中断的轮次
 
-`interruptedTurnClosers(events)` returns the events that close the open tail turn of a stored log: an error `tool/result` for each tool request of the open step that has no result, then `step/end` when a step is open, then `turn/end` with reason `interrupted`. Their sequence numbers continue the log, and their time is that of the last stored event. A log without an open turn returns an empty array. The function changes nothing; the caller appends the returned events.
+`interruptedTurnClosers(events)` 返回用来关闭已存储日志中开放尾部轮次的事件：先为开放步骤中每个没有结果的工具请求生成一条错误 `tool/result`，步骤处于开放状态时再生成 `step/end`，最后生成原因为 `interrupted` 的 `turn/end`。这些事件的序列号接续日志，时间取最后一条已存储事件的时间。日志中没有开放轮次时返回空数组。该函数不修改任何内容，返回的事件由调用方追加。
 
-The error code is `TOOL_NOT_STARTED` when the log holds no `tool/call` for the request, and `TOOL_OUTCOME_UNKNOWN` when it holds the call without a result. [Model Experience](#model-experience) quotes the text of both results.
+日志中没有该请求的 `tool/call` 时，错误代码为 `TOOL_NOT_STARTED`；有 `tool/call` 但没有结果时，错误代码为 `TOOL_OUTCOME_UNKNOWN`。两种结果的文本见[模型体验](#model-experience)。
 
-`ToolCallRecovery` provides the same tracking for a live step: a driver passes each committed event to `observe()` and reads the pending results from `results()` before it closes the step.
+`ToolCallRecovery` 为实时步骤提供同样的跟踪：驱动方把每个已提交事件交给 `observe()`，并在关闭步骤前从 `results()` 读取待补的结果。
 
-### Encode sequence ranges
+### 编码序列号区间
 
-`encodeSeqRanges(values)` and `decodeSeqRanges(value, maxEntries?)` convert a `sourceEventSeqs` list between its in-memory form and a shorter JSON form. Encoding replaces each run of three or more consecutive sequence numbers with an inclusive `[start, end]` pair, so `[1, 2, 3, 5, 6, 9]` becomes `[[1, 3], 5, 6, 9]`; a list that is not strictly increasing is returned as a copy without pairs. Decoding expands the pairs and throws a `TypeError` when the value is not an array, when an entry is neither a non-negative safe integer nor a `[start, end]` pair with `start <= end`, when the expanded list exceeds `maxEntries`, or when a list with pairs is not strictly increasing.
+`encodeSeqRanges(values)` 与 `decodeSeqRanges(value, maxEntries?)` 在 `sourceEventSeqs` 列表的内存形式与更短的 JSON 形式之间转换。编码把每段三个及以上连续的序列号替换为包含两端的 `[start, end]` 对，因此 `[1, 2, 3, 5, 6, 9]` 变为 `[[1, 3], 5, 6, 9]`；不是严格递增的列表原样复制返回，不生成区间对。解码展开区间对，并在以下情况抛出 `TypeError`：值不是数组；条目既不是非负安全整数，也不是满足 `start <= end` 的 `[start, end]` 对；展开后的列表超过 `maxEntries`；含区间对的列表不是严格递增。
 
-### Known event types
+### 已知事件类型
 
-`KNOWN_SESSION_EVENT_TYPES` is the set of every `SessionEventMap` member declared in this repository. A reader refuses a log that contains an event type outside this set unless the event carries `ignorable: true`. `MESSAGE_PROJECTION_EVENT_TYPES` is the subset whose events change existing message content and therefore need a registered message projection. Both sets are generated into [`src/known-event-types.ts`](src/known-event-types.ts): `pnpm run gen-persistence-catalog` writes the file, and `pnpm run verify-persistence-catalog` rejects a stale one.
+`KNOWN_SESSION_EVENT_TYPES` 是本仓库中声明的全部 `SessionEventMap` 成员的集合。日志中出现该集合之外的事件类型时，读取方拒绝该日志，除非该事件带有 `ignorable: true`。`MESSAGE_PROJECTION_EVENT_TYPES` 是其中的一个子集：这些事件会修改已有消息内容，因而需要已注册的消息投影。两个集合都生成在 [`src/known-event-types.ts`](src/known-event-types.ts) 中；需要更新时运行 `pnpm run gen-persistence-catalog`。
 
 -----
 
 <a id="understand-the-implementation"></a>
-## Understand the implementation
+## 理解实现
 
 <details>
-<summary>Implementation internals — click to expand</summary>
+<summary>实现细节——点击展开</summary>
 
-This section explains how the package realizes the behavior above; the observable contract is covered in [Use this package](#use-this-package).
+本节解释该包如何实现上述行为；可观察约定已在[使用本包](#use-this-package)中完整说明。
 
-### Design concept
+### 设计理念
 
-The package contains the definitions that every writer and reader of a Session log shares, and no object that owns a log. Each function takes the events or the header it works on as arguments; `ToolCallRecovery` is the one class with mutable state, and it keeps pending tool requests, not events. The package never imports the Session Store, at run time or in a type position, so a consumer of these definitions does not load the implementation of the store.
+本包包含 Session 日志的所有写入方与读取方共用的定义，不包含任何拥有日志的对象。每个函数都以参数形式接收它要处理的事件或头部；`ToolCallRecovery` 是唯一带可变状态的类，它保存的是待处理的工具请求，而不是事件。本包在运行时和类型位置上都不导入 Session 存储，因此使用这些定义的消费方不会加载存储的实现。
 
-Each model attempt that reaches settlement commits one event: `assistant/message` carries the assembled model-visible message plus its compact timed stream, while `assistant/attempt` retains a failed, retried, cancelled, or stream-error attempt without adding model history. A hard process loss before settlement leaves no durable attempt stream.
+每个完成结算的模型尝试都会提交一个事件：`assistant/message` 携带组装后的模型可见 message 及其紧凑带时间 stream，`assistant/attempt` 则保留失败、重试、取消或 stream error attempt，且不添加模型历史。如果进程在 settlement 前硬中断，则不会留下持久 attempt stream。
 
-### Interfaces and classes
+### 接口与类
 
-`interface Session` and `interface SessionStore` are the types of every Session-typed parameter, every `session/*` event payload, and `ctx.sessions`. The Session Store declares the classes that implement them under the same names, and the member documentation is on the interfaces ([`src/session.ts`](src/session.ts), [`src/store.ts`](src/store.ts)). `Session.fromData(data, options)` is the retained static class constructor; `SessionStore.prepare` and `create` are contributed to the interface by the data package's module augmentation. [Interface and class names](../session-store/README.md#interface-and-class-names) covers a file that uses both, and the [Agent Note](../../../.agents/notes/implemented/architecture/2026-12-01-session-definitions-and-session-store.md) records why an interface types the service.
+`interface Session` 与 `interface SessionStore` 是所有 Session 类型参数、所有 `session/*` 事件载荷以及 `ctx.sessions` 的类型。Session 存储以相同的名字声明实现它们的类，成员文档写在接口上（[`src/session.ts`](src/session.ts)、[`src/store.ts`](src/store.ts)）。`Session.fromData(data, options)` 是保留的类静态构造入口；`SessionStore.prepare` 与 `create` 由数据包的模块增强贡献给接口。同时用到接口与类的文件见[接口名与类名](../session-store/README.md#interface-and-class-names)，该服务以接口作为类型的原因见 [Agent Note](../../../.agents/notes/implemented/architecture/2026-12-01-session-definitions-and-session-store.md)。
 
-### Request headers
+### 请求头
 
-`request/header` stores a full canonical snapshot of the non-history request envelope with reason `initial`, `resume`, `change`, or `series`. An explicit message-series start, a surface replacement, or a plugin-owned message change writes a `series` snapshot when the envelope is unchanged; a simultaneous change uses `startsSeries: true`. Same-series steps, retries, and ordinary later turns inherit the latest snapshot. `adapterDefaults` distinguishes values resolved by the adapter from explicit settings. This self-contained record supports partial-window rendering and exact reconstruction at the cost of growth per message series; the [reconstructable-requests Agent Note](../../../.agents/notes/implemented/architecture/2026-07-05-reconstructable-requests.md) owns the detail. The Session Store [reconstructs the header](../session-store/README.md#the-request-header) from these events.
+`request/header` 存储非历史请求封装的完整规范快照，原因为 `initial`、`resume`、`change` 或 `series`。显式消息序列起点、表层替换或插件拥有的消息变更会在请求封装不变时写入 `series` 快照；同时发生变化时使用 `startsSeries: true`。同一序列内的步骤、重试与普通后续轮次继承最新快照。`adapterDefaults` 区分由适配器解析的值与显式设置。这种自包含记录以每个消息序列增加存储为代价，支持局部窗口渲染与精确重建；细节由[可重建请求 Agent Note](../../../.agents/notes/implemented/architecture/2026-07-05-reconstructable-requests.md)负责。Session 存储根据这些事件[重建请求头](../session-store/README.md#the-request-header)。
 
-### Source map
+### 源码地图
 
-| File | Role |
+| 文件 | 职责 |
 |---|---|
-| [`src/index.ts`](src/index.ts) | Root entry: re-exports, the declarations of `Context.sessions`, the `session/*` events, and the Typert lookup, `adoptSessionEvent`, `snapshotSessionEvent` |
-| [`src/types.ts`](src/types.ts) | `SessionEventMap`, `SessionEvent`, `UserMessage`, `SessionHeader`, `TurnEndReasonMap`; the `/types` entry |
-| [`src/session.ts`](src/session.ts), [`src/store.ts`](src/store.ts) | `interface Session` and `interface SessionStore` |
-| [`src/surface.ts`](src/surface.ts) | Type guards, `deriveEventMessage`, event-data and surface-metadata validators, surface types |
-| [`src/validation.ts`](src/validation.ts) | Header, event-envelope, sequence, and inherited-cut validation shared by Session construction and `validateSessionLog`; header construction |
-| [`src/fork.ts`](src/fork.ts), [`src/fork-error.ts`](src/fork-error.ts) | `buildForkSeed`; `SessionForkError` and its codes |
-| [`src/repair.ts`](src/repair.ts) | Shared tool-result recovery for failed steps, interrupted logs, and fork seeds |
-| [`src/seq-ranges.ts`](src/seq-ranges.ts) | Range form of `sourceEventSeqs` lists |
-| [`src/known-event-types.ts`](src/known-event-types.ts) | Generated sets of known and message-projection event types |
+| [`src/index.ts`](src/index.ts) | 包根入口：重导出，`Context.sessions`、`session/*` 事件与 Typert lookup 的声明，`adoptSessionEvent`、`snapshotSessionEvent` |
+| [`src/types.ts`](src/types.ts) | `SessionEventMap`、`SessionEvent`、`UserMessage`、`SessionHeader`、`TurnEndReasonMap`；`/types` 入口 |
+| [`src/session.ts`](src/session.ts)、[`src/store.ts`](src/store.ts) | `interface Session` 与 `interface SessionStore` |
+| [`src/surface.ts`](src/surface.ts) | 类型守卫、`deriveEventMessage`、事件数据与 surface 元数据校验函数、surface 类型 |
+| [`src/validation.ts`](src/validation.ts) | Session 构造与 `validateSessionLog` 共用的头部、事件信封、序号与继承切点校验；头部构建 |
+| [`src/fork.ts`](src/fork.ts)、[`src/fork-error.ts`](src/fork-error.ts) | `buildForkSeed`；`SessionForkError` 及其错误代码 |
+| [`src/repair.ts`](src/repair.ts) | 失败步骤、中断日志与 fork 种子共享的工具结果恢复 |
+| [`src/seq-ranges.ts`](src/seq-ranges.ts) | `sourceEventSeqs` 列表的区间形式 |
+| [`src/known-event-types.ts`](src/known-event-types.ts) | 生成的已知事件类型集合与消息投影事件类型集合 |
 
-### Shared recovery
+### 共享恢复逻辑
 
-`ToolCallRecovery` tracks unanswered requests from committed events without retaining event history. AgentLoop observes live steps; crash recovery and fork-seed construction replay their prefixes through `openTurnClosers`. Live failures and crash recovery use interrupted-result wording by default; fork construction passes the fork cause to select its distinct retry guidance. The caller appends recovery results before closing the step ([reference](../agent-loop/README.md)).
+`ToolCallRecovery` 从已提交事件中跟踪尚无结果的请求，不保留事件历史。AgentLoop 观察实时步骤；崩溃恢复与 fork 种子构造通过 `openTurnClosers` 回放各自的前缀。实时失败与崩溃恢复默认使用中断结果文案；fork 构造传入 fork 原因，以选择其专用的重试指引。调用方在关闭步骤之前追加恢复结果（[参考](../agent-loop/README.md)）。
 
 </details>
 
 -----
 
 <a id="further-exploration"></a>
-## Further Exploration
+## 进一步探索
 
-The package-level contract is enough for most consumers; read these when you need the surrounding domain.
+包级约定对大多数消费方已经足够；需要周边领域时再阅读以下页面。
 
-- [Session Store](../session-store/README.md) — the plugin that provides `ctx.sessions`: creating, appending to, reading, forking, and flushing sessions.
-- [Session subsystem](../../../docs/subsystems/session.md) — the full event vocabulary, surface types, and generated service API.
-- [Generated persistence catalog](../../../docs/persistence-catalog.md) — every session event with its payload and declaration site.
-- [Core group map](../README.md) — how the core packages compose.
-- [Session definitions and the Session Store are separate packages](../../../.agents/notes/implemented/architecture/2026-12-01-session-definitions-and-session-store.md) — which export lives in which package, and why.
+- [Session 存储](../session-store/README.md)——提供 `ctx.sessions` 的插件：会话的创建、追加、读取、fork 与刷新。
+- [会话子系统](../../../docs/subsystems/session.md)——完整事件词汇、surface 类型与生成的服务 API。
+- [生成持久化目录](../../../docs/persistence-catalog.md)——每个会话事件及其载荷与声明位置。
+- [core 分组地图](../README.md)——core 各包如何组合。
+- [Session 定义与 Session 存储分属两个包](../../../.agents/notes/implemented/architecture/2026-12-01-session-definitions-and-session-store.md)——各导出所在的包及其原因。
 
 -----
 
 <a id="model-experience"></a>
-## Model Experience
+## 模型体验
 
-### Tool-result recovery and fork results
+### 工具结果恢复与 fork 结果
 
-#### What the model sees
+#### 模型看到什么
 
-If recovery finds an assistant tool request with no durable `tool/call`, its synthetic `TOOL_NOT_STARTED` result says `The tool call was interrupted before the Harness recorded it as started. Retry it if it is still needed.` If a durable `tool/call` has no result, its `TOOL_OUTCOME_UNKNOWN` result says `The tool call was interrupted after it was recorded, but no result was durably recorded. Its outcome is unknown. Decide whether to retry from the tool semantics: retry only if the operation is read-only or idempotent; if it may have side effects, first verify external state or ask the user. Do not retry blindly.` Fork-generated results describe only the inherited records: the parent may have started or completed a call after the selected event. `TOOL_NOT_STARTED` means the prefix contains no start record; `TOOL_OUTCOME_UNKNOWN` means it contains a start but no result. Both tell the model to retry only read-only or idempotent operations without further checks; operations with side effects require external verification or user input. See the [fork reference](src/fork.ts).
+如果恢复发现 assistant 工具请求没有持久 `tool/call`，其合成 `TOOL_NOT_STARTED` 结果内容为 `The tool call was interrupted before the Harness recorded it as started. Retry it if it is still needed.`。如果持久 `tool/call` 没有结果，其 `TOOL_OUTCOME_UNKNOWN` 结果内容为 `The tool call was interrupted after it was recorded, but no result was durably recorded. Its outcome is unknown. Decide whether to retry from the tool semantics: retry only if the operation is read-only or idempotent; if it may have side effects, first verify external state or ask the user. Do not retry blindly.`。 Fork 生成的结果只描述继承记录：父会话可能已经在所选事件之后启动或完成调用。`TOOL_NOT_STARTED` 表示前缀中没有启动记录；`TOOL_OUTCOME_UNKNOWN` 表示有启动记录但没有结果。两者都要求模型仅对只读或幂等操作直接重试；有副作用的操作需要先验证外部状态或询问用户。参见 [fork 参考](src/fork.ts)。
 
-#### Token effect
+#### Token 影响
 
-Zero tokens in an intact session. Each repaired call adds its retained risk-specific error text to later requests.
+未受损会话的 token 增量为零。每个修复后的调用都会向后续请求添加保留的、针对具体风险的错误文本。
 
-#### KV Cache effect
+#### KV Cache 影响
 
-Append-only; newly visible content follows the reusable request prefix and does not invalidate existing KV-cache entries.
+保持仅追加；新可见内容位于可复用请求前缀之后，不会使现有 KV Cache 条目失效。
 
-## Known Limitations and Deferred Work
+## 已知限制与延期工作
 
 <a id="known-limitations-and-deferred-work"></a>
 
-These limits define when the Session definitions need special care. They are current package constraints, not a task backlog.
+这些限制说明 Session 定义何时需要特别留意。它们是当前包约束，不是任务积压。
 
-- **`SESSION_FORMAT_VERSION` names the [current logical representation](../../../docs/session-format-status.md)** — the current reader rejects retired `header.system` and validates `system/message` payloads and protected-head rewrites. Historical headers and events belong to adjacent format packages; the [adjacent migration chain](../../session/session-format-catalog/README.md) converts supported history before constructing `Session`, and the write-open path publishes only the current-format successor. Equal-version unknown events require the envelope's explicit `ignorable` marker, which does not promise safe structural migration ([mechanism](../../../.agents/notes/implemented/architecture/2026-08-31-released-session-format-migrations.md)). [Reader compatibility](../../../.agents/notes/implemented/process/2026-10-08-session-reader-compatibility-review.md) determines whether a change needs a version increase.
-- **`TurnEndReasonMap` omits the ACP-named `refusal` / `max_turn_requests` variants** — producer-gated: they land when an adapter or the loop first emits them.
-- **`/types` is the Client entry and not a types-only module** — Client code cannot import the root ([Entry points](#entry-points)), so `src/types.ts` re-exports the functions of `src/surface.ts`, and every module that `/types` loads must stay free of `node:` imports.
+- **`SESSION_FORMAT_VERSION` 命名[当前逻辑表示](../../../docs/session-format-status.md)**——当前读取器拒绝已退役的 `header.system`，并校验 `system/message` 载荷与受保护头节点的重写。历史 header 与事件归相邻格式包所有；[相邻迁移链](../../session/session-format-catalog/README.md)在构造 `Session` 前转换受支持的历史，写打开只发布当前格式的后继代际。同版本未知事件要求信封显式带有 `ignorable` 标记，但这不保证结构迁移的安全性（[机制](../../../.agents/notes/implemented/architecture/2026-08-31-released-session-format-migrations.md)）。[读取器兼容性](../../../.agents/notes/implemented/process/2026-10-08-session-reader-compatibility-review.md)决定变更是否需要升版本。
+- **`TurnEndReasonMap` 不含 ACP（Agent Client Protocol）命名的 `refusal`／`max_turn_requests` 变体**：受生产方约束；只有当适配器或循环首次产生这些变体时才加入。
+- **`/types` 是 Client 入口，不是只含类型的模块**：Client 代码不能导入包根入口（见[入口](#entry-points)），因此 `src/types.ts` 重导出 `src/surface.ts` 的函数，`/types` 加载的每个模块都必须不含 `node:` 导入。
 
 <a id="dev-note"></a>
-### Dev Note
+### 开发备注
 
 <details>
-<summary>Working context for maintainers — click to expand</summary>
+<summary>维护者的工作上下文——点击展开</summary>
 
-None.
+无。
 
 </details>

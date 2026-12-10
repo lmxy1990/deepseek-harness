@@ -1,33 +1,32 @@
-# Agent Note: IM bot commands
+# Agent Note: IM 机器人命令
 
 Status: implemented
 
-English | [中文](2026-10-21-im-bot-commands.zh.md)
 
 ## Problem
 
-A chat participant who wants to cancel a running turn or reset a conversation needs a command that executes immediately without becoming model input. If `/stop` or `/clear` is delivered to the session inbox like an ordinary message, a running turn only sees it at the next step or after the turn finishes.
+希望停止正在运行的轮次或重置对话上下文的聊天成员，需要一种能够立即执行而不会变成模型输入的命令方式。如果将 `/stop` 或 `/clear` 当作普通消息投递进会话收件箱，正在运行的轮次要到下一步甚至整轮结束后才会处理它。
 
 ## Decision
 
-The [`@deepseek-ai/dsh-experimental-im-session-commands`](../../../../packages/experimental/im-session-commands/README.md) plugin registers on the `im/message` waterfall with `{ prepend: true }`, ahead of routing strategies. When an addressed message starts with a recognized slash command (`/stop`, `/clear`, `/new`, `/status`, `/help`, or a configured `passthrough` command name registered in `ctx.commands`), the plugin executes the command, replies in the chat with `event.reply`, and returns `handled by session-commands` so no routing strategy delivers the message to an agent.
+[`@deepseek-ai/dsh-experimental-im-session-commands`](../../../../packages/experimental/im-session-commands/README.md) 插件以 `{ prepend: true }` 注册在 `im/message` 事件链最前端，先于所有路由策略运行。当提及机器人的消息以受支持的斜杠命令（`/stop`、`/clear`、`/new`、`/status`、`/help`，或已在 `ctx.commands` 中注册的 `passthrough` 命令名）开头时，插件直接执行该命令，通过 `event.reply` 在聊天中回复，并返回 `handled by session-commands`，使后续路由策略不会将该消息交给模型。
 
-Intake strips leading self-mentions (`@bot`) before parsing `/name` and `rawInput`. `session-commands` acts only when `message.addressed` is `true` (direct chats, or group messages that mention the bot), passing unaddressed group messages and unknown command names to `next()`.
+接收层在解析 `/name` 与 `rawInput` 前会先去除消息开头的机器人自身提及（`@bot`）。`session-commands` 仅在 `message.addressed` 为 `true`（单聊消息，或提及了机器人的群聊消息）时生效，将未提及机器人的群消息与未知命令名通过 `next()` 向后传递。
 
-`/stop` calls `ctx.im.sessions.stop` (`agent.cancel({ kind: 'user' })` without `keepInbox`) on running sessions bound to the chat—narrowed to sessions bound to `message.thread.id` when the command arrives inside a thread that a session is confined to—discarding any queued inbox items alongside the cancelled turn. `/clear` and `/new` call `ctx.im.sessions.reset` on the chat's `home` sessions whose `owner` is in `config.resettable` (`['dispatcher']` by default). `/status` and `/help` are unprivileged; privileged commands (`/stop`, `/clear`, `/new`, and passthrough commands) can be restricted to `config.admins` by setting `allow: 'admins'`.
+`/stop` 对绑定到当前聊天的运行中会话调用 `ctx.im.sessions.stop`（内部调用不带 `keepInbox` 的 `agent.cancel({ kind: 'user' })`），在中止当前轮次的同时清空排队的收件箱消息；若命令发送在某个被会话绑定的话题线程内，则仅停止绑定到该线程的会话。`/clear` 与 `/new` 对该聊天中 `owner` 位于 `config.resettable`（默认为 `['dispatcher']`）的 `home` 会话调用 `ctx.im.sessions.reset`。`/status` 与 `/help` 对所有发送者开放；特权命令（`/stop`、`/clear`、`/new` 与透传命令）可通过设置 `allow: 'admins'` 限制为仅允许 `config.admins` 中的用户执行。
 
 ## Alternatives considered
 
-**Relying on card stop buttons alone.** Not every platform or output mode supports interactive card buttons (`element.button.action` and `interaction.button`), and sessions with `output: 'none'` publish no status card at all. Slash commands work across every platform and output renderer.
+**仅依赖回复卡片上的停止按钮。** 并非所有平台和输出模式都支持交互式操作按钮（`element.button.action` 与 `interaction.button`），且 `output: 'none'` 的会话不会发送状态卡片。斜杠命令在所有平台与输出配置下均可使用。
 
-**Preserving queued inbox messages on `/stop` (`keepInbox: true`).** Keeping queued messages causes the agent to immediately start another turn from the remaining queue as soon as the cancelled turn settles, whereas `/stop` in chat is expected to halt all pending work for that session.
+**在 `/stop` 时保留排队的收件箱消息（`keepInbox: true`）。** 保留排队消息会导致被取消的轮次刚回到空闲状态就立即消费剩余消息启动新轮次，而聊天中的 `/stop` 预期是停下当前积压的全部工作。
 
-**Accepting a session id argument in `/stop <session>`.** Allowing a chat message to name an arbitrary session id would require cross-chat authorization checks; scoping `/stop` to the sessions bound to the chat (or thread) where the command was sent requires no extra authority.
+**支持 `/stop <session>` 参数指定任意会话。** 允许通过聊天文本指定任意会话 id 需要额外的跨聊天权限模型；将 `/stop` 限制在命令所在聊天（或话题线程）绑定的会话上无需额外授权。
 
 ## Consequences
 
-`/stop` aborts the active turn and clears queued inbox messages for the targeted sessions. Because `im/message` records the `handled by session-commands` outcome in `im_messages`, platform redeliveries of the same command event do not execute the command twice.
+`/stop` 会终止目标会话的当前轮次并丢弃排队的收件箱消息。由于 `im/message` 会将 `handled by session-commands` 结果持久化记录在 `im_messages` 中，同一命令事件的平台重投不会重复执行。
 
 ## Testing
 
-`packages/experimental/im-session-commands/tests/commands.spec.ts` covers `/stop` (thread-bound, chat-wide, thread fallback, and idle), `/clear` and `/new`, `/status`, `/help`, passthrough command execution, redelivery idempotency, unaddressed group messages, and `allow: 'admins'` permission checks. `packages/experimental/im/tests/intake.spec.ts` covers command parsing with leading self-mentions.
+`packages/experimental/im-session-commands/tests/commands.spec.ts` 覆盖 `/stop`（线程绑定、全聊天范围、线程回退与空闲状态）、`/clear` 与 `/new`、`/status`、`/help`、透传命令执行、重投幂等性、未提及机器人的群消息以及 `allow: 'admins'` 权限校验。`packages/experimental/im/tests/intake.spec.ts` 覆盖去除前导自身提及后的斜杠命令解析。

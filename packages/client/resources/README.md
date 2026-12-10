@@ -1,44 +1,41 @@
 ---
-description: "Client resource model: protocol-registered providers turn URL addresses into live values that any slot component reads through the useResource standard hook."
+description: "客户端资源通过已注册的协议提供方，将 URL 地址解析为各个 slot 组件可读取的实时值。"
 kind: "package-reference"
 ---
 # @deepseek-ai/dsh-client-resources
 
-English | [中文](README.zh.md)
 
-## Summary
+## 概述
 
-Use client resources when a component knows live data only by URL address, such as a tab record, link, or mention, while another client package owns the data. Resource addresses use `dsh-resource://<type>/…`; protocols that need a scope encode it in the path. Components receive the current value and later updates through the public `useResource` hook. Unsupported protocols and non-resource schemes, such as `sidebar://guide`, resolve to no resource.
+当组件需要按 URL 地址读取由其他客户端包拥有的实时数据时，使用客户端资源，例如 tab 记录、链接或提及项。资源地址采用 `dsh-resource://<type>/…`；协议需要作用域时，将其编码在路径中。组件通过公开的 `useResource` hook 读取当前值和后续更新。未注册的协议以及 `sidebar://guide` 等非资源地址不会解析为资源。
 
-## Table of Contents
+## 目录
 
-- [Use this package](#use-this-package)
-  - [Read a resource](#read-a-resource)
-  - [Provide a protocol](#provide-a-protocol)
-  - [Hold a resource open](#hold-a-resource-open)
-- [Understand the implementation](#understand-the-implementation)
-  - [Lifecycle](#lifecycle)
-  - [Failures](#failures)
-- [Model Experience](#model-experience)
-- [Known Limitations and Deferred Work](#known-limitations-and-deferred-work)
-- [Dev Note](#dev-note)
+- [使用本包](#use-this-package)
+  - [读取资源](#read-a-resource)
+  - [提供协议](#provide-a-protocol)
+  - [保持资源打开](#hold-a-resource-open)
+- [实现原理](#understand-the-implementation)
+  - [生命周期](#lifecycle)
+  - [失败处理](#failures)
+- [已知限制](#known-limitations-and-deferred-work)
 
 -----
 
 <a id="use-this-package"></a>
-## Use this package
+## 使用本包
 
-Nothing needs configuration to mount: the plugin provides `ctx.resources` and contributes the `resource` root keyed hook through `ctx.slots.provideRoot`, so every slot component receives it whatever its scope.
+挂载时无需额外配置：插件提供 `ctx.resources`，并通过 `ctx.slots.provideRoot` 注册 `resource` 根级 hook，因此任何作用域中的 slot 组件都能使用它。
 
 <a id="read-a-resource"></a>
-### Read a resource
+### 读取资源
 
-Every slot component receives `useResource` in its props. `useResource<P>(address)` names the protocol as the type argument and returns `{ status, value, failure }`: `none` when no provider is registered for the address's protocol (or the address is not a `dsh-resource://` URL), `loading` while the provider has not yielded, `live` with the latest `ok` frame's value, and `failed` when the latest frame reported a failure, with that failure beside the last value. Subscribing through the hook is what holds the resource open; a component that mounts while another holder keeps the resource alive reads the latest value at once.
+每个 slot 组件的 props 都包含 `useResource`。`useResource<P>(address)` 以类型参数指定协议，返回 `{ status, value, failure }`：协议未注册或地址不是 `dsh-resource://` URL 时为 `none`；提供方尚未产出时为 `loading`；最新 `ok` 帧的值为 `live`；最新帧报告失败时为 `failed`，并在最后一个值旁提供失败信息。通过 hook 订阅资源会保持它处于打开状态；如果其他持有者已经打开资源，新挂载的组件会立即读取最新值。
 
 <a id="provide-a-protocol"></a>
-### Provide a protocol
+### 提供协议
 
-The protocol's owning client package declares its value type in `ResourceProtocolMap` and registers one provider as an owned effect. `open` yields `RemoteResult` frames: the current content first and one frame per later change, with a failure as an `ok: false` frame rather than a throw; it must stop when `signal` aborts:
+协议所属的客户端包在 `ResourceProtocolMap` 中声明值类型，并将提供方注册为自身拥有的 effect。`open` 产出 `RemoteResult` 帧：先给出当前内容，之后每次变化产出一帧；失败使用 `ok: false` 帧，不抛出异常。收到 `signal` 中止后必须停止：
 
 ```ts ignore-check
 declare module '@deepseek-ai/dsh-client-ui-slots/client' {
@@ -58,48 +55,28 @@ export function apply(ctx) {
 }
 ```
 
-A protocol has exactly one provider; a second registration throws. Registering a provider while addresses of its protocol are already held opens them; disposing it ends their streams and returns them to `none`.
+每个协议只能注册一个提供方；重复注册会抛错。地址已被持有时注册提供方会打开对应流；释放提供方会结束这些流，并使资源回到 `none`。
 
 <a id="hold-a-resource-open"></a>
-### Hold a resource open
+### 保持资源打开
 
-`ctx.resources.pin(address, signal)` keeps a resource open without subscribing, until `signal` aborts. The right Sidebar pins every open tab's address for the tab record's lifetime, so switching tabs unmounts the body without closing its stream and switching back reads the latest value. `ctx.resources.source(address)` is the bare observable behind the hook, for callers outside React.
+`ctx.resources.pin(address, signal)` 无需订阅即可保持资源打开，直到 `signal` 中止。右侧 Sidebar 会在打开的 tab 记录存续期间固定其地址，因此切换 tab 卸载正文时不会关闭流，切回后仍可读取最新值。`ctx.resources.source(address)` 是 hook 背后的 observable，供 React 之外的调用方使用。
 
 <a id="understand-the-implementation"></a>
-## Understand the implementation
+## 实现原理
 
 <a id="lifecycle"></a>
-### Lifecycle
+### 生命周期
 
-One record per address holds a snapshot store, a holder count (hook subscribers plus pins), and the running stream's `AbortController`. The first holder opens the provider's stream; every later holder shares it; the last holder's release aborts the stream and resets the snapshot to idle (`loading` with a provider, `none` without). Records are kept for the page lifetime so `source()` stays reference-stable across React's render-then-subscribe window and a StrictMode remount.
+每个地址对应一条记录，包含快照存储、持有者计数（hook 订阅者与 pin）和当前流的 `AbortController`。第一个持有者打开提供方的流，后续持有者共享该流；最后一个持有者释放时，中止流并将快照重置为空闲状态（有提供方时为 `loading`，没有时为 `none`）。记录保留到页面结束，以保证 `source()` 在 React 渲染与订阅之间以及 StrictMode 重新挂载时保持引用稳定。
 
 <a id="failures"></a>
-### Failures
+### 失败处理
 
-A failure is a frame, not a throw: a provider yields `{ ok: false, error }` and the resource turns `failed` with that error beside the last value; the next `ok` frame clears it. A stream that ends on its own keeps its last state. Frames that arrive after the release that aborted the stream are dropped, and the iterator is returned. A throw inside a provider's stream is a programming error and is not caught.
-
-<a id="model-experience"></a>
-## Model Experience
-
-None, as this package moves values between browser plugins and registers nothing model-facing.
-
-#### KV Cache effect
-
-None; resource streams do not assemble model requests.
-
-## Known Limitations and Deferred Work
+失败通过帧传递，而不是抛出：提供方产出 `{ ok: false, error }` 后，资源状态变为 `failed`，并在最后一个值旁提供错误；下一帧 `ok` 会清除错误。流自行结束时保留最后状态。释放并中止流后到达的帧会被丢弃，迭代器会被归还。提供方流中抛出的异常属于编程错误，不会被捕获。
 
 <a id="known-limitations-and-deferred-work"></a>
+## 已知限制
 
-- **Records live for the page lifetime** — an address's record stays in the registry after its last holder leaves; only its state is discarded. Memory grows with the number of distinct addresses ever read, not with reads.
-- **Providers own abort compliance** — the registry drops what a released stream still yields, but a provider that ignores `signal` keeps working until its next frame.
-
-<a id="dev-note"></a>
-### Dev Note
-
-<details>
-<summary>Working context for maintainers — click to expand</summary>
-
-None.
-
-</details>
+- **记录保留到页面结束：** 最后一个持有者离开后，注册表仍保留该地址的记录，只清除其状态。内存随曾读取过的不同地址数量增长，而不是随读取次数增长。
+- **提供方负责响应中止：** 注册表会丢弃已释放流后续产出的帧；如果提供方忽略 `signal`，它会继续工作，直到产出下一帧。

@@ -1,80 +1,79 @@
 ---
-description: "Let the agent run long-lived commands in terminals you can watch in the sidebar."
+description: "让智能体在侧栏中你能看到的终端里运行长时间命令。"
 kind: "package-bundle"
 ---
 
 # @deepseek-ai/dsh-experimental-terminal-bundle
 
-English | [中文](README.zh.md)
 
-## Summary
+## 概述
 
-Add six experimental global terminal tools to every Agent, plus two read-only tools for the person's own terminals. The bundle owns an isolated terminal registry whose backend opens each terminal as a sidebar tab the person can watch and take over. It ships switched off in Web and Desktop and appears under Plugins → More, immediately after Timeline.
+为所有智能体添加六个实验性全局终端工具，以及两个读取人自己终端的只读工具。组合包拥有隔离的终端注册表，其后端把每个终端打开为人可以旁观和接管的侧栏标签页。Web 和 Desktop 随附此功能，默认关闭，在“插件 → 更多”中紧随时间线显示。
 
-## Table of Contents
+## 目录
 
-- [Use this package](#use-this-package)
-- [Understand the implementation](#understand-the-implementation)
-- [Further Exploration](#further-exploration)
-- [Model Experience](#model-experience)
-- [Known Limitations and Deferred Work](#known-limitations-and-deferred-work)
-- [Dev Note](#dev-note)
+- [使用此包](#use-this-package)
+- [理解实现](#understand-the-implementation)
+- [进一步探索](#further-exploration)
+- [模型体验](#model-experience)
+- [已知限制与暂缓工作](#known-limitations-and-deferred-work)
+- [开发备注](#dev-note)
 
 -----
 
 <a id="use-this-package"></a>
-## Use this package
+## 使用此包
 
-Open **Plugins → More** and switch on **Persistent terminals** below **Timeline**. The bundle also appears on the main Plugins list while enabled; switching it off keeps it in More. The [minimal preset](../../bundle/web-app/presets/minimal.patch.yml) loads its own persistent shell independently of this bundle.
+打开**插件 → 更多**，在**时间线**下方开启**持久终端**。开启后它也会出现在插件主列表，关闭后仍保留在“更多”中。[minimal 预设](../../bundle/web-app/presets/minimal.patch.yml) 独立加载自己的持久 shell，不依赖此组合包。
 
-The selected layer adds its global tools to every Agent in the Host, in every preset including minimal.
+选中的配置层为 Host 中的每个智能体添加全局工具，覆盖所有预设（包括 minimal）。
 
 -----
 
 <a id="understand-the-implementation"></a>
-## Understand the implementation
+## 理解实现
 
 <details>
-<summary>Implementation details — click to expand</summary>
+<summary>实现细节 — 点击展开</summary>
 
-[`cordis.patch.yml`](cordis.patch.yml) inserts the Host group `optional-persistent-terminals`, which registers the tools in the global tool layer. Its `optional-terminal-panel` row prefers `pwsh`, then `powershell`, on Windows and the execution environment's default shell elsewhere. Later profile patches can override its rows by id. The [profile composer](../../boot/app-boot/README.md) owns patch ordering and errors.
+[`cordis.patch.yml`](cordis.patch.yml) 插入 Host 组 `optional-persistent-terminals`，在全局工具层注册这些工具。其中 `optional-terminal-panel` 行在 Windows 上优先使用 `pwsh`、其次 `powershell`，其他平台使用执行环境的默认 shell。后续配置补丁可以按 id 覆盖其条目。[配置组合器](../../boot/app-boot/README.md) 负责补丁顺序和错误处理。
 
 </details>
 
 -----
 
 <a id="further-exploration"></a>
-## Further Exploration
+## 进一步探索
 
-- [Sidebar terminal backend](../terminal-panel/README.md)
-- [Terminal tools](../tool-terminal/README.md)
+- [侧栏终端后端](../terminal-panel/README.md)
+- [终端工具](../tool-terminal/README.md)
 
 -----
 
 <a id="model-experience"></a>
-## Model Experience
+## 模型体验
 
-Indirectly, through the [terminal tools](../tool-terminal/README.md) and the [sidebar terminal backend](../terminal-panel/README.md), which own model context and results.
+间接影响，通过[终端工具](../tool-terminal/README.md)和[侧栏终端后端](../terminal-panel/README.md)贡献模型上下文和结果。
 
-#### KV Cache effect
+#### KV Cache 影响
 
-The layer adds no request content directly; the capability implementation owns cache effects from tools, prompts, and results. Toggling the bundle changes the tool list of live Sessions, which invalidates their cached request prefix once.
+此配置层不直接添加请求内容；能力实现负责工具目录、提示和结果的缓存影响。切换组合包会改变运行中会话的工具列表，使其已缓存的请求前缀失效一次。
 
-## Known Limitations and Deferred Work
+## 已知限制与暂缓工作
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- Agent terminals require the Web or Desktop composition, which mounts the terminal controller; the bundle does not share another terminal registry.
-- The [sidebar terminal backend limitations](../terminal-panel/README.md#known-limitations-and-deferred-work) apply.
+- 智能体终端需要挂载终端控制器的 Web 或 Desktop 组合；此 bundle 不与其他终端注册表共享。
+- [侧栏终端后端的限制](../terminal-panel/README.md#known-limitations-and-deferred-work)同样适用。
 
 -----
 
 <a id="dev-note"></a>
-### Dev Note
+### 开发备注
 
 <details>
-<summary>Maintainer context — click to expand</summary>
+<summary>维护者上下文 — 点击展开</summary>
 
-None.
+无。
 
 </details>

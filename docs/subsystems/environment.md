@@ -1,32 +1,31 @@
-# Execution environments
+# 执行环境
 
-English | [中文](environment.zh.md)
 
-The [`dsh-environment`](../../packages/experimental/environment/README.md) service exposes `ctx.environments`: a registry of provider-contributed execution environments that runs defined functions in them.
+[`dsh-environment`](../../packages/experimental/environment/README.md) 服务提供 `ctx.environments`：提供方贡献的执行环境的注册表，它在这些环境中运行已定义的函数。
 
-## Registry
+## 注册表
 
-`EnvironmentInfo` contains a provider-owned `EnvironmentHandle` and a user-facing `displayName`. Handles are non-empty opaque strings and must be unique in one registry; display names may repeat. Providers register metadata together with an `EnvironmentTransport`, retaining connection configuration privately. `list()` returns metadata snapshots; `get(handle)` reads the current registration. The payload-free `environments/change` event fires after each registration and each effective unregistration, so consumers re-read `list()`. Removing a provider withdraws its environments and closes their connections.
+`EnvironmentInfo` 包含由提供方管理的 `EnvironmentHandle` 和面向用户的 `displayName`。句柄是非空的不透明字符串，在同一注册表中必须唯一；显示名称可以重复。提供方将元数据与 `EnvironmentTransport` 一同注册，连接配置保留在提供方内部。`list()` 返回元数据快照；`get(handle)` 读取当前注册项。不带载荷的 `environments/change` 事件在每次注册和每次实际生效的注销之后触发，消费方据此重新读取 `list()`。移除提供方会撤销其环境并关闭相应连接。
 
-The [single SSH](../../packages/experimental/environment-ssh/README.md), [SSH configuration](../../packages/experimental/environment-ssh-config/README.md) and [local](../../packages/experimental/environment-local/README.md) providers use the same protocol. SSH configuration discovery composes the single-SSH provider for concrete aliases and follows changes to the configuration files while it is loaded. Both SSH and local transports start a fresh `daemon.js serve --stdio` process for each new connection; reusing a live channel keeps that process.
+[单目标 SSH](../../packages/experimental/environment-ssh/README.md)、[SSH 配置](../../packages/experimental/environment-ssh-config/README.md)和[本地](../../packages/experimental/environment-local/README.md)提供方使用同一套协议。SSH 配置发现针对具体别名组合使用单目标 SSH 提供方，并在加载期间跟随配置文件的变化。SSH 和本地传输均为每个新连接启动全新的 `daemon.js serve --stdio` 进程；复用活跃通道时保留该进程。
 
-## Definitions and runs
+## 定义与运行
 
-`define(fn, options)` binds a self-contained function, its result validation and its origin handlers and returns an `EnvironmentRunner`. Each call of the runner with an environment handle, arguments and a signal runs the function at most once: it resolves the handle's current registration, sends the arguments with the hash of the definition's function source and origin method names, adding the definition itself until the connection's daemon holds it, and validates the returned value through the definition's `result`. Defining contacts no environment. The registry and origin handlers run in dsh. Each run occupies a worker thread of the target execution process, so a function that blocks delays no other run. `EnvironmentContext` belongs to that process and supplies its filesystem, paths, working directory, platform, process execution, signal, limits and typed `origin` methods, and the path of the ripgrep executable its provider installed, when there is one. Origin calls are restricted to the active run and its owning connection.
+`define(fn, options)` 绑定自包含函数、其结果校验和发起端处理函数，并返回 `EnvironmentRunner`。每次使用环境句柄、参数和信号调用该运行器，最多运行一次函数：该次调用会解析到该句柄当前的注册项，发送参数，以及根据该定义的函数源码和发起端方法名称计算的哈希（在该连接的守护进程持有该定义之前还会附带定义本身），并通过所属定义的 `result` 校验返回值。定义时不与任何环境通信。注册表和发起端处理函数在 dsh 中运行。每次运行占用目标执行进程的一个 worker 线程，因此阻塞的函数不会延迟其他运行。`EnvironmentContext` 属于该进程，提供该进程的文件系统、路径、工作目录、平台、进程执行、信号、上限和类型化 `origin` 方法，以及其提供方安装的 ripgrep 可执行文件的路径（如有）。发起端调用仅限于活跃的运行及其所属连接。
 
-Arguments, results and origin values are `EnvironmentValue`s copied by structured clone, so they may carry binary data as `Uint8Array`, `undefined`, dates, maps and sets. `limits.maxMessageBytes`, on the registry and in `EnvironmentContext`, bounds each encoded message; the registry splits messages larger than a frame automatically. A run whose function throws fails with `ENVIRONMENT_RUN_FAILED`, and its `EnvironmentError.remote` holds the thrown error's name, message and string code.
+参数、结果和发起端值都是通过结构化克隆复制的 `EnvironmentValue`，因此可以携带以 `Uint8Array` 表示的二进制数据、`undefined`、日期、Map 和 Set。注册表和 `EnvironmentContext` 上的 `limits.maxMessageBytes` 限制每条编码后的消息；注册表会自动拆分大于一帧的消息。函数抛出异常的运行以 `ENVIRONMENT_RUN_FAILED` 失败，其 `EnvironmentError.remote` 保存所抛出错误的名称、消息和字符串错误码。
 
-## Handshake
+## 握手
 
-Every connection starts with an `auth` request the registry sends and the daemon answers. The request carries the host's `protocol` (`{ major, minor }`), the capabilities it requires of the daemon, its own package version, the accepted authentication mechanisms and the connection's limits. The reply carries the daemon's protocol, its capability list and `EnvironmentCapabilities`. This release speaks protocol 1.0, which defines no capability names, so both lists are empty. Each message drops a field the receiving release does not know, so a `minor` addition never breaks a connection. The verdict is fixed for the connection: an unequal protocol `major`, or a daemon missing a capability the host requires, closes it with `ENVIRONMENT_PROTOCOL_UNSUPPORTED`, whose message names both versions and protocols, the missing capabilities, the daemon's absolute path and the action.
+每个连接都以注册表发送、守护进程应答的 `auth` 请求开始。请求包含 host 的 `protocol`（`{ major, minor }`）、host 对守护进程要求的能力、host 自身的包版本、可接受的认证机制以及该连接的限制。应答包含守护进程的协议、能力清单和 `EnvironmentCapabilities`。本版本使用协议 1.0，该协议不定义任何能力名称，因此两份清单都为空。两个方向都会丢弃接收方不认识的字段，因此 `minor` 的追加不会破坏连接。判定结果对连接固定：协议 `major` 不同，或守护进程缺少 host 要求的能力，该连接就以 `ENVIRONMENT_PROTOCOL_UNSUPPORTED` 关闭，消息给出双方的版本与协议、缺失的能力、守护进程的绝对路径以及应采取的动作。
 
-## Sandbox policy
+## 沙箱策略
 
-A run carries a `SandboxExecutionPolicy` from `@deepseek-ai/dsh-sandbox` as its `sandbox` option, with absolute paths on the target machine; absent means `danger-full-access`. `capabilities(handle, { signal })` reports `EnvironmentCapabilities`, negotiated in the handshake and cached per connection: the daemon's `platform`, its `cwd`, and its `EnvironmentSandboxCapability`, whose `runners` list the usable `bwrap` or `landlock` runners in preference order and whose `enforcement` is `full` exactly when one is usable and `none` otherwise. A daemon that reports `none` still runs a confined mode: its file guard fences the run's writes, and each command the run starts fails with `SANDBOX_UNAVAILABLE`, naming the mode and the platform, instead of running unconfined.
+一次运行以 `sandbox` 选项携带来自 `@deepseek-ai/dsh-sandbox` 的 `SandboxExecutionPolicy`，其中的路径是目标机器上的绝对路径；缺省表示 `danger-full-access`。`capabilities(handle, { signal })` 报告在握手中协商、按连接缓存的 `EnvironmentCapabilities`：守护进程的 `platform`、其 `cwd`，以及其 `EnvironmentSandboxCapability`——其 `runners` 按偏好顺序列出可用的 `bwrap` 或 `landlock` runner，仅当其中之一可用时其 `enforcement` 为 `full`，否则为 `none`。报告 `none` 的守护进程仍会执行受限模式的运行：该次运行的写入受其文件围栏约束，而该次运行启动的每个命令都会以 `SANDBOX_UNAVAILABLE` 失败并指名模式和平台，而不是不加约束地运行。
 
-`EnvironmentSandbox` reports the run's policy read-only — `mode`, `enforcement`, `workspaceRoot`, `additionalWritableRoots` and `canWrite(absolutePath)` — so a run cannot widen it. `env.fs` resolves the real path of every write-class operation and refuses a target outside the policy's writable roots with `SANDBOX_DENIED`, so a path that escapes through `..`, a symlink or a hard link is refused by where it really is; reads stay unrestricted, as locally. Each `exec` result carries `EnvironmentExecSandbox`: the run's `mode`, the runner's `enforcement` when it wrapped the command, and `denied` when that command's own failure was a refused file effect. A runner that cannot start the command rejects the exec with `SANDBOX_UNAVAILABLE` rather than running it unconfined.
+`EnvironmentSandbox` 以只读方式报告本次运行的策略——`mode`、`enforcement`、`workspaceRoot`、`additionalWritableRoots` 和 `canWrite(absolutePath)`——因此运行无法放宽它。`env.fs` 对每个写入类操作解析真实路径，并以 `SANDBOX_DENIED` 拒绝策略可写根目录之外的目标，因此通过 `..`、符号链接或硬链接逃逸的路径会按它真正所在的位置被拒绝；读取不受限制，与本地一致。每个 `exec` 结果携带 `EnvironmentExecSandbox`：运行的 `mode`、runner 包装该命令时的 `enforcement`，以及该命令自身的失败是被拒绝的文件效果时的 `denied`。无法启动该命令的 runner 会以 `SANDBOX_UNAVAILABLE` 拒绝该次 exec，而不是不加约束地运行它。
 
-The registry owns the protocol and caches one independent connection per registration; transports own execution-process startup and shutdown. Unsent work can reconnect once; sent runs are never replayed. Cancellation and connection failures do not roll back completed effects. A run in progress never switches to a replacement registration sharing its handle. The [package reference](../../packages/experimental/environment/README.md) owns execution restrictions, trust mechanisms, cancellation and error semantics.
+注册表负责协议，并为每个注册项缓存一个独立连接；传输实现负责执行进程的启动和停止。工作尚未发送时可重连一次；已发送的运行不会重放。取消和连接失败不会回滚已完成的副作用。进行中的运行不会切换到使用同一句柄的替代注册项。执行限制、信任机制、取消和错误语义见[包参考](../../packages/experimental/environment/README.md)。
 
 <!-- BEGIN GENERATED cordis-surface (gen-cordis-catalog.ts) — do not edit between markers -->
 
@@ -34,7 +33,7 @@ The registry owns the protocol and caches one independent connection per registr
 
 ## Cordis API
 
-Generated from source by `scripts/gen-cordis-catalog.ts` (verified fresh by `pnpm run verify-cordis-catalog` in doc-sync; regenerate with `pnpm run gen-cordis-catalog`) — the language sides differ only in locale-specific paired document paths. Signature blocks use a `ts cordis-catalog` fence and keep the original source JSDoc; dispatch modes are defined in the [primer](../cordis-primer.md#dispatch-modes), and the framework-inherited `ctx` API lives in [cordis-api/inherited.md](../cordis-api/inherited.md).
+下面列出本子系统相关的 Cordis 服务与事件。方法调用方式见 [Cordis 核心 API](../cordis-api/context.md)。
 
 <a id="ctxenvironments--environmentregistry"></a>
 

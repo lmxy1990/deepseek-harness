@@ -1,39 +1,38 @@
-# Agent Note: IM integration through automation sessions
+# Agent Note: 通过自动化会话接入 IM
 
 Status: implemented
 
-English | [中文](2026-10-12-im-automation-sessions.zh.md)
 
 ## Problem
 
-IM combines delayed input, multiple participants, quoted messages, and platform redelivery. A task can consume several messages without publishing an answer to each one. Treating every message as a GUI prompt and every assistant response as a platform reply couples input scheduling to publication.
+IM 同时包含延迟输入、多个参与者、消息引用和平台重投。一项任务可以消费多条消息，而不逐条发布答复。将每条消息作为 GUI 提示词、每条 assistant 回复作为平台答复，会把输入调度与发布耦合。
 
 ## Decision
 
-IM hosts persistent sessions through the existing agent factory, inbox, presets, and persistence APIs, and lets a plugin decide which session an admitted message reaches. The agent loop and core Session categories are unchanged. The [IM service](../../../../packages/experimental/im/README.md) admits external context and provides [explicit tools](../../../../packages/experimental/im/src/tools.ts) for reading and publishing; the [IM bundle](../../../../packages/experimental/im-bundle/README.md) mounts the service and the adapters as Host rows of an existing profile.
+IM 通过现有 agent 工厂、收件箱、预设和持久化 API 托管持久化会话，并由插件决定被接纳的消息进入哪个会话。agent-loop 与核心 Session 类别保持不变。[IM 服务](../../../../packages/experimental/im/README.md) 接纳外部上下文并提供用于读取和发布的[显式工具](../../../../packages/experimental/im/src/tools.ts)；[IM 组合包](../../../../packages/experimental/im-bundle/README.md) 把服务与各适配器作为 Host 条目插入已有的 profile。
 
-Source admission, write grants, delivery mode, model route, working directory, and preset are explicit deployment choices: an admission rule that a plugin provides through `ctx.im.sources.provide` decides which chats may reach the host and how their messages are stored, and the rule's optional `dispatch` composes the one session every unhandled addressed message of that rule reaches. Every chat of a rule shares that session's history, so a deployment that needs per-chat history or background workers mounts its own plugin on the `im/message` waterfall.
+来源接纳、写权限、投递模式、模型路由、工作目录和预设均由部署显式配置：插件通过 `ctx.im.sources.provide` 提供的接纳规则决定哪些聊天可以进入宿主以及其消息如何入库，规则可选的 `dispatch` 组合出该规则下所有未被处理且提及机器人的消息都会进入的那个会话。同一规则的所有聊天共享该会话的历史，因此需要按聊天隔离历史或后台 worker 的部署，改为在 `im/message` 事件链上挂载自己的插件。
 
-The transport layer uses the vendored Satori packages (`plugin-im-core`, `satori-element`, `plugin-im-adapter-lark`, and `plugin-im-adapter-qq`). The [vendor manifest](../../../../vendor/im/README.md) documents exact upstream pins and local modifications. Generated Feishu declarations stay outside Git and are regenerated from hash-checked pinned sources during installation.
+传输层使用内置的 Satori 包（`plugin-im-core`、`satori-element`、`plugin-im-adapter-lark` 与 `plugin-im-adapter-qq`）。[vendor 清单](../../../../vendor/im/README.md) 记录准确的上游版本与本地修改。生成的飞书类型声明不提交到 Git，在安装阶段从经过哈希校验的固定源码生成。
 
 ## Durability and ownership
 
-One service instance holds the live `Agent` for each hosted session. The `im_sessions` storage domain records each hosted session with its owner, composition, and bindings, and rejects a session id that already exists outside the IM store. `im_messages` records each external event digest and message before platform ACK. A deterministic inbox message ID (`deliveryMessageId`) and a Session log check reconcile admission across restarts so redeliveries and crash recoveries do not duplicate inbox messages.
+每个托管会话由单个服务实例持有对应的活动 `Agent`。`im_sessions` 存储域记录每个托管会话的归属方、组合配置与聊天绑定，并拒绝已在 IM 存储之外存在的会话 id。`im_messages` 在向平台返回 ACK 前记录外部事件摘要与消息记录。确定性的收件箱消息 ID（`deliveryMessageId`）与 Session 日志核对保证了跨重启恢复时不会向收件箱重复写入消息。
 
-Outbound sends with an `operationId` record a `pending` receipt in `im_receipts` before network dispatch and update it with the result afterwards. Replaying the same `operationId` returns the recorded receipt without resending. A platform error code indicating nothing was published is recorded as `failed`; a lost response, timeout, or crash after dispatch is recorded as `uncertain` and is never automatically resent.
+带 `operationId` 的发送操作在发出网络请求前先向 `im_receipts` 写入 `pending` 状态，并在收到结果后更新回执。使用相同 `operationId` 重放会直接返回已记录的回执而不会重复发送。平台明确返回未发布的错误码时记录为 `failed`；响应丢失、超时或发出后崩溃则记录为 `uncertain`，绝不自动重发。
 
-The `im` message source is attribution metadata only ([compatibility record](../../../../docs/persistence-changes/2026-10-28-im-message-source.md)). Permission decisions remain in the live IM service, and existing sandbox and approval policies continue to apply.
+`im` 消息来源仅作为归属元数据使用（见[兼容性记录](../../../../docs/persistence-changes/2026-10-28-im-message-source.md)）。权限校验由运行中的 IM 服务负责，现有沙箱与审批策略继续生效。
 
 ## Alternatives considered
 
-**Another GUI client through Host controllers.** Suitable for transcript mirroring and typed interaction controls, but it introduces conversation policy and output coupling that automation does not need. IM uses the agent factory directly while retaining the existing loop.
+**通过 Host 控制器增加 GUI 客户端。** 这种方式适合文本记录镜像与类型化交互控件，但会引入自动化不需要的对话策略和输出耦合。IM 直接使用 agent 工厂，并保留现有循环。
 
-**ACP between IM and the harness.** ACP supports persistent programmatic sessions and suits process separation. Independent IM publication still requires a channel or tool route; in-process Cordis composition avoids an additional process without changing automation semantics.
+**在 IM 与 harness 之间使用 ACP。** ACP 支持持久化程序会话，适合进程隔离。独立 IM 发布仍然需要渠道或工具路径；进程内 Cordis 组合在保留自动化语义的同时避免增加进程。
 
-**Operator-configured fixed sessions per chat.** Naming each session and its sources by hand requires a configuration change and restart for every new chat. One session per admission rule, composed from the rule's `dispatch`, keeps access control in the rule without per-chat configuration.
+**按聊天手工配置固定会话。** 手工命名每个会话及其来源意味着每新增一个聊天都要修改配置并重启。每条接纳规则一个会话、由规则的 `dispatch` 组合，即可把访问控制保留在规则中，无需逐个聊天配置。
 
-**Automatic retries for uncertain sends.** A lost response cannot establish whether the platform created the message. Keeping `uncertain` for inspection avoids automatic duplicates while allowing an intentional new tool call to send again.
+**自动重试不确定的发送。** 响应丢失时无法判断平台是否已经创建了消息。保留 `uncertain` 状态供检查可避免自动重复发送，同时允许通过新的工具调用主动重发。
 
 ## Consequences
 
-One host process owns each IM store and session set; multi-host coordination requires a separate design. Hosted sessions stay resident in memory after first use (except `ephemeral` sessions, which dispose their agent after the first turn). Finite receipt retention (`retentionMs`) bounds event deduplication, while pending messages and pending receipts do not expire automatically. Scanning Session logs for inbox message IDs increases recovery cost for long session histories.
+每组 IM 存储和会话由单个主机进程负责，多主机协调需要独立设计。托管会话在首次使用后常驻内存（标记为 `ephemeral` 的临时会话除外，它们在首轮结束后释放 agent）。有限的保留期（`retentionMs`）限定了事件去重窗口，待处理消息和未决回执不会自动过期。恢复投递时扫描 Session 日志核对收件箱消息 ID 会使恢复耗时随会话历史增长。

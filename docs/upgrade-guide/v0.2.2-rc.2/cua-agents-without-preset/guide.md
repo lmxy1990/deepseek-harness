@@ -1,24 +1,23 @@
 ---
 kind: upgrade-guide
-description: "A native CUA provider configured with a preset id now gives Agents without an Agent preset the cua_run_code tool."
+description: "以 preset ID 配置的原生 CUA 提供方现在为未组合 Agent preset 的 Agent 提供 cua_run_code 工具。"
 ---
 
-# CUA gives Agents without a preset `cua_run_code`
+# CUA 为未组合 preset 的 Agent 提供 `cua_run_code`
 
-English | [中文](guide.zh.md)
 
-## Change
+## 变更
 
-A native CUA provider whose `agentPreset` is a preset id, including the default `ptc`, registered no tool for an Agent that had joined no Agent preset, and nothing at all in a composition without the preset registry. Such an Agent now receives `cua_run_code` and its operation guidance. Agents on the configured preset still receive raw `cua`, Agents on other presets still receive `cua_run_code`, and `agentPreset: false` still registers raw `cua` globally.
+原生 CUA 提供方的 `agentPreset` 为 preset ID（包括默认值 `ptc`）时，以前不为未组合 Agent preset 的 Agent 注册工具，在不包含 preset 注册表的组合中则完全不注册。这类 Agent 现在获得 `cua_run_code` 及其操作指引。使用所配置 preset 的 Agent 仍获得原始 `cua`，使用其他 preset 的 Agent 仍获得 `cua_run_code`，`agentPreset: false` 仍全局注册原始 `cua`。
 
-Hosts that create Agents without a preset are affected: the `sdk`, `sdk-minimal`, `headless`, and `acp` profiles and custom compositions. Web and Desktop sessions join a preset and do not change. An affected composition that mounts the provider with a preset id, directly or through the Computer Use bundle, observes:
+受影响的是创建 Agent 时不组合 preset 的 Host：`sdk`、`sdk-minimal`、`headless` 和 `acp` profile，以及自定义组合。Web 和 Desktop 会话都会组合 preset，行为不变。受影响的组合如果直接或通过 Computer Use 组合包以 preset ID 挂载该提供方，会观察到：
 
-- The model request gains the `cua_run_code` schema and the CUA guidance.
-- Agent creation waits for the provider's dedicated program runtime; it rejects while that runtime or the `workingDirectory` service is unavailable, for example with `CUA program tool is unavailable`.
-- With `@deepseek-ai/dsh-tool-executor-ptc` mounted on the Host, programs see `tools.cua_run_code` inside `run_code`.
+- 模型请求增加 `cua_run_code` 的 schema 和 CUA 指引。
+- 创建 Agent 时等待提供方的专用程序运行时；该运行时或 `workingDirectory` 服务不可用时创建失败，例如报告 `CUA program tool is unavailable`。
+- Host 挂载 `@deepseek-ai/dsh-tool-executor-ptc` 时，程序在 `run_code` 中看到 `tools.cua_run_code`。
 
-## Migration
+## 迁移
 
-1. To keep raw `cua`, called directly or as `tools.cua` under the PTC tool executor, set `agentPreset: false` under the provider entry's `config` in the profile patch or overlay. Preserve its other fields.
-2. To keep Computer Use away from these Agents, disable the provider entry or deselect the Computer Use bundle for that profile.
-3. Start a session and confirm the model's tool list: `cua_run_code` by default, `cua` after step 1, and neither after step 2.
+1. 如需保留原始 `cua`（直接调用，或在 PTC 工具执行器下作为 `tools.cua` 调用），在 profile patch 或 overlay 的提供方条目 `config` 下设置 `agentPreset: false`，保留其他字段。
+2. 如需让这些 Agent 不使用 Computer Use，禁用提供方条目，或在该 profile 取消选择 Computer Use 组合包。
+3. 启动一个会话，确认模型的工具列表：默认包含 `cua_run_code`，执行第 1 步后包含 `cua`，执行第 2 步后两者都没有。

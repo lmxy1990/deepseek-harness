@@ -1,18 +1,17 @@
 ---
 kind: upgrade-guide
-description: "The @deepseek-ai/dsh-tool-cordis/host plugin entry is removed; cordis-host-runner registers the Host inspect providers."
+description: "@deepseek-ai/dsh-tool-cordis/host 插件入口被移除，改由 cordis-host-runner 注册 Host 检查提供方。"
 ---
 
-# Host inspect providers move into `cordis-host-runner`
+# Host 检查提供方移入 `cordis-host-runner`
 
-English | [中文](guide.zh.md)
 
-## Change
+## 变更
 
-`@deepseek-ai/dsh-tool-cordis/host` no longer exists. `@deepseek-ai/dsh-cordis-host-runner` now registers the Host inspect providers (`Service`, `Event`, `Config`, `Runtime`, and `Tool`) when it mounts, so a composition no longer mounts a separate providers row. The `@deepseek-ai/dsh-tool-cordis` row in each agent preset still registers `cordis_inspect`. Shipped profiles are already updated. A custom `cordis.yml`, patch, or overlay that names `@deepseek-ai/dsh-tool-cordis/host` fails to load that row after the upgrade, and code that imports the subpath fails to resolve it.
+`@deepseek-ai/dsh-tool-cordis/host` 已不存在。`@deepseek-ai/dsh-cordis-host-runner` 挂载时直接注册 Host 检查提供方（`Service`、`Event`、`Config`、`Runtime` 和 `Tool`），组合中不再需要单独的提供方行。每个 agent preset 中的 `@deepseek-ai/dsh-tool-cordis` 行仍负责注册 `cordis_inspect`。随附的 profile 已经更新。升级后，自定义 `cordis.yml`、patch 或 overlay 中名为 `@deepseek-ai/dsh-tool-cordis/host` 的行无法加载，导入该子路径的代码也无法解析。
 
-## Migration
+## 迁移
 
-1. Delete every Loader row whose `name` is `@deepseek-ai/dsh-tool-cordis/host`, usually with `id: cordis-inspect-providers`. Keep the `@deepseek-ai/dsh-cordis-host-runner` row in the host composition.
-2. Remove imports of `@deepseek-ai/dsh-tool-cordis/host`; mounting `@deepseek-ai/dsh-cordis-host-runner` registers the same providers.
-3. Confirm that `cordis_inspect` called without `query` lists the Host providers `Service`, `Event`, `Config`, `Runtime`, and `Tool`.
+1. 删除所有 `name` 为 `@deepseek-ai/dsh-tool-cordis/host` 的 Loader 行，通常带有 `id: cordis-inspect-providers`。保留宿主组合中的 `@deepseek-ai/dsh-cordis-host-runner` 行。
+2. 删除对 `@deepseek-ai/dsh-tool-cordis/host` 的导入；挂载 `@deepseek-ai/dsh-cordis-host-runner` 即可注册相同的提供方。
+3. 不带 `query` 调用 `cordis_inspect`，确认列出的 Host 提供方为 `Service`、`Event`、`Config`、`Runtime` 和 `Tool`。

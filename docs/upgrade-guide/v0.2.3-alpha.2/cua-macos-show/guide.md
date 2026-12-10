@@ -1,17 +1,16 @@
 ---
 kind: upgrade-guide
-description: "macOS CUA show() distinguishes displaying an application from restoring a specific window."
+description: "macOS CUA 的 show() 区分显示应用和恢复指定窗口。"
 ---
 
-# Showing a macOS app or window
+# 显示 macOS 应用或窗口
 
-English | [中文](guide.zh.md)
 
-## Change
+## 变更
 
-`app.show()` makes a running application visible. If it has no visible or recoverable minimized window, it asks the app to reopen once. The app may reuse a window or create another one. `window.show()` only targets the original window ID and fails if it is no longer usable. Both return `dispatched: false` when the window is already visible. A Stage Manager thumbnail is added to the active group before the helper confirms visibility.
+`app.show()` 用于显示运行中的应用。如果没有已显示或可恢复的最小化窗口，就请求应用重新打开一次。应用可以复用原窗口，也可以创建新窗口。`window.show()` 只操作原窗口 ID，原窗口不可用时返回错误。窗口已经显示时，两者都返回 `dispatched: false`。台前调度侧栏中的窗口加入当前组并实际展开后，才算显示成功。
 
-## Migration
+## 迁移
 
-1. Call `app.show()` to display the app after its last window was closed. Select the returned `windowId` with `app.getWindow(id)`.
-2. Keep using `window.show()` to restore a particular window. If it is closed, use `app.show()` when any window of that app will do. Use `app.activate()` when the app should keep keyboard focus.
+1. 最后一个窗口关闭后，使用 `app.show()` 显示应用，再用 `app.getWindow(id)` 选取返回的 `windowId`。
+2. 需要恢复指定窗口时，使用 `window.show()`。原窗口已关闭且可以使用同一应用的其他窗口时，调用 `app.show()`。需要让应用持续接收键盘输入时，使用 `app.activate()`。

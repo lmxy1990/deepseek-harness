@@ -1,34 +1,33 @@
 ---
 kind: upgrade-guide
-description: "pi-ai 1.8.0 changes the default system role, the empty tool list, Anthropic message threads, and HTTP 413 classification of provider requests."
+description: "pi-ai 1.8.0 改变了提供商请求的默认系统角色、空工具列表、Anthropic 消息线程和 HTTP 413 的分类。"
 ---
 
-# pi-ai 1.8.0 request default changes
+# pi-ai 1.8.0 请求默认值变更
 
-English | [中文](guide.zh.md)
 
-## Change
+## 变更
 
-The pi-ai upgrade from 1.3.0 to 1.8.0 changes these defaults. Explicit profile overrides still win.
+pi-ai 从 1.3.0 升级到 1.8.0 后，以下默认值发生变化。配置中的显式覆盖仍然优先。
 
-| Route or behavior | New behavior |
+| 路由或行为 | 新行为 |
 |---|---|
-| `openai-completions` routes outside `api.openai.com` | A reasoning model's system prompt uses the `system` role instead of `developer` |
-| `openai-completions` requests without tools after tool calls | Omit `tools` instead of sending `"tools": []`; proxies that require the field, such as older LiteLLM versions in front of Anthropic, reject the request |
-| `anthropic-messages` routes on `api.anthropic.com` | A request with a Session id uses message threads under the `message-threads-2026-08-12` beta: when it extends the conversation the endpoint last answered, it sends only the newer messages |
-| Anthropic tool definitions | Non-strict schemas keep root `additionalProperties`, `$schema`, `$defs`, and `definitions`. Later requests of a Session started before the upgrade omit the Anthropic thinking it recorded until then |
-| DeepSeek system prompt updates | `deepseek-flash` supports updates in place. An existing later system message is replayed on `deepseek-v4-pro` as a user-role system reminder |
-| Groq tools | Built-in models disable strict tool schemas by default, allowing calls to omit optional arguments |
-| HTTP 413 responses | Fail with `CONTEXT_WINDOW_EXCEEDED` instead of `INVALID_REQUEST` |
-| `gpt-5.4`, `gpt-5.4-mini`, `gpt-5.4-pro`, `gpt-5.5` on `openai` and `opencode` | Declare the current tools in every request instead of loading additions in history |
-| `openrouter/~anthropic/claude-*-latest` | Use `anthropic-messages` instead of `openai-completions` |
-| `google-generative-ai` routes | Accept the `xhigh` reasoning level |
+| `api.openai.com` 以外的 `openai-completions` 路由 | 推理模型的系统提示词使用 `system` 角色，不再使用 `developer` |
+| 出现过工具调用、但不带工具的 `openai-completions` 请求 | 省略 `tools`，不再发送 `"tools": []`；要求该字段的代理（例如 Anthropic 前面的旧版 LiteLLM）会拒绝请求 |
+| 位于 `api.anthropic.com` 的 `anthropic-messages` 路由 | 带 Session id 的请求在 `message-threads-2026-08-12` beta 下使用消息线程：请求是在端点最近一次应答的对话后面追加内容时，只发送新增的消息 |
+| Anthropic 工具定义 | 非严格 schema 保留根部的 `additionalProperties`、`$schema`、`$defs` 和 `definitions`。升级前开始的 Session，其后续请求会省略此前记录的 Anthropic thinking |
+| DeepSeek 系统提示词更新 | `deepseek-flash` 支持在历史中的原位置发送更新。已有历史中的后续系统消息在 `deepseek-v4-pro` 上以用户角色的系统提醒发送 |
+| Groq 工具 | 内置模型默认关闭严格工具 schema，工具调用可以省略可选参数 |
+| HTTP 413 响应 | 以 `CONTEXT_WINDOW_EXCEEDED` 失败，不再是 `INVALID_REQUEST` |
+| `openai` 和 `opencode` 上的 `gpt-5.4`、`gpt-5.4-mini`、`gpt-5.4-pro`、`gpt-5.5` | 每个请求都声明当前工具，不再在历史中加载新增工具 |
+| `openrouter/~anthropic/claude-*-latest` | 使用 `anthropic-messages`，不再使用 `openai-completions` |
+| `google-generative-ai` 路由 | 接受 `xhigh` 推理等级 |
 
-Four `compat` switches become configurable: `requiresToolsWithToolHistory`, `requiresNonNullAssistantContent`, `promptCacheKeyMode`, and `supportsMessageThreads`. `supportsStrictMode` also applies to `mistral-conversations`, `google-generative-ai`, and `google-vertex`. Stored history is retained. Credentials do not require migration. Catalog changes have a [separate guide](../pi-ai-model-catalog/guide.md).
+四个 `compat` 开关变为可配置：`requiresToolsWithToolHistory`、`requiresNonNullAssistantContent`、`promptCacheKeyMode` 和 `supportsMessageThreads`。`supportsStrictMode` 也适用于 `mistral-conversations`、`google-generative-ai` 和 `google-vertex`。已保存的历史会保留。凭据无需迁移。目录变化见[另一份指南](../pi-ai-model-catalog/guide.md)。
 
-## Migration
+## 迁移
 
-1. For a gateway that requires the `developer` role, set `compat.supportsDeveloperRole: true` on the route or model in `cordis.patch.yml`. Remove `supportsDeveloperRole: false` from `openai-completions` routes where it only restated the new default.
-2. For a proxy that rejects a request without `tools` after tool calls, set `compat.requiresToolsWithToolHistory: true`.
-3. To send whole requests to `api.anthropic.com`, set `compat.supportsMessageThreads: false` on the route. To use threads through a gateway that forwards the `thread` field, set it to `true`.
-4. Verify each changed route with a short prompt, a tool call, and a second message in the same Session. See the [configuration reference](../../../../packages/llm/llm-pi-ai/README.md).
+1. 对于要求 `developer` 角色的网关，在 `cordis.patch.yml` 的路由或模型上设置 `compat.supportsDeveloperRole: true`。在 `openai-completions` 路由上，删除只是重复新默认值的 `supportsDeveloperRole: false`。
+2. 对于在出现过工具调用后拒绝不带 `tools` 的请求的代理，设置 `compat.requiresToolsWithToolHistory: true`。
+3. 要向 `api.anthropic.com` 发送完整请求，在路由上设置 `compat.supportsMessageThreads: false`。要通过会转发 `thread` 字段的网关使用线程，把它设为 `true`。
+4. 用一条简短提示词、一次工具调用和同一 Session 中的第二条消息验证每条改动过的路由。参见[配置参考](../../../../packages/llm/llm-pi-ai/README.md)。

@@ -1,43 +1,42 @@
-# Agent Note: Deferred system rebuilding after compaction
+# Agent Note: 压缩后延迟重建系统指令
 
 Status: implemented
 
-English | [中文](2026-11-09-deferred-system-compaction.zh.md)
 
-## Problem
+## 问题
 
-Compaction must choose whether resumed conversation uses instructions from the selected historical endpoint or current registered sources. Historical reconstruction requires separate interpretations of canonical records for endpoint presentation and latest committed state, and cannot include uncommitted source changes.
+压缩必须选择恢复对话时使用选定历史终点的指令，还是当前注册的来源。历史重建需要分别解释规范记录，以得到终点呈现和最新已提交状态，也无法包含未提交的来源变化。
 
-Manual compaction can finish while a Session is idle, but released readers require ordinary `system/message` events inside an open model step. Immediate system rewriting therefore requires special relationship validation or another durable event and reader implementation. An update computed before compaction is also wrong once compaction removes the instructions it was compared against.
+手动压缩可以在 Session 空闲时完成，但已发布的读取器要求普通 `system/message` 事件位于开放的模型步骤内。因此，立即改写系统指令需要特殊的关系验证，或另一种持久事件及读取实现。压缩移除更新所比较的指令后，压缩前计算的更新也不再正确。
 
-## Decision
+## 决策
 
-Compaction summarizes the existing conversation and leaves current-source evaluation to the next model attempt. The assembly of that attempt’s step uses ordinary scope resolution, interpolation and trimming to capture live sources, including uncommitted changes; the rebuild omits retired sources and transition notices. [Section-based updates](2026-10-21-section-based-system-updates.md) own registration, lifecycle and incremental admission. This decision replaces historical endpoint snapshots and the intermediate immediate-rebuild design.
+压缩对既有对话生成摘要，将当前来源求值留给下一次模型尝试。该尝试所在步骤的组装按普通作用域解析、插值和首尾空白移除规则捕获活跃来源，包含未提交变化；重建省略已退役来源和过渡通知。[按段更新](2026-10-21-section-based-system-updates.md)负责注册、生命周期和增量准入。本决策取代历史端点快照及中间的立即重建设计。
 
-The existing committed `compaction/summary` event marks system rebuilding pending in the admission projection. A system message without `source.sections` marks it too: an earlier release’s whole prompts and an importer’s empty head are replaced by the same rebuild, without a separate appended replacement and its notice. Assembly fixes section text and lifecycle but computes no update. Before each model attempt, the loop asks the assembly for its updates; that call compares the captured sections with the projection at that moment and returns a full rebuild while one is pending. Compaction between assembly and commitment, or during overflow recovery between attempts of one step, therefore needs no second assembly. A retry receives only a pending rebuild, so system changes that another writer logs between attempts wait for the next assembly, as do source changes after capture.
+既有的已提交 `compaction/summary` 事件在准入投影中将系统重建标记为待处理。不含 `source.sections` 的系统消息同样会标记：早期版本的整段提示词和导入器写入的空头节点由同一重建替换，不再另行追加替换消息及其通知。组装固定段文本和生命周期，但不计算更新。每次模型尝试前，循环向组装结果请求其更新；该调用将已捕获的段与当时的投影比较，并在重建待处理时返回完整重建。因此，组装与提交之间的压缩，或同一步骤多次尝试之间溢出恢复期间的压缩，都不需要再次组装。重试只会得到待处理的重建，因此其他写入方在两次尝试之间记录的系统变化等待下一次组装，捕获后的来源变化也是如此。
 
-Within the open step, ordinary `system/message` replacements first clear retained system additions and then reset the initial system node to the full current prompt. Additions outside the compacted range are cleared too. The final attributed reset establishes committed source state and completes the pending rebuild. Empty instructions preserve an empty-capable system head without adding a model-request message. Rejected or cancelled preparation commits no candidate; an interrupted replacement sequence leaves rebuilding pending until a head reset commits. Pending state recovers from the log across restarts without retaining runtime definitions.
+在开放步骤内，普通 `system/message` 替换先清空保留的系统增量，再以完整的当前提示词重置初始系统节点。压缩范围外的增量也会被清空。最终带归属的重置确立已提交来源状态，并完成待处理重建。空指令保留可为空的系统头节点，但不向模型请求添加消息。被拒绝或取消的准备不提交候选；替换序列中断时，重建仍保持待处理，直到头节点重置提交。待处理状态可以跨重启从日志恢复，无需保留运行时定义。
 
-The summarizer keeps the original logged instructions, selected conversation and cacheable ordering. Its framed-summary size check remains independent of deferred system text and uses the existing summary-only comparison. Reusing that logic avoids coupling compaction back to current-source assembly. Ordinary system replacements also retain existing scalar context-pressure accounting; this decision does not promise exact pressure after replacements that carry no shadow-price metadata.
+摘要器保留原始已记录指令、所选对话及可缓存顺序。框定摘要的大小检查独立于延后的系统文本，使用既有的仅比较摘要方式。复用这套逻辑避免将压缩重新耦合到当前来源组装。普通系统替换也保留既有的标量上下文压力计数；本决策不保证没有遮蔽价格元数据的替换之后压力精确。
 
-## Alternatives considered
+## 考虑过的替代方案
 
-**Reconstruct historical instructions from logged sections.** The earlier design folded canonical records through the selected endpoint, omitted retired sources and notices, and let prior full snapshots reset that historical fold. Summary preparation could collect the records alongside selected messages without a second full-log read. A separate snapshot purpose kept the latest admission projection from regressing when an older snapshot was logged after retained suffix updates. This preserved exact endpoint text and order through repeated compaction, but required two interpretations of the log and excluded uncommitted changes. Current instructions govern resumed conversation, so that historical presentation and its tests are deliberately removed; runtime callbacks cannot recreate it.
+**从已记录段重建历史指令。** 先前设计将规范记录折叠到选定端点，省略退役来源和通知，并让此前的完整快照重置该历史折叠。摘要准备可在收集选定消息时一并收集记录，无需第二次完整日志读取。独立快照用途避免较旧快照在保留后缀更新之后写入时，使最新准入投影回退。这在重复压缩中保留了精确的端点文本和顺序，却需要对日志作两种解释，并排除未提交变化。当前指令负责恢复后的对话，因此明确移除这种历史展示及其测试；运行时回调无法重现它。
 
-**Restrict historical snapshots to prefixes or insert them before arbitrary ranges.** Prefix-only compaction allowed the always-present head, even empty, to be replaced with endpoint state using existing operations; it gave up middle ranges to avoid moving historical instructions before retained earlier conversation. Supporting arbitrary historical ranges instead needed insertion and supersession semantics. Current-source rebuilding gives up endpoint fidelity, so the compactor retains its existing range selection and head protection without snapshot-specific restrictions or an insertion operation.
+**将历史快照限制为前缀，或插入到任意范围之前。** 仅前缀压缩可使用既有操作，将始终存在的头节点（包括空头）替换为端点状态；它放弃中间范围，以免历史指令移到保留的更早对话之前。支持任意历史范围则需要插入和替代语义。当前来源重建放弃端点保真，因此压缩器保留既有范围选择与头节点保护，无需快照专用限制或插入操作。
 
-**Immediately replace systems with ordinary messages.** This reuses the message vocabulary, but idle compaction would need an exception to the released open-step rule. Deferral supplies an ordinary open step without another Session-format rule.
+**立即用普通消息替换系统指令。** 这复用消息词汇，但空闲压缩需要已发布开放步骤规则的例外。延迟重建提供普通开放步骤，无需另一条 Session 格式规则。
 
-**A required atomic rebuild event.** The intermediate `system/rebuild` design used a pure projection to replace the head, clear later system messages and reset committed source state together while preserving conversation positions. Rebuilding before destructive summary replacement protected instructions if preparation failed, but required coordinated event ordering and separate superseded-system token accounting; compaction as a whole still used several events. Readers needed the projection, and older readers safely rejected the required unknown event. Immediate idle inspection and restart visibility motivated that design, but do not justify another event, reader dependency and accounting path. No compatibility reader remains. Reintroduction requires a concrete need for immediate idle visibility or atomic system replacement.
+**必需的原子重建事件。** 中间的 `system/rebuild` 设计通过纯投影同时替换头节点、清除后续系统消息并重置已提交来源状态，保留对话位置。在破坏性的摘要替换前重建可在准备失败时保护指令，但需要协调事件顺序，并单独计量被替代的系统 token；整个压缩仍包含多个事件。读取器需要该投影，旧读取器会安全拒绝未知必需事件。立即的空闲检查与重启可见性推动了该设计，但不足以证明另一种事件、读取器依赖和计量路径的必要性。不再保留兼容读取器。重新引入需要具体的即时空闲可见性或原子系统替换需求。
 
-**Compute the update at assembly and recapture after compaction.** Storing the computed delta on the assembly requires recording the latest compaction beside it and assembling again when a later compaction invalidates it. The loop then needs a freshness check, a pending-rebuild query and a commit operation on the system service, called in a fixed order, and source callbacks run twice in one step. Comparing at commitment needs one call and reuses the sections already captured for the step. It gives up source changes made between assembly and a compaction in the same step; they arrive as ordinary updates at the next step.
+**在组装时计算更新，压缩后重新捕获。** 将计算出的增量保存在组装结果上，需要同时记录最近一次压缩，并在之后的压缩使其失效时再次组装。循环因此需要按固定顺序调用系统服务上的新鲜度检查、待重建查询和提交操作，来源回调也会在同一步骤内运行两次。在提交时比较只需要一次调用，并复用该步骤已捕获的段。它放弃了同一步骤内组装与压缩之间发生的来源变化；这些变化在下一步骤作为普通更新到达。
 
-**Check summary and rebuilt-system size together.** This could reject a summary whose savings are outweighed by fresh system text, but requires evaluating that text during compaction and maintaining combined pricing. The retained summary-only check does not guarantee that the next complete request is smaller after unrelated source growth.
+**共同检查摘要和重建系统的大小。** 这可以拒绝被新系统文本增长抵消节省量的摘要，但要求在压缩期间求值这些文本，并维护联合计价。保留的仅摘要检查不保证无关来源增长后下一次完整请求仍然更小。
 
-## Consequences
+## 影响
 
-Completed idle compaction can display the old retained instructions until a model attempt begins. This lag is accepted. System replacements are sequential rather than atomically visible, but the model is not called until admission finishes; a failed tail cleanup or head reset remains recoverable from the pending flag. Original events remain in the durable log.
+已完成的空闲压缩可以继续显示旧的保留指令，直到模型尝试开始。此显示延迟是可接受的。系统替换按顺序可见，并非原子可见，但模型只在准入完成后才被调用；失败的尾部清理或头节点重置仍可通过待处理标记恢复。原始事件仍保留在持久日志中。
 
-Current instructions move ahead of retained conversation, and later system updates disappear from model history once consolidated. Missing registrations after restart are absent from the full prompt even when ordinary incremental assembly would retain their committed text. A source change between a step’s assembly and a compaction in that step is absent too, until the next step admits it. A Session written by an earlier release is rebuilt once at its first model attempt, which forgoes reuse of its cached request prefix for that request. This gives up exact historical instruction placement and immediate idle visibility while retaining the existing Session vocabulary, surface operations and released reader rules.
+当前指令移到保留对话之前，后续系统更新在归并后从模型历史中消失。重启后缺失的注册不会进入完整提示词，即使普通增量组装会保留其已提交文本。同一步骤内组装与压缩之间发生的来源变化同样不会进入，直到下一步骤将其准入。由早期版本写入的 Session 在其首次模型尝试时重建一次，该次请求因此无法复用已缓存的请求前缀。这放弃了精确的历史指令位置和立即空闲可见性，同时保留既有 Session 词汇、表层操作和已发布读取器规则。
 
-Verification covers empty prompts, current and uncommitted sources, retained conversation, interrupted cleanup, restart recovery, repeated compaction and compaction between assembly and commitment. Compaction tests retain summary-only shrink and recovery behavior. Retry tests ensure that source changes after capture are not admitted within the step, with or without compaction.
+验证覆盖空提示词、当前及未提交来源、保留对话、中断清理、重启恢复、重复压缩，以及组装与提交之间的压缩。压缩测试保留仅摘要缩减检查和恢复行为。重试测试确保无论是否发生压缩，捕获后的来源变化都不会在该步骤内准入。

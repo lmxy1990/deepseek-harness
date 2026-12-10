@@ -1,1 +1,1 @@
-![The Session recovery card asks which interrupted conversations to continue, then shows their progress](preview.svg)
+![“会话恢复”卡片询问要继续哪些被中断的会话，随后显示恢复进度](preview.zh.svg)

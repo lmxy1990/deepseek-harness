@@ -1,20 +1,19 @@
 ---
 kind: upgrade-guide
-description: "Invalid completed tool arguments from pi-ai and DeepSeek Messages routes fail with INVALID_TOOL_ARGUMENTS instead of MALFORMED_RESPONSE, and the default retry policy retries them."
+description: "pi-ai 和 DeepSeek Messages 路由返回的无效工具参数改为以 INVALID_TOOL_ARGUMENTS 而不是 MALFORMED_RESPONSE 失败，默认重试策略会重试它。"
 ---
 
-# Invalid tool arguments error code
+# 无效工具参数错误码
 
-English | [中文](guide.zh.md)
 
-## Change
+## 变更
 
-When a pi-ai or DeepSeek Messages route returns a tool call whose completed arguments are invalid JSON or not a JSON object, DSH reports `INVALID_TOOL_ARGUMENTS` in the LLM error finish and in the failed turn's `turn/end` error. Previously, it reported `MALFORMED_RESPONSE`, and the DeepSeek Messages message read `tool input is invalid JSON` or `expected a JSON object`. `MALFORMED_RESPONSE` now covers only provider stream and protocol violations.
+pi-ai 或 DeepSeek Messages 路由返回的工具调用，如果其完成的参数不是合法 JSON 或不是 JSON 对象，DSH 会在 LLM 错误 finish 和失败轮次的 `turn/end` 错误中报告 `INVALID_TOOL_ARGUMENTS`。此前报告的是 `MALFORMED_RESPONSE`，DeepSeek Messages 的错误消息为 `tool input is invalid JSON` 或 `expected a JSON object`。`MALFORMED_RESPONSE` 现在只表示提供方流和协议违规。
 
-The default normal retry policy now lists `INVALID_TOOL_ARGUMENTS` in `retryableCodes`, so the request is sent again instead of ending the turn. A `retryPolicy` that sets `retryableCodes` explicitly keeps its list.
+默认的 normal 重试策略现在在 `retryableCodes` 中包含 `INVALID_TOOL_ARGUMENTS`，因此请求会重新发送，而不是结束本轮。显式设置了 `retryableCodes` 的 `retryPolicy` 保留其列表。
 
-## Migration
+## 迁移
 
-1. Handle `INVALID_TOOL_ARGUMENTS` in code that classifies LLM error finishes or `turn/end` errors, where it previously matched `MALFORMED_RESPONSE` for invalid tool arguments.
-2. If a provider `retryPolicy` sets `retryableCodes` and should retry invalid tool arguments, add `INVALID_TOOL_ARGUMENTS` to that list. To keep the old behavior under the default policy, set `retryableCodes` without it.
-3. Check the result with `ctx.llm.providerRetryPolicy(<provider>)`, which lists the codes the route retries.
+1. 在对 LLM 错误 finish 或 `turn/end` 错误分类的代码中处理 `INVALID_TOOL_ARGUMENTS`；此前这类无效工具参数匹配的是 `MALFORMED_RESPONSE`。
+2. 如果某个提供方的 `retryPolicy` 设置了 `retryableCodes`，并且需要重试无效工具参数，把 `INVALID_TOOL_ARGUMENTS` 加入该列表。若要在默认策略下保留旧行为，设置不含它的 `retryableCodes`。
+3. 用 `ctx.llm.providerRetryPolicy(<provider>)` 检查结果，它会列出该路由重试的错误码。

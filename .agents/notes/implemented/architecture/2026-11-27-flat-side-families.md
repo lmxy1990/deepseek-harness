@@ -1,28 +1,27 @@
-# Agent Note: Side conversations do not nest, so a side family is one flat group
+# Agent Note: 侧栏对话不嵌套，侧边家族是一个扁平分组
 
 Status: implemented
 
-English | [中文](2026-11-27-flat-side-families.zh.md)
 
-## Problem
+## 问题
 
-A conversation's Session panel lists its side conversations, and archiving a conversation has to find them. With the [source recorded as `parentSession`](2026-11-26-side-conversation-source.md), every consumer that needed "the side conversations of X" scanned the whole Session list or corpus on each change, and nested side conversations — `/side` inside a side conversation — made the relationship a chain: listing the family meant walking sources through other side conversations, and the Host would have needed its own index, loaded from the corpus at start and resolved through cycles, plus a wire field naming each side conversation's main conversation so the Client could group without walking.
+会话面板要列出一个对话的侧栏对话，归档一个对话也要找到它们。[来源记录为 `parentSession`](2026-11-26-side-conversation-source.md) 之后，每个需要"X 的侧栏对话"的消费者都在每次变化时扫描整个 Session 列表或语料；而嵌套的侧栏对话（在侧栏对话里再 `/side`）把这种关系变成一条链：列出家族意味着沿来源途经其他侧栏对话上溯，Host 需要自己的索引（启动时从语料加载并处理环），还要在 wire 上给每个侧栏对话标出主会话，客户端才能不走链地分组。
 
-## Decision
+## 决策
 
-Side conversations do not nest. The Host refuses a fork with `origin: 'side'` whose source is a side conversation, as it refuses one from a subagent, and the `/side` command reports the refusal before asking. A side conversation's `parentSession` is therefore the main conversation that lists it, so a side family is one flat group: a main conversation and the Sessions with `origin: 'side'` whose `parentSession` names it. A consumer that lists a family groups those Sessions by source as they appear; no wire field, Host index, or corpus scan is needed.
+侧栏对话不嵌套。Host 拒绝来源是侧栏对话的 `origin: 'side'` fork，和拒绝来源是子智能体的 fork 一样；`/side` 命令在发起请求之前就报告这一拒绝。因此一个侧栏对话的 `parentSession` 就是列出它的主会话，侧边家族是一个扁平分组：一个主会话加上 `parentSession` 指向它、`origin: 'side'` 的那些 Session。列出家族的消费者按来源对这些 Session 随到随分组；不再需要 wire 字段、Host 索引或语料扫描。
 
-## Alternatives considered
+## 考虑过的替代方案
 
-**Keep nesting and index the chain.** A Host `SideFamilyIndex` resolving each side conversation's main conversation through its sources, a `mainSessionId` list-row field, and a Client table keyed by it. Correct, but every piece exists only to flatten the chain, and nesting had no product need: a side conversation opened in the right Sidebar has no panel that could list its own children, so a nested child was reachable only through the main conversation's panel.
+**保留嵌套并索引链。** 一个 Host `SideFamilyIndex` 沿来源解析每个侧栏对话的主会话，列表行新增 `mainSessionId` 字段，客户端按它分组。正确，但每一部分都只为了把链压平，而嵌套本身没有产品需求：在右侧栏打开的侧栏对话没有能列出自己子对话的面板，嵌套出来的子对话只能从主会话的面板到达。
 
-**Scan the list per panel.** Derive each family from the complete `byId` on every list change. The Client list pipeline already rebuilds on every change, but a panel per conversation multiplied that work, and the Host counterparts read the corpus from disk per archive.
+**每个面板扫描列表。** 每次列表变化都从完整的 `byId` 推导每个家族。客户端列表管线本来就在每次变化时重建，但每个对话一个面板会把这项工作成倍放大，Host 侧对应的做法则是每次归档都从磁盘读语料。
 
-## Consequences
+## 后果
 
-- A side conversation created inside another one before this rule is listed by no panel: its source is a side conversation, which has no panel entry.
-- A consumer that lists, stops, or archives the side conversations of a conversation reads one family and never a chain.
+- 在此规则之前在侧栏对话里再创建的侧栏对话不会被任何面板列出：它的来源是侧栏对话，而侧栏对话没有面板入口。
+- 列出、停止或归档一个对话的侧栏对话的消费者只读取一个家族，永远不需要走链。
 
-## Testing
+## 测试
 
-The Session Controller fork spec covers the Host refusal beside the subagent one; the side conversation plugin's control spec covers the Client refusal, and the `sidechat` Web scenario covers the notice in place of a second tab.
+Session Controller 的 fork spec 覆盖与子智能体来源并列的 Host 拒绝；侧栏对话插件的 control spec 覆盖客户端侧的拒绝，`sidechat` Web 场景覆盖「出现通知而不是第二个 tab」。

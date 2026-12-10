@@ -1,20 +1,19 @@
-# B: Backend
+# B：后端
 
-English | [中文](backend.zh.md)
 
-Rules for Host-side packages: agent runtime, services, tools, and process management.
+适用于 Host 端包的规则：agent（智能体）运行时、服务、工具和进程管理。
 
 <a id="b1"></a>
-## B.1: Drive plugin work from lifecycle events, not loops that poll Agent state
+## B.1：用生命周期事件驱动插件工作，而不是用轮询 Agent 状态的循环
 
-### Reason
+### 原因
 
-- Time-of-check to time-of-use races. Input can start a turn, or disposal can begin, between the moment `whenIdle()` resolves or a state read returns and the moment the loop acts on it. Each fix adds another re-check and another `continue`.
-- Duplicated state. The loop rebuilds, from status reads and sequence comparisons, a transition that the Agent loop already knows and can report exactly once.
-- Unowned lifetime. A detached loop runs outside the plugin's effects, so disposal does not stop it and its failures reach no owner.
-- Design signal. A plugin that needs such a loop usually lacks the lifecycle event or API it depends on.
+- 检查时间与使用时间之间的竞态。从 `whenIdle()` 落定或状态读取返回，到循环据此行动之间，输入可能启动一个轮次，Agent 也可能开始 dispose（资源释放）。每次修复都要再加一次复查和一个 `continue`。
+- 状态重复。循环通过读取状态和比较序号来重建一次状态转换，而 agent loop（智能体循环）本身已经知道这次转换，并能恰好报告一次。
+- 生命周期没有拥有者。脱离的循环在插件的 effect 之外运行，因此 dispose 不会停止它，它的失败也不会传给任何拥有者。
+- 设计上的提示。需要这种循环的插件，通常缺少它所依赖的生命周期事件或 API。
 
-### Example, bad
+### 反例
 
 ```ts
 import type { Agent } from '@deepseek-ai/dsh-agent'
@@ -37,9 +36,9 @@ export function watchSummaries(agent: Agent): void {
 }
 ```
 
-A follow-up can start a turn between `whenIdle()` and the `seq` read, so the summary covers a turn that has not ended. Turns that finish within one interval produce one summary. After disposal, the loop keeps polling. A rejected `publishSummary` ends the loop with an unhandled rejection.
+后续输入可能在 `whenIdle()` 与读取 `seq` 之间启动一个轮次，于是摘要覆盖的是一个尚未结束的轮次。在一个间隔内结束的多个轮次只产生一份摘要。dispose 之后，循环仍在持续轮询。`publishSummary` 失败时，循环以一个未处理的 rejection 结束。
 
-### Example
+### 示例
 
 ```ts
 import type { Agent } from '@deepseek-ai/dsh-agent'
@@ -57,41 +56,41 @@ export function watchSummaries(agent: Agent): void {
 }
 ```
 
-The `turn/end` event names the turn it ends and why. The listener is an effect of the Agent context, so it receives only that Agent's Sessions, and disposal removes it. Session event listener failures are logged and contained. A `session/event` listener cannot append to the Session that is publishing the event; the append throws.
+`turn/end` 事件指明它结束的轮次及原因。监听器是 Agent 上下文的一个 effect，因此它只接收该 Agent 的 Session，dispose 也会移除它。会话事件监听器的失败会被记录并隔离。`session/event` 监听器不能向正在发布该事件的 Session 追加事件，这样的追加会抛出异常。
 
-### Alternative
+### 替代方案
 
-- Work at a turn or message boundary: listen to the Session event that records it, such as `turn/start` or `turn/end`, on `session/event`.
-- Work that appends to the Session when a turn ends: listen to `agent/turn-stopping`, which runs before `turn/end` is appended.
-- Work before a model request: register an `agent/pre-step` listener.
-- Work when the Agent becomes idle or starts running: listen to `agent/status`.
-- Cleanup of resources owned by one Agent: register it with `agent.ctx.effect()`, which runs the disposer when the Agent scope unwinds. A listener on `agent.ctx` is removed before `agent/disposed` is emitted, so only a longer-lived context, such as the plugin context, can observe `agent/disposed`.
-- Work that must run while the Agent is idle and keep new turns from starting: call `runMaintenance()` synchronously from the listener that observes idleness, such as `agent/status` with `idle`. It throws when other work already owns the Agent.
-- No event reports the transition you need: add the lifecycle event or API to the package that owns the state, and update its documentation, instead of observing that state from outside.
+- 在轮次或消息边界执行的工作：在 `session/event` 上监听记录该边界的会话事件，例如 `turn/start` 或 `turn/end`。
+- 在轮次结束时需要向 Session 追加事件的工作：监听 `agent/turn-stopping`，它在追加 `turn/end` 之前运行。
+- 在模型请求之前执行的工作：注册 `agent/pre-step` 监听器。
+- 在 Agent 变为空闲或开始运行时执行的工作：监听 `agent/status`。
+- 清理单个 Agent 拥有的资源：用 `agent.ctx.effect()` 注册清理，Agent scope 展开时会执行其 disposer。注册在 `agent.ctx` 上的监听器在 `agent/disposed` 发出之前就已移除，因此只有寿命更长的上下文（例如插件上下文）才能观察到 `agent/disposed`。
+- 必须在 Agent 空闲时运行并阻止新轮次开始的工作：在观察到空闲的监听器中同步调用 `runMaintenance()`，例如 `status` 为 `idle` 的 `agent/status`。其他工作已占用该 Agent 时，它会抛出异常。
+- 没有事件报告所需的状态转换：在拥有该状态的包中添加对应的生命周期事件或 API，并更新其文档，而不是从外部观察该状态。
 
-### Exception
+### 例外
 
-- A single `await agent.whenIdle()` that is not repeated, such as in a test.
-- The package that implements Agent idleness itself, such as `whenIdle()` in `dsh-agent-loop`.
+- 不重复执行的单次 `await agent.whenIdle()`，例如在测试中。
+- 实现 Agent 空闲状态本身的包，例如 `dsh-agent-loop` 中的 `whenIdle()`。
 
-### Note
+### 注解
 
-A loop that polls Agent state is a `while`, `for`, or self-rescheduling callback whose iterations wait for or read Agent or Session runtime state, such as `whenIdle()`, `status`, `session.seq`, or pending input, and decide from it whether to act, wait again, or stop.
+轮询 Agent 状态的循环，是指 `while`、`for` 或自我重新调度的回调，其每次迭代都等待或读取 Agent 或 Session 的运行时状态，例如 `whenIdle()`、`status`、`session.seq` 或待处理的输入，并据此决定是行动、再次等待还是停止。
 
-### Enforcement
+### 检查方式
 
-Review: flag a new or changed loop in package source that awaits `whenIdle()` or reads Agent or Session runtime state on each iteration to decide whether to act.
+审查：在包源码中，标记新增或修改的、每次迭代都 await `whenIdle()` 或读取 Agent 或 Session 运行时状态以决定是否行动的循环。
 
 <a id="b2"></a>
-## B.2: Register independent entries through a registry instead of listing them in one plugin's config
+## B.2：通过注册表注册独立条目，不要把它们列在单个插件的配置中
 
-### Reason
+### 原因
 
-- A bundle patch replaces a row's `config` wholesale. Another bundle cannot add, override, or remove one entry of a list; it must restate the whole list, and two bundles that each do so overwrite each other.
-- `disabled`, including a `!!js` condition on it, applies to a whole Loader row. An entry inside `config` has no `disabled` field, so it cannot be turned off on its own.
-- Editing one entry reloads the plugin that owns the list, and one invalid entry fails every entry. Avoiding this requires the plugin to implement per-entry diffing, validation, diagnostics, and teardown itself, as `dsh-llm-pi-ai` does for `providers`.
+- bundle 补丁会整体替换一行的 `config`。另一个 bundle 无法添加、覆盖或删除列表中的单个条目，只能重写整个列表；两个 bundle 各自重写时会互相覆盖。
+- `disabled`（包括其上的 `!!js` 条件）作用于整个 Loader 行。`config` 中的条目没有 `disabled` 字段，无法单独禁用。
+- 修改一个条目会重新加载持有该列表的插件，一个无效条目会让所有条目失败。要避免这些问题，插件必须自行实现逐条目的差异比较、校验、诊断和清理，`dsh-llm-pi-ai` 就为 `providers` 实现了这些逻辑。
 
-### Example, bad
+### 反例
 
 ```yaml
 - id: llm-router
@@ -107,9 +106,9 @@ Review: flag a new or changed loop in package source that awaits `whenIdle()` or
           - id: acme-large
 ```
 
-A bundle that adds one gateway must restate `openai`, and an invalid `acme-gateway` entry rejects the whole `providers` update.
+添加一个网关的 bundle 必须重写 `openai`，而一个无效的 `acme-gateway` 条目会让整个 `providers` 更新被拒绝。
 
-### Example
+### 示例
 
 ```yaml
 - id: agent-preset-registry
@@ -128,22 +127,22 @@ A bundle that adds one gateway must restate `openai`, and an invalid `acme-gatew
     plugins: []
 ```
 
-Presets follow this rule. Each preset is its own row. A bundle adds a preset with an `insert` patch, or overrides one with a patch keyed by its row id that restates only that row's `config`. Each row registers its definition with `ctx.agentPresets.register()` and yields the disposer from `[Service.init]`, so removing, disabling, or failing one row affects only that preset.
+preset 遵循这条规则。每个 preset 各占一行。bundle 用 `insert` 补丁添加 preset，或用以行 id 为键、只重写该行 `config` 的补丁覆盖某个 preset。每一行通过 `ctx.agentPresets.register()` 注册自己的定义，并从 `[Service.init]` 中 yield disposer，因此删除、禁用某一行或该行失败时只影响对应的 preset。
 
-### Alternative
+### 替代方案
 
-Declare a registry service whose `register(entry)` returns the disposer. Ship a plugin that takes one entry as its `config` and registers it as an effect. The registry owns lookup, ordering, duplicate-identity failures, and per-entry diagnostics; the registry's own `config` holds only settings about the whole set, such as a default entry id.
+声明一个注册表服务，其 `register(entry)` 返回 disposer。提供一个插件，以单个条目作为其 `config`，并把它作为 effect 注册。注册表负责查找、排序、重复标识失败和逐条目诊断；注册表自身的 `config` 只保存针对整个集合的设置，例如默认条目 id。
 
-### Exception
+### 例外
 
-- Values without their own identity that together form one setting, such as a set of retryable failure codes or a list of allowed hosts.
-- Fields that describe one entry, such as the `models` list of one provider route.
-- The entry list of a `group: true` row. Each child is its own Loader row, and patches insert, override, or disable a child by id.
+- 没有独立标识、合起来构成一项设置的值，例如一组可重试的失败码或允许的主机列表。
+- 描述单个条目的字段，例如某条提供方路由的 `models` 列表。
+- `group: true` 行的条目列表。每个子项都是独立的 Loader 行，补丁可以按 id 插入、覆盖或禁用单个子项。
 
-### Note
+### 注解
 
-An independent entry is a value with its own identity, such as a provider route, preset, server, or account, that a deployment, bundle, or user adds, replaces, or removes without changing the others.
+独立条目是具有自身标识的值，例如提供方路由、preset、服务器或账号，部署、bundle 或用户可以添加、替换或删除它，而不改变其他条目。
 
-### Enforcement
+### 检查方式
 
-Review: flag a new or changed `Config` field whose array or dictionary values are independent entries.
+审查：新增或修改的 `Config` 字段若用数组或字典承载独立条目，标记该字段。

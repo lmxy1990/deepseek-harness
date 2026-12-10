@@ -1,55 +1,54 @@
 ---
-description: "Experimental native read-only Office preview for Desktop."
+description: "面向 Desktop 的实验性原生 Office 只读预览。"
 kind: "package-bundle"
 ---
 
 # @deepseek-ai/dsh-office-frame-forwarding-bundle
 
-English | [中文](README.zh.md)
 
-## Summary
+## 概述
 
-Office read-only preview is preinstalled and disabled by default. Enabling or disabling it in Plugins applies live, like other optional bundles. Its plugins render only when the Host runs inside Desktop, which owns the native frame transport; in Web the existing PDF and spreadsheet preview remains.
+“Office 只读预览”预装且默认关闭。在插件页面启用或关闭会像其他可选 bundle 一样即时生效。其插件仅在 Host 运行于 Desktop 内时渲染，因为原生帧传输由 Desktop 持有；在 Web 中沿用现有的 PDF 与表格预览。
 
-## Table of Contents
+## 目录
 
-- [Use this package](#use-this-package)
-- [Understand the implementation](#understand-the-implementation)
-- [Model Experience](#model-experience)
-- [Known Limitations and Deferred Work](#known-limitations-and-deferred-work)
+- [使用此包](#use-this-package)
+- [理解实现](#understand-the-implementation)
+- [模型体验](#model-experience)
+- [已知限制与延后工作](#known-limitations-and-deferred-work)
 
 <a id="use-this-package"></a>
-## Use this package
+## 使用此包
 
-Open **Plugins** in Desktop, select **More** beside **Experimental plugins**, and switch on **Office read-only preview**; once on, it also appears on the main list. Native DOCX, XLSX, and PPTX viewing supports selection, zoom, scrolling, and presentation playback. Unsupported formats and unavailable native rendering retain the existing PDF or spreadsheet fallback. File access remains subject to workspace authorization.
+在 Desktop 中打开**插件**，点击**实验性插件**旁的**更多**，启用**Office 只读预览**；启用后它也会出现在主列表中。原生 DOCX、XLSX 和 PPTX 预览支持选择、缩放、滚动和演示播放。不支持的格式和不可用的原生渲染沿用现有 PDF 或表格回退，文件访问仍受工作区授权约束。
 
 <a id="understand-the-implementation"></a>
-## Understand the implementation
+## 理解实现
 
-[`cordis.patch.yml`](cordis.patch.yml) inserts [frame forwarding](../frame-forwarding/README.md) as the row `frame-forwarding` that every frame-forwarding consumer bundle shares, so another enabled consumer runs on the same instance, and then [Office preview](../client-ui-office-frame-forwarding/README.md) as the row `office-preview`. The bundle contributes no Electron main-process code and no preload: the [Desktop application](../../../apps/desktop/README.md) owns the generic shared-texture API with its hop and ingress addons, the `dshDesktop.textures` preload bridge, and the Desktop Host `sharedTexture` service; the frame-forwarding package owns the native receiver, which runs in the Desktop Host process, and its renderer-side views; the Office preview consumes both. The Office Host plugin reports `availability` to its Client, which registers the native preview only in the Desktop document when the Host renders this workspace locally through frame forwarding. The bundle's package name carries no `experimental` prefix, so profiles that enable it keep their reference when the capability leaves the experimental group; the experimental classification still governs its dependency isolation and promotion.
+[`cordis.patch.yml`](cordis.patch.yml) 以所有帧转发消费者 bundle 共用的行 `frame-forwarding` 插入[帧转发](../frame-forwarding/README.md)，使其他已启用的消费者运行在同一个实例上，然后以行 `office-preview` 插入 [Office 预览](../client-ui-office-frame-forwarding/README.md)。此 bundle 不提供任何 Electron 主进程代码或 preload：[Desktop 应用](../../../apps/desktop/README.md)持有通用的共享纹理 API 及其跳转与 ingress addon、`dshDesktop.textures` preload 桥接以及 Desktop Host 的 `sharedTexture` 服务；帧转发包持有在 Desktop Host 进程中运行的原生接收器及其 renderer 侧视图；Office 预览消费两者。Office Host 插件向其 Client 报告 `availability`，Client 仅在 Desktop 文档中、且 Host 通过帧转发本地渲染此工作区时才注册原生预览。bundle 的包名不带 `experimental` 前缀，因此能力移出实验分组时，启用它的 profile 保留其引用；依赖隔离和晋升仍由实验性分类约束。
 
 <a id="model-experience"></a>
-## Model Experience
+## 模型体验
 
-None, as this bundle contributes document preview UI and no model context or Session events.
+无，此 bundle 提供文档预览 UI，不增加模型上下文或 Session 事件。
 
-#### KV Cache effect
+#### KV Cache 影响
 
-None.
+无。
 
-## Known Limitations and Deferred Work
+## 已知限制与延后工作
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- Native preview supports the existing macOS and Windows targets. Office editing, saving, and recovery are outside this bundle’s preview capability.
-- The producer the Office Host plugin starts must speak the frame-forwarding protocol version and handshake capabilities of the receiver this bundle's frame-forwarding package ships.
+- 原生预览支持既有 macOS 和 Windows 目标。Office 编辑、保存和恢复不属于此 bundle 的预览能力。
+- Office Host 插件启动的 producer 必须使用此 bundle 的帧转发包所携带接收器的帧转发协议版本和握手能力。
 
 <a id="dev-note"></a>
-### Dev Note
+### 开发备注
 
 <details>
-<summary>Working context for maintainers</summary>
+<summary>维护者工作上下文</summary>
 
-None.
+无。
 
 </details>

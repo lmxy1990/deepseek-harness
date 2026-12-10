@@ -1,20 +1,19 @@
-# F: Frontend
+# F：前端
 
-English | [中文](frontend.zh.md)
 
-Rules for client packages and apps that render the Web and Desktop UI.
+适用于渲染 Web 和 Desktop UI 的客户端包与应用的规则。
 
 <a id="f1"></a>
-## F.1: Use CSS and browser mechanisms for layout and animation instead of real-time JS calibration
+## F.1：布局和动画优先用 CSS 与浏览器机制，不用 JS 实时标定
 
-### Reason
+### 原因
 
-- **Define the need before choosing the means.** Most layout and motion does not need precise measurement: slight imprecision, or letting the browser run the animation and reflow, often satisfies the need. Even if JS could make a result more precise or easier to verify, that is not a reason to use JS; if CSS or a browser mechanism can do it, do not use JS.
-- **When JS is required, control repaints, reflows and re-renders.** Limit frequent and unnecessary reads of getBoundingClientRect, offsetHeight and scrollHeight, repeated work in useLayoutEffect, and the re-renders they cause.
-- **Observers or frame-by-frame animation mean the need should be redefined.** When ResizeObserver or MutationObserver handles layout, size or visibility, ask first why CSS cannot do it. Animation that reads or writes layout frame by frame with requestAnimationFrame usually stutters; animation that writes styles frame by frame to reproduce what a CSS animation, scroll timeline or view timeline can express, such as a marquee, should also use CSS. Keep only frame-by-frame animation with no CSS equivalent, such as canvas computation, pointer-following drag or an input-driven spring.
-- **CSS has cost too.** Broadly matching :has(), selectors covering large ancestor ranges and CSS variables used down a deep inheritance chain let a local change trigger wide style recalculation and layout; keep selectors and variables local.
+- **先定义需求，再选手段。** 多数布局与动效并不需要精确测量：轻微不精确，或让浏览器完成动画与重排，往往已满足诉求。即使 JS 能让结果更精确、更便于核验，也不构成使用 JS 的理由；CSS 或浏览器机制能做就不用 JS。
+- **必须用 JS 时，控制重绘、重排与重渲染。** 限制高频而无必要的 getBoundingClientRect、offsetHeight、scrollHeight 读取和 useLayoutEffect 中的反复运算，以及由此触发的重渲染。
+- **出现观察器或逐帧动画，说明需要重新界定需求。** 用 ResizeObserver、MutationObserver 处理布局、尺寸或可见性时，先问 CSS 为什么做不到。逐帧用 requestAnimationFrame 读取或写入布局的动画多数情况下会卡顿；逐帧写样式推进一段 CSS 动画、滚动或视图时间线能够表达的动画，例如跑马灯，也应改用 CSS。只有 CSS 没有对应机制的逐帧动画才保留，例如画布计算、跟随指针的拖拽、由输入求解的弹簧。
+- **CSS 也有成本。** 广泛匹配的 :has()、覆盖大片祖先的选择器、沿深层继承链使用的 CSS 变量，会让局部变化触发大范围样式重算与布局；选择器和变量保持局部。
 
-### Example, bad
+### 反例
 
 ```tsx ignore-check
 useLayoutEffect(() => setCollapsed(list.scrollHeight > list.clientHeight), [items])
@@ -22,9 +21,9 @@ const width = useObservedWidth(containerRef)
 const tick = () => { x += 2; el.style.transform = `translateX(${x}px)`; requestAnimationFrame(tick) }
 ```
 
-All three move work into JS that layout or CSS animation could do: a reflow and extra re-render, a width subscription, and a frame-by-frame main-thread loop; the need itself is met by a constraint and an animation.
+三处都把 CSS 或排版引擎能完成的工作放进了 JS：分别引入重排与额外重渲染、宽度订阅，以及逐帧占用主线程；需求本身用约束和动画即可满足。
 
-### Example
+### 示例
 
 ```css
 /* Width range handled by the layout engine */
@@ -37,25 +36,25 @@ All three move work into JS that layout or CSS animation could do: a reflow and 
 .marquee { animation: marquee 12s linear infinite; }
 ```
 
-The component keeps only data and classes: it no longer measures, holds no size state and runs no effect.
+组件只保留数据与 class，不再测量、不持有尺寸状态，也不需要 effect。
 
-### Alternative
+### 替代方案
 
-- Size, position and visibility: clamp(), container query units with container-type, keyed :has() on the styled element itself, sticky and scroll-snap instead of JS computation; selector scope follows the [keyed selector rules](../defensive-patterns/client-components.md#keyed-selectors), and variables stay declared nearby.
-- Animation: for animation that reads or writes layout frame by frame, or writes styles frame by frame to express what CSS animation, a scroll timeline or a view timeline can express, use transition, @keyframes and scroll or view timelines instead of rAF; animate only transform and opacity so it can be composited.
-- When measurement is unavoidable: concentrate it in an injected measurement hook, read once and commit in the same frame; use ResizeObserver or MutationObserver only for external change sources and explain why CSS cannot do it.
+- 尺寸、位置、可见性：clamp()、容器查询单位与 container-type、写在被设置样式元素自身、带键的 :has()、sticky、scroll-snap 代替 JS 计算；选择器范围遵循[带键选择器规则](../defensive-patterns/client-components.md#keyed-selectors)，变量就近声明。
+- 动画：逐帧读写布局，或逐帧写样式推进 CSS 动画、滚动与视图时间线能表达的动画时，用 transition、@keyframes、滚动与视图时间线代替 rAF；只动 transform 与 opacity 以便合成。
+- 确需测量：集中到注入的测量 hook，一次读取、同帧批量提交；ResizeObserver、MutationObserver 仅用于外部变化源，并说明 CSS 为何做不到。
 
-### Exception
+### 例外
 
-- Virtualization, canvas, WebGL and native drawing.
-- Cases that must hand sizes to the Host, write them to persisted data, or use them for decisions unrelated to styling.
-- Imperative third-party controls that JS must drive, such as maps and editors.
-- useLayoutEffect: see its [separate constraint](../defensive-patterns/client-components.md#uselayouteffect-is-not-a-default) in the client component rules.
+- 虚拟化、画布、WebGL 与原生绘制。
+- 必须把尺寸交给 Host、写入持久化数据，或用于非样式决策。
+- 必须由 JS 驱动的命令式第三方控件（地图、编辑器）。
+- useLayoutEffect 的单独约束见[客户端组件规则](../defensive-patterns/client-components.md#uselayouteffect-is-not-a-default)。
 
-### Note
+### 注解
 
-Real-time JS calibration means reading layout results or writing styles frame by frame at runtime to decide layout, size, visibility, scroll or animation progress. It applies to client components that render the Web and Desktop UI and to their browser-side services; the Host has no layout, so it does not apply there.
+JS 实时标定指在运行时读取布局结果或逐帧写样式，并据此决定布局、尺寸、可见性、滚动或动画进度。本条适用于渲染 Web 与 Desktop UI 的客户端组件及其浏览器侧服务；Host 端没有排版，不适用。
 
-### Enforcement
+### 检查方式
 
-Review: flag real-time calibration in new changes: reading layout properties in useLayoutEffect and calling setState or writing styles from the result; frequent or unnecessary reads of getBoundingClientRect, offsetHeight or scrollHeight; ResizeObserver or MutationObserver for size or visibility; requestAnimationFrame reading or writing layout frame by frame, or writing styles frame by frame to express animation that CSS animation, a scroll timeline or a view timeline can express, except when CSS has no corresponding mechanism; selectors or CSS variables with too large a reach. Ask the author what must be exact, what can be relaxed, and why a browser mechanism cannot do it.
+审查：标记新改动中的实时标定写法：在 useLayoutEffect 中读取布局属性并 setState 或写样式；高频或不必要的 getBoundingClientRect、offsetHeight、scrollHeight 读取；用 ResizeObserver、MutationObserver 处理尺寸或可见性；用 requestAnimationFrame 逐帧读取或写入布局，或逐帧写样式推进 CSS 动画、滚动与视图时间线能表达的动画（CSS 没有对应机制时除外）；影响范围过大的选择器或 CSS 变量。要求作者说明哪些必须精确、哪些可以放宽、浏览器机制为何不行。

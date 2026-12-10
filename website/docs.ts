@@ -2,29 +2,23 @@
  * Canonical publication manifest for the documentation website.
  *
  * Markdown stays in its owning repository tier. This manifest maps each
- * canonical source into matching route trees for both site locales; when a
- * translation is absent, both routes intentionally project the available
- * source instead of copying Markdown.
+ * canonical Chinese source to one route without copying the source files.
  */
 
-/** Locale key used by the VitePress site. */
-export type DocsLocale = 'root' | 'en'
+/** The sole locale served by the documentation site. */
+export type DocsLocale = 'root'
 
 /** Sidebar collection rendered for one locale and top-level module. */
 export type DocsSidebar =
   | 'zh-guide'
   | 'zh-develop'
   | 'zh-reference'
-  | 'en-guide'
-  | 'en-develop'
-  | 'en-reference'
+
+type SourceLocale = 'root' | 'en'
+type SourceSidebar = DocsSidebar | 'en-guide' | 'en-develop' | 'en-reference'
 
 /** A page projected into the VitePress source tree. */
 export interface DocsPage {
-  /** VitePress locale whose route tree owns this projection. */
-  locale: DocsLocale
-  /** Language of the canonical source currently projected at this route. */
-  contentLocale: 'zh-CN' | 'en-US'
   /** Repository-relative canonical Markdown source. */
   source: string
   /** VitePress route, including the `.md` suffix. */
@@ -43,68 +37,31 @@ export interface DocsPage {
   sourceAliases?: string[]
 }
 
-interface MirroredPage {
-  source: string | Record<DocsLocale, string>
+interface ChinesePage {
+  source: string
   route: string
-  contentLocale: DocsPage['contentLocale'] | Record<DocsLocale, DocsPage['contentLocale']>
-  label: Record<DocsLocale, string>
-  sidebar: Record<DocsLocale, DocsSidebar | null>
-  section: Record<DocsLocale, string>
+  label: Record<SourceLocale, string>
+  sidebar: Record<SourceLocale, SourceSidebar | null>
+  section: Record<SourceLocale, string>
   order: number
   outline?: DocsPage['outline']
-  sourceAliases?: string[] | Partial<Record<DocsLocale, string[]>>
-}
-
-type PairedPage = Omit<MirroredPage, 'source' | 'contentLocale' | 'sourceAliases'> & {
-  /** English side of a sibling `foo.md` / `foo.zh.md` pair. */
-  source: string
-  /** Language-neutral repository aliases, such as the directory of an index page. */
   sourceAliases?: string[]
 }
 
-function localized<T>(value: T | Record<DocsLocale, T>, locale: DocsLocale): T {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-    ? (value as Record<DocsLocale, T>)[locale]
-    : value
-}
-
-function mirroredPages(pages: MirroredPage[]): DocsPage[] {
-  return pages.flatMap(page => (['root', 'en'] as const).map((locale) => {
-    const aliases = page.sourceAliases === undefined
-      ? undefined
-      : Array.isArray(page.sourceAliases) ? page.sourceAliases : page.sourceAliases[locale]
-    return {
-      locale,
-      contentLocale: localized(page.contentLocale, locale),
-      source: localized(page.source, locale),
-      route: locale === 'root' ? page.route : `en/${page.route}`,
-      label: page.label[locale],
-      sidebar: page.sidebar[locale],
-      section: page.section[locale],
-      order: page.order,
-      ...(page.outline === undefined ? {} : { outline: page.outline }),
-      ...(aliases === undefined ? {} : { sourceAliases: aliases }),
-    }
+function chinesePages(pages: ChinesePage[]): DocsPage[] {
+  return pages.map(page => ({
+    source: page.source,
+    route: page.route,
+    label: page.label.root,
+    sidebar: page.sidebar.root as DocsSidebar | null,
+    section: page.section.root,
+    order: page.order,
+    ...(page.outline === undefined ? {} : { outline: page.outline }),
+    ...(page.sourceAliases === undefined ? {} : { sourceAliases: page.sourceAliases }),
   }))
 }
 
-function pairedPages(pages: PairedPage[]): DocsPage[] {
-  return mirroredPages(pages.map((page) => {
-    const chineseSource = page.source.replace(/\.md$/, '.zh.md')
-    const sharedAliases = page.sourceAliases ?? []
-    return {
-      ...page,
-      source: { root: chineseSource, en: page.source },
-      contentLocale: { root: 'zh-CN', en: 'en-US' },
-      sourceAliases: {
-        root: [...sharedAliases, page.source],
-        en: [...sharedAliases, chineseSource],
-      },
-    }
-  }))
-}
-
-const homeAndGuide = pairedPages([
+const homeAndGuide = chinesePages([
   {
     source: 'docs/user/index.md',
     route: 'index.md',
@@ -204,7 +161,7 @@ const homeAndGuide = pairedPages([
   },
 ])
 
-const develop = pairedPages([
+const develop = chinesePages([
   {
     source: 'docs/user/develop/basic/index.md',
     route: 'develop/basic/index.md',
@@ -290,7 +247,7 @@ const develop = pairedPages([
   },
 ])
 
-const cordisTutorial = pairedPages(([
+const cordisTutorial = chinesePages(([
   ['index.md', '总览', 'Overview'],
   ['01-first-plugin.md', '1. 第一个插件', '1. Your first plugin'],
   ['02-lifecycle-and-effects.md', '2. 生命周期与副作用', '2. Lifecycle and effects'],
@@ -299,7 +256,7 @@ const cordisTutorial = pairedPages(([
   ['05-config.md', '5. 配置', '5. Configuration'],
   ['06-composition-and-hmr.md', '6. 组合与热重载', '6. Composition and HMR'],
   ['07-into-the-harness.md', '7. 进入 Harness', '7. Into the harness'],
-] as const).map(([file, rootLabel, enLabel], order): PairedPage => ({
+] as const).map(([file, rootLabel, enLabel], order): ChinesePage => ({
   source: `docs/cordis-tutorial/${file}`,
   route: `develop/cordis-tutorial/${file}`,
   label: { root: rootLabel, en: enLabel },
@@ -309,7 +266,7 @@ const cordisTutorial = pairedPages(([
   ...(file === 'index.md' ? { sourceAliases: ['docs/cordis-tutorial'] } : {}),
 })))
 
-const cordisPrimerReference = pairedPages([
+const cordisPrimerReference = chinesePages([
   {
     source: 'docs/cordis-primer.md',
     route: 'reference/cordis-primer.md',
@@ -389,8 +346,8 @@ const subsystemGroups = [
   ]],
 ] as const
 
-const subsystemsReference = subsystemGroups.flatMap(([rootSection, enSection, files]) => pairedPages(
-  files.map(([file, rootLabel, enLabel], order): PairedPage => ({
+const subsystemsReference = subsystemGroups.flatMap(([rootSection, enSection, files]) => chinesePages(
+  files.map(([file, rootLabel, enLabel], order): ChinesePage => ({
     source: `docs/subsystems/${file}`,
     route: file === 'README.md' ? 'reference/subsystems/index.md' : `reference/subsystems/${file}`,
     label: { root: rootLabel, en: enLabel },
@@ -406,9 +363,9 @@ const subsystemsReference = subsystemGroups.flatMap(([rootSection, enSection, fi
 const reference = [
   // `docs/deepseek-llm-api-wire-extensions.md` is a repository-only provider protocol reference.
   // Projected links intentionally resolve to its GitHub source instead of a public site route.
-  ...pairedPages(([
+  ...chinesePages(([
     ['docs/architecture.md', 'reference/index.md', '架构', 'Architecture', 0],
-  ] as const).map(([source, route, rootLabel, enLabel, order]): PairedPage => ({
+  ] as const).map(([source, route, rootLabel, enLabel, order]): ChinesePage => ({
     source,
     route,
     label: { root: rootLabel, en: enLabel },
@@ -416,12 +373,12 @@ const reference = [
     section: { root: '概念', en: 'Concepts' },
     order,
   }))),
-  ...pairedPages(([
+  ...chinesePages(([
     ['docs/capability-seams.md', 'reference/capability-seams.md', '能力服务', 'Capability services', 2],
     ['docs/agent-lifecycle.md', 'reference/agent-lifecycle.md', 'Agent 生命周期', 'Agent lifecycle', 3],
     ['docs/tool-execution-pipeline.md', 'reference/tool-execution-pipeline.md', 'Tool 执行', 'Tool execution', 4],
     ['docs/api-gateway.md', 'reference/api-gateway.md', 'API Gateway', 'API Gateway', 5],
-  ] as const).map(([source, route, rootLabel, enLabel, order]): PairedPage => ({
+  ] as const).map(([source, route, rootLabel, enLabel, order]): ChinesePage => ({
     source,
     route,
     label: { root: rootLabel, en: enLabel },
@@ -429,12 +386,12 @@ const reference = [
     section: { root: '概念', en: 'Concepts' },
     order,
   }))),
-  ...pairedPages(([
+  ...chinesePages(([
     ['docs/config-catalog.md', 'reference/config-catalog.md', '插件配置', 'Plugin configuration'],
     ['docs/tool-catalog.md', 'reference/tool-catalog.md', 'Tool Schema', 'Tool schemas'],
     ['docs/persistence-catalog.md', 'reference/persistence-catalog.md', '持久化事件', 'Persistence events', 'deep'],
     ['docs/experimental-persistence-catalog.md', 'reference/experimental-persistence-catalog.md', '实验性持久化记录', 'Experimental persistence'],
-  ] as const).map(([source, route, rootLabel, enLabel, outline], order): PairedPage => ({
+  ] as const).map(([source, route, rootLabel, enLabel, outline], order): ChinesePage => ({
     source,
     route,
     label: { root: rootLabel, en: enLabel },
@@ -443,13 +400,13 @@ const reference = [
     order,
     ...(outline === undefined ? {} : { outline }),
   }))),
-  ...pairedPages(([
+  ...chinesePages(([
     ['context.md', 'Context', 'Context'],
     ['events.md', 'Events', 'Events'],
     ['fiber.md', 'Fiber', 'Fiber'],
     ['registry.md', 'Plugin Registry', 'Plugin Registry'],
     ['service.md', 'Service', 'Service'],
-  ] as const).map(([file, rootLabel, enLabel], order): PairedPage => ({
+  ] as const).map(([file, rootLabel, enLabel], order): ChinesePage => ({
     source: `docs/cordis-api/${file}`,
     route: `reference/cordis-api/${file}`,
     label: { root: rootLabel, en: enLabel },
@@ -457,25 +414,14 @@ const reference = [
     section: { root: 'Cordis API', en: 'Cordis Core API' },
     order,
   }))),
-  ...mirroredPages(([
-    ['inherited.md', '继承接口面', 'Inherited surface'],
-  ] as const).map(([file, rootLabel, enLabel], order): MirroredPage => ({
-    source: `docs/cordis-api/${file}`,
-    route: `reference/cordis-api/${file}`,
-    contentLocale: 'en-US',
-    label: { root: rootLabel, en: enLabel },
-    sidebar: { root: 'zh-reference', en: 'en-reference' },
-    section: { root: 'Cordis API', en: 'Cordis Core API' },
-    order: order + 5,
-  }))),
-  ...pairedPages(([
+  ...chinesePages(([
     ['adding-a-package.md', '新增 Package', 'Adding a package'],
     ['adding-a-tool.md', '新增 Tool', 'Adding a tool'],
     ['contributing-system-messages.md', '贡献系统消息', 'Contributing system messages'],
     ['adding-an-llm-adapter.md', '新增 LLM Adapter', 'Adding an LLM adapter'],
     ['adding-a-settings-card.md', '新增设置页', 'Adding a settings page'],
     ['extension-cookbook.md', '扩展模式', 'Extension patterns'],
-  ] as const).map(([file, rootLabel, enLabel], order): PairedPage => ({
+  ] as const).map(([file, rootLabel, enLabel], order): ChinesePage => ({
     source: `docs/cookbook/${file}`,
     route: `reference/cookbook/${file}`,
     label: { root: rootLabel, en: enLabel },
@@ -492,7 +438,6 @@ const reference = [
  */
 export const localeCollections = {
   root: ['zh-guide', 'zh-develop', 'zh-reference'],
-  en: ['en-guide', 'en-develop', 'en-reference'],
 } as const satisfies Record<DocsLocale, readonly DocsSidebar[]>
 
 /** A sidebar group, matched to pages by `label`. */
@@ -521,18 +466,6 @@ const sections: Record<DocsLocale, readonly DocsSection[]> = {
     { label: '执行与工具', collapsed: true },
     { label: '策略与交互', collapsed: true },
     { label: '平台与接入', collapsed: true },
-  ],
-  en: [
-    { label: 'Guide' }, { label: 'SDK' }, { label: 'Automation' }, { label: 'Integrations' },
-    { label: 'Basics' }, { label: 'Framework' }, { label: 'Practice' }, { label: 'Cordis framework tutorial' },
-    { label: 'Concepts' }, { label: 'Generated reference' }, { label: 'Cordis Core API' }, { label: 'Cookbook' },
-    { label: 'Overview' },
-    { label: 'Core and scopes', collapsed: true },
-    { label: 'Sessions and persistence', collapsed: true },
-    { label: 'Model and context', collapsed: true },
-    { label: 'Execution and tools', collapsed: true },
-    { label: 'Policy and interaction', collapsed: true },
-    { label: 'Platform and access', collapsed: true },
   ],
 }
 
@@ -572,7 +505,7 @@ export const docsPages: DocsPage[] = [
  */
 export function orderedPages(locale: DocsLocale, collection: DocsSidebar): DocsPage[] {
   return docsPages
-    .filter(page => page.locale === locale && page.sidebar === collection)
+    .filter(page => page.sidebar === collection)
     .sort((left, right) => (
       sectionSpec(locale, left.section).index - sectionSpec(locale, right.section).index
       || left.order - right.order

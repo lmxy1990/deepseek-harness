@@ -1,31 +1,30 @@
-# Agent Note: Inbox-only Agent waits
+# Agent Note: 仅等待收件箱的 Agent 等待
 
 Status: implemented
 
-English | [中文](2026-10-29-inbox-only-agent-wait.zh.md)
 
-## Problem
+## 问题
 
-A task-board commit changes shared state but does not deliver input to a member. Ending every member's wait on each edit couples ordinary subagent controls to Team coordination and makes callers resume without a message explaining what needs attention.
+任务板提交改变共享状态，但不向成员投递输入。每次编辑都结束所有成员的等待，会使普通 subagent 控制依赖 Team 协调，并让调用者在没有消息说明需要关注什么时恢复执行。
 
-## Decision
+## 决策
 
-`wait_agent` observes only its exact caller's next-step inbox through the existing insertion event. It subscribes before checking pending input, consumes nothing, and removes listeners and timers on input, timeout, cancellation, caller disposal, or tool unload. Queued next-turn input, other Agents' activity, and task-board changes do not end the wait.
+`wait_agent` 仅通过现有插入事件观察当前调用者自己的下一步收件箱。它先订阅再检查待处理输入，不消费输入，并在输入到达、超时、取消、调用者释放或工具卸载时移除监听器和定时器。排队的下一轮输入、其他 Agent 的活动和任务板变化不会结束等待。
 
-Task commands append and flush their revisions without notifying waits or writing inbox messages. A caller sends an explicit message when a member needs to act on an update. No Agent method, shared waiting service, or task-specific waiting event is introduced.
+任务命令追加并刷盘修订，不通知等待者，也不写入收件箱消息。需要成员处理更新时，调用者发送明确消息。不新增 Agent 方法、共享等待服务或任务专用等待事件。
 
-This supersedes only the wait-signal decision in [Team task boards](../architecture/2026-10-19-team-task-board-inbox.md). Its tree authority, durable task storage, historical non-authority, and separation from ordinary controls remain applicable. No Session event generation changes.
+这仅取代[Team 任务板](../architecture/2026-10-19-team-task-board-inbox.md)中的等待信号决策。树权限、持久任务存储、历史记录不授予权限及与普通控制工具分离的决策仍然适用。不改变 Session 事件代次。
 
-## Alternatives considered
+## 考虑过的替代方案
 
-**Notify all current waits after every task commit.** This avoids duplicate inbox state but still makes unrelated task edits interrupt every waiting member. Moving the notification behind a service method retains that behavior and coupling.
+**每次任务提交后通知所有当前等待。** 这避免了重复收件箱状态，但仍让无关任务编辑打断每个等待成员。将通知移到服务方法后仍保留该行为和耦合。
 
-**Persist each task change as a message.** The task journal already preserves revisions; per-member notices add unread state and delivery recovery. Explicit messages communicate which updates require action.
+**将每次任务变化持久化为消息。** 任务日志已经保留修订；逐成员通知增加未读状态和投递恢复。明确消息可以表达哪些更新需要行动。
 
-**Add waiting to Agent or its inbox.** Existing input events and tool-owned cancellation already implement the required wait without extending the core API.
+**在 Agent 或收件箱中增加等待。** 现有输入事件和工具拥有的取消机制已能实现所需等待，无须扩展核心 API。
 
-## Consequences
+## 后果
 
-Task updates alone do not resume a waiting or idle member. Callers must communicate when work should continue. The tool returns no task contents; members query the board when needed. Task changes before or during a wait have the same effect: none.
+仅更新任务不会恢复等待中或空闲的成员。需要继续工作时，调用者必须通信。工具不返回任务内容；成员按需查询任务板。等待前和等待期间发生的任务变化效果相同：都不影响等待。
 
-Unit tests cover pending input, caller isolation, concurrent waits, cancellation, disposal, and task commits that leave waits pending. The recorded task-board scenario checks past and concurrent commits against timed-out waits, while completion notification remains ordinary inbox input.
+单元测试覆盖已有输入、调用者隔离、并行等待、取消、释放，以及不结束等待的任务提交。任务板录制场景检查过去和并发提交下的等待超时，完成通知仍作为普通收件箱输入。

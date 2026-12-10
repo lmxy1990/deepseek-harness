@@ -1,35 +1,34 @@
-# Agent Note: MCP connector accounts in the connector account registry
+# Agent Note：MCP 连接器账号接入连接器账号注册表
 
 Status: implemented
 
-English | [中文](2026-11-08-mcp-connector-accounts.zh.md)
 
-## Problem
+## 问题
 
-Connector plugins such as Linear, Notion, and Tencent Docs register an OAuth MCP server with the MCP manager on the Host and show its account on the Plugins page. The manager already owns the authorization attempt, the grant, and the server status, and every connector shares the same states, buttons, and 23 strings. The [connector account registry](2026-11-06-connector-account-registry.md) shows each account from a Host source and presenter, so MCP needs one adapter that turns the manager's view of a server into that source and presenter.
+Linear、Notion、腾讯文档等连接器插件在 Host 上向 MCP 管理器注册 OAuth MCP 服务器，并在插件页显示其账号。管理器已经持有授权尝试、grant 和服务器状态，各连接器的状态、按钮和 23 条文案都相同。[连接器账号注册表](2026-11-06-connector-account-registry.md)根据 Host 上的来源和展示函数显示每个账号，因此 MCP 需要一个适配，把管理器对服务器的视图转换为这样的来源和展示函数。
 
-## Decision
+## 决定
 
-[`@deepseek-ai/dsh-mcp-account`](../../../../packages/mcp/mcp-account/README.md) provides `ctx.mcpAccounts`. A connector's Host row registers its server name, its bundle package, and the copy that names its service; the service registers the account with `ctx.connectorAccounts` under the key `mcp:<server>`.
+[`@deepseek-ai/dsh-mcp-account`](../../../../packages/mcp/mcp-account/README.md) 提供 `ctx.mcpAccounts`。连接器的 Host 行注册其服务器名、插件包以及点出服务名称的文案；该服务以 `mcp:<server>` 为键，把账号注册到 `ctx.connectorAccounts`。
 
-| Part | Choice |
+| 部分 | 选择 |
 |---|---|
-| Source | Reads the manager's `list()` entry for the server and observes `mcp-manager/status`; `refresh` does nothing, because the manager publishes every change |
-| Operation | A running authorization attempt is the operation and its identity is the operation's, so the browser that started it follows the manager's own attempt; a finished attempt is the result |
-| Page operations | `connect` starts authorization, also while connected, so the user changes the account or workspace without deleting the grant first; `sign-out` and `retry` sign out and restart through the manager and report their own result once they finish |
-| Phases | Waiting for the browser and authorizing are connecting; a server that needs authorization again is disconnected, with the reason in its detail; a closed, waiting, or failed server is unavailable, with Retry only where a restart recovers it |
-| Copy | The 23 strings every connector shares are Host dictionaries in eight languages; each connector supplies only the strings that name its service |
+| 来源 | 读取管理器 `list()` 中该服务器的条目，并观察 `mcp-manager/status`；`refresh` 什么也不做，因为管理器会发布每次变化 |
+| 操作 | 进行中的授权尝试就是操作，其 id 就是操作的 id，因此发起它的浏览器跟随的是管理器自己的尝试；结束的尝试就是结果 |
+| 页面操作 | `connect` 发起授权，已连接时也可用，用户不必先删除授权就能更换账号或工作区；`sign-out` 和 `retry` 通过管理器退出登录、重启服务器，结束后报告各自的结果 |
+| 阶段 | 等待浏览器和授权中属于连接中；需要重新授权的服务器属于未连接，原因写在说明里；已关闭、等待凭据或失败的服务器属于不可用，只有重启能恢复时才提供“重试” |
+| 文案 | 各连接器共用的 23 条文案是 Host 上 8 种语言的字典；每个连接器只提供点出其服务名称的文案 |
 
-The manager's `startAuthorization`, `cancelAuthorization`, and `signOut` are Host methods without a Remote, so no browser names a server to authorize.
+管理器的 `startAuthorization`、`cancelAuthorization` 和 `signOut` 是不带 Remote 的 Host 方法，因此浏览器不会指定要授权的服务器。
 
-## Alternatives considered
+## 考虑过的替代方案
 
-**Keep the manager's authorization operations on its Remote.** Rejected: the page would pass a server name the Host already holds, and two paths would start the same attempt.
+**管理器的授权操作继续走它的 Remote。** 否决：页面要传入 Host 已经知道的服务器名，而且会有两条路径发起同一次尝试。
 
-**Track an adapter-owned operation for each authorization.** Rejected: the manager already tracks the attempt's identity, phases, and authorization page, so a second tracker would restate it. The registry lets a source answer `start` once the manager has created the attempt.
+**为每次授权维护适配自己的操作。** 否决：管理器已经记录尝试的 id、阶段和授权页，第二套记录只会重复它。注册表允许来源在管理器创建尝试后再回答 `start`。
 
-**Key each connector's account by its package.** Rejected: the server name is unique among MCP accounts, so the key also refuses a second account for one server, and the account of an MCP server row, which is registered without a bundle package, uses the same form.
+**以插件包作为连接器账号的键。** 否决：服务器名在 MCP 账号中唯一，因此这个键也会拒绝同一服务器的第二个账号；MCP 服务器行的账号注册时不带插件包，也使用同样的键。
 
-## Consequences
+## 影响
 
-A connector ships no browser code and no page rules; the shared page renders its account. An account that needs reconnection shows as disconnected without a separate warning color, and its status and detail name the reason. Each browser follows the one registry stream, and the Host follows the manager through its status event.
+连接器不提供任何浏览器代码和页面规则，由共用的页面渲染其账号。需要重新连接的账号显示为未连接，不再单独使用警示色，其状态和说明会点出原因。每个浏览器跟随同一条注册表流，Host 通过管理器的状态事件跟随管理器。

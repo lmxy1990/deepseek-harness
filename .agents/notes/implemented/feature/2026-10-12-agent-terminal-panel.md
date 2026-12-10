@@ -2,46 +2,45 @@
 
 Status: implemented
 
-English | [中文](2026-10-12-agent-terminal-panel.zh.md)
 
-## Problem
+## 问题
 
-DSH had two terminal systems that could not see each other. The Agent's [persistent terminals](2026-07-16-persistent-pty-sessions.md) ran in private PTYs that the person could neither watch nor take over, and the [Web sidebar terminals](2026-09-09-web-sidebar-terminal.md) belonged to the person and gave the Agent no access. Comparable products let the Agent run commands in terminals the person can see, and let the Agent read what the person saw. A long-running process the Agent starts, such as a dev server, should be visible where the person works, without new model tools or a second permission model.
+DSH 原有两套互相看不见的终端。Agent 的[持久终端](2026-07-16-persistent-pty-sessions.md)运行在私有 PTY 中，人既看不到也无法接管；[Web 侧栏终端](2026-09-09-web-sidebar-terminal.md)属于人，Agent 无法访问。同类产品让 Agent 在人能看到的终端里运行命令，也能读取人看到的内容。Agent 启动的长时间进程（例如开发服务器）应当出现在人工作的地方，而且不需要新的模型工具或第二套权限模型。
 
-## Decision
+## 决定
 
-The experimental [`terminal-panel`](../../../../packages/experimental/terminal-panel/README.md) package registers a `ctx.terminals` backend whose sessions are sidebar terminals opened through the [terminal controller](../../../../packages/api/terminal-controller/README.md). The six `terminal_*` tools keep their names, schemas and results; the [experimental terminal bundle](../../../../packages/experimental/terminal-bundle/README.md) mounts this backend in place of `terminal-bash`.
+实验包 [`terminal-panel`](../../../../packages/experimental/terminal-panel/README.md) 注册一个 `ctx.terminals` 后端，其会话就是通过[终端控制器](../../../../packages/api/terminal-controller/README.md)打开的侧栏终端。6 个 `terminal_*` 工具的名称、schema 和结果都不变；[实验终端 bundle](../../../../packages/experimental/terminal-bundle/README.md) 用这个后端替换 `terminal-bash`。
 
-### Ownership by creator
+### 按创建者划分所有权
 
-Terminals are partitioned by who opened them. An Agent terminal records `origin: 'agent'` and starts with `control: 'agent'`; the person's first typed browser input passes control to the person. The browser marks input as typed only shortly after a keyboard, paste, input-method, drop, pointer or touch gesture, because xterm.js reports terminal-protocol replies through the same data event; focus reports and wheel-produced arrow keys never count, so focusing or scrolling an Agent terminal does not take it over. After takeover the controller refuses Agent writes, signals and closing, reads continue, and `terminal_close` releases the registry session without ending the shell. Terminals the person opened are never writable by the Agent; `user_terminal_list` and `user_terminal_read` read them, and `readUserTerminals: false` removes both tools.
+终端按打开者划分。Agent 终端记录 `origin: 'agent'`，初始为 `control: 'agent'`；人在浏览器中第一次键入的输入会把控制权交给人。浏览器只在键盘、粘贴、输入法、拖放、指针或触摸操作之后的短时间内把输入标记为键入，因为 xterm.js 通过同一个数据事件报告终端协议应答；焦点上报和滚轮产生的方向键从不计入，因此聚焦或滚动 Agent 终端不会接管它。接管之后，控制器拒绝 Agent 的写入、信号和关闭，读取照常可用，`terminal_close` 只释放注册表会话而不结束 shell。人自己打开的终端永远不允许 Agent 写入；`user_terminal_list` 和 `user_terminal_read` 读取它们，`readUserTerminals: false` 会移除这两个工具。
 
-### Permissions
+### 权限
 
-An Agent terminal starts under the Session sandbox policy that the bash tool resolves, and the controller wraps confined shells through `ctx.sandbox` exactly as `terminal-bash` does. Commands in the terminal cannot request escalation; the guidance sends denied commands back to bash. Changing the Session's sandbox mode neither blocks the change nor stops open Agent terminals, whose processes keep their launch policy like bash background jobs. Unlike a background job, a terminal keeps accepting commands, so once the Session resolves a different policy `terminal_send` refuses input and points the model to a new terminal; reads, signals and closing continue. User terminals keep the [system-user permissions](../architecture/2026-09-16-user-terminal-permissions.md) of their own decision. Subagents are refused, because their terminals would not appear in the Session the person is viewing.
+Agent 终端按 bash 工具解析出的 Session 沙箱策略启动，控制器像 `terminal-bash` 一样通过 `ctx.sandbox` 包裹受限 shell。终端里的命令不能申请提权；指引让模型把被拒绝的命令改用 bash 执行。切换 Session 的沙箱模式既不会被阻止，也不会停止已打开的 Agent 终端，终端中的进程像 bash 后台任务一样保留启动时的策略。与后台任务不同，终端会持续接收命令，因此 Session 解析出的策略一旦不同，`terminal_send` 就拒绝输入并提示模型另开终端；读取、发送信号和关闭照常可用。用户终端沿用其自身决策中的[系统用户权限](../architecture/2026-09-16-user-terminal-permissions.md)。子 agent 会被拒绝，因为它们的终端不会出现在人正在查看的 Session 中。
 
-### Readiness and reads
+### 就绪判定与读取
 
-The backend adds nothing to shell startup, because remote execution environments such as SSH lack the Host's files. A send returns `stdin_read` once output is silent and the shell's process group, or a program the provider reports as reading terminal input, owns the foreground; quiet commands become `inferred_idle` and busy ones `timeout`. Foreground inspection may start `ps` twice on macOS, so it runs only after silence and at a bounded rate. Results render the controller's headless screen from a mark at the start of the send's logical line; background reads move that mark past consumed complete lines.
+后端不向 shell 启动过程添加任何内容，因为 SSH 等远程执行环境没有 Host 上的文件。输出静默、且 shell 的进程组或 provider 报告正在读取终端输入的程序占据前台时，一次发送返回 `stdin_read`；安静的命令变为 `inferred_idle`，忙碌的命令变为 `timeout`。在 macOS 上前台检查可能启动两次 `ps`，所以只在静默之后、以有界的频率执行。结果从一次发送所在逻辑行起点的标记开始，渲染控制器的 headless 屏幕；后台读取会把标记移过已消费的完整行。
 
-### Presentation
+### 呈现
 
-The controller streams each Session's terminal list. A displayed Session opens a sidebar tab for each running Agent terminal it does not show yet, expanding a collapsed sidebar, and badges terminals the Agent controls, or after takeover a confined sandbox, naming the sandbox mode on hover. A terminal that leaves the list while the Agent controls it closes its tabs.
+控制器为每个 Session 推送终端列表。正在显示的 Session 会为每个尚未展示的运行中 Agent 终端打开侧栏标签页（侧栏折叠时会展开），并为 Agent 控制的终端标出徽标，接管后的受限终端则标出沙箱徽标，悬停可看到沙箱模式。仍由 Agent 控制的终端离开列表时，它的标签页随之关闭。
 
-## Alternatives considered
+## 考虑过的替代方案
 
-**Share one terminal between the person and the Agent.** It covers re-running a failed command in place, but interleaved input, changing foreground programs such as ssh or sudo prompts, and running Agent commands in an unconfined terminal holding the person's login state would need approval for every write. Reading the person's terminal and re-running in an Agent terminal covers the same case.
+**人与 Agent 共用同一个终端。** 它能覆盖在原地重跑失败命令的场景，但输入交错、前台程序变化（例如 ssh 或 sudo 提示），以及在持有人登录状态、未受限的终端里运行 Agent 命令，都意味着每次写入都需要审批。读取人的终端、再在 Agent 终端里重跑，可以覆盖同样的场景。
 
-**Add a separate tool family for visible terminals.** The model would see two overlapping terminal tool sets. Ownership by creator matches the registry's rule that a session belongs to the Agent that opened it, so a backend suffices.
+**为可见终端新增一套工具。** 模型会看到两套重叠的终端工具。按创建者划分所有权，正好符合注册表“会话属于打开它的 Agent”的规则，因此一个后端就够了。
 
-**Mirror `terminal-bash` sessions into the sidebar read-only.** Those shells run with controlled prompts, `TERM=dumb` and sanitized line output, so there is no screen for xterm.js and the person could neither type nor be read.
+**把 `terminal-bash` 会话只读镜像到侧栏。** 这些 shell 使用受控提示符、`TERM=dumb` 和清洗后的行输出，没有可供 xterm.js 显示的屏幕，人既不能输入，Agent 也读不到人的终端。
 
-**Inject shell integration for exact command completion.** Prompt markers from injected startup files give exact readiness and exit codes, but the files would have to exist inside every execution environment and sandbox; silence plus foreground inspection works wherever the provider can inspect processes.
+**注入 shell 集成以精确判断命令完成。** 注入启动文件输出的提示符标记能给出精确的就绪状态和退出码，但这些文件必须存在于每个执行环境和沙箱内；静默加前台检查在 provider 能检查进程的任何地方都可用。
 
-**Reuse the Agent's sandbox fence on mode changes.** `terminal-bash` rejects mode changes while terminals are open; visible terminals the person may have taken over would then block permission changes indefinitely, and counting only Agent-controlled terminals would still make the person close the Agent's dev server before tightening permissions. Closing Agent terminals on a stricter mode would end processes the person may be watching.
+**沿用 Agent 在切换模式时的沙箱栅栏。** `terminal-bash` 在有终端打开时拒绝切换模式；对于人可能已接管的可见终端，这会无限期阻止权限变更；只统计 Agent 控制的终端，仍会迫使人在收紧权限前先关掉 Agent 的开发服务器。模式收紧时关闭 Agent 终端，则会结束人可能正在观察的进程。
 
-## Consequences
+## 影响
 
-The Agent's long-running work is visible and interruptible by the person, and the person can point the Agent at their own terminal without copying text. Screen text the Agent reads from the person's terminals enters the Session log and model requests, which the `readUserTerminals` switch controls. Readiness is inferred: a silent shell builtin reads as `stdin_read`, and on macOS a program waiting for input returns only after `idleSilenceMs`. A terminal taken over cannot be handed back, and the backend needs the Web or Desktop composition that mounts the terminal controller.
+Agent 的长时间工作对人可见、可被人中断，人也可以直接让 Agent 查看自己的终端而不必复制文本。Agent 从人终端中读取的屏幕文本会进入 Session 日志和模型请求，由 `readUserTerminals` 开关控制。就绪判定是推断的：静默的 shell 内建命令会被当作 `stdin_read`，在 macOS 上等待输入的程序要到 `idleSilenceMs` 后才返回。被接管的终端无法交还，后端需要挂载终端控制器的 Web 或 Desktop 组合。
 
-Controller and sidebar tests cover takeover, typed-input recognition, refusals, screen reads, marks and roster streams; backend tests cover every wait reason, cancellation, release and subagent refusal on a fake clock, and an integration test drives a real shell through the registry. The `terminal-panel-tools` snapshot records the guidance, schemas and user-terminal results.
+控制器与侧栏测试覆盖接管、键入识别、拒绝、读屏、标记和终端列表流；后端测试在假时钟上覆盖每种等待原因、取消、释放和子 agent 拒绝，集成测试通过注册表驱动真实 shell。`terminal-panel-tools` 快照记录了指引、schema 和用户终端结果。

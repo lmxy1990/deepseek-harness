@@ -1,20 +1,19 @@
 ---
 kind: upgrade-guide
-description: "Desktop exposes Development separately from hidden Nightly and limits website installers to Stable builds."
+description: "桌面版公开开发版渠道，将每日构建独立为隐藏选项，并限制官网只能发布正式版构建。"
 ---
 
-# Desktop adds a public Development channel
+# 桌面版新增公开的开发版渠道
 
-English | [中文](guide.zh.md)
 
-## Change
+## 变更
 
-General Settings now offers Stable (`stable`) and Development (`develop`) directly. The hidden option is Nightly (`nightly`), intended for daily builds. Previously, the Development label selected `nightly`. An existing valid version-1 unlock remains valid; locked or unversioned legacy `nightly` settings still use Stable. After installation or upgrade, if you have no saved channel, a develop package checks Development and other packages check Stable.
+通用设置现在直接提供正式版（`stable`）和开发版（`develop`）。隐藏选项为每日构建（`nightly`），用于每日构建包；此前开发版标签对应 `nightly`。既有版本 1 的有效解锁资格继续有效；未解锁或无版本的旧 `nightly` 配置仍使用正式版。安装或升级后，如果没有保存渠道，develop 包会检查开发版更新，其他包会检查正式版更新。
 
-Website publication now accepts only packages built with `source.channel: stable`. Publishing another channel's package to the stable feed does not make that package eligible for the website.
+官网发布现在只接受内置 `source.channel: stable` 的构建。把其他渠道包发布到 stable 更新清单，并不使该包获得官网发布资格。
 
-## Migration
+## 迁移
 
-1. With no saved channel, follow the package default. To receive Stable updates when General Settings shows Development, switch to Stable there. To receive Development updates when it shows Stable, switch to Development. To select Nightly, click Current version five times and confirm the incompatibility warning. The selector then shows Nightly.
-2. For publication automation, use `publish_develop` to publish the Development feed and `rollout_develop` to change its rollout percentage. Prepare that feed before distributing the public selector. Development binaries use the target's `develop/` subdirectory; Nightly retains its existing binary root. Inspect the preparation summary for the selected feed and binary URLs before approval.
-3. Build website installers with `DSH_DESKTOP_UPDATE_CHANNEL=stable`. The publication preflight rejects other embedded channels, even if the stable feed is selected.
+1. 未保存渠道时，应用会跟随安装包的默认渠道。如果通用设置中显示开发版，而你想接收正式版更新，请切换到正式版。如果显示正式版，而你想接收开发版更新，请切换到开发版。若要选择每日构建，连续点击五次当前版本并确认不兼容风险提示，选择器随后显示每日构建。
+2. 发布自动化使用 `publish_develop` 发布开发版清单，使用 `rollout_develop` 修改其放量比例。分发公开选择器前先准备该清单。开发版二进制文件位于平台目录的 `develop/` 子目录，每日构建保留现有二进制根路径。审批前检查准备摘要中的目标清单和二进制 URL。
+3. 官网安装包须使用 `DSH_DESKTOP_UPDATE_CHANNEL=stable` 构建。发布预检拒绝其他内置渠道，即使同时选中了 stable 更新清单。

@@ -1,40 +1,39 @@
 ---
-description: "Create IM bots at run time: platform plugins register how a bot runs, and the connector stores each bot and its secret, runs its adapter, and provides its admission rule to the IM host."
+description: "在运行时创建 IM 机器人：平台插件注册机器人的运行方式，接入服务保存每个机器人及其密钥、运行其适配器，并向 IM 宿主提供其接纳规则。"
 kind: "package-reference"
 ---
 
 # @deepseek-ai/dsh-im-connector
 
-English | [中文](README.zh.md)
 
-## Summary
+## 概述
 
-Run any number of IM bots, of one platform or several, without a profile row or an environment variable per bot. A platform plugin registers how a bot of its platform runs. The connector (`ctx.imConnector`) stores each bot with its secret in the credential store, runs every enabled bot as one adapter instance under the platform plugin, and provides the bot's admission rule to [`@deepseek-ai/dsh-im`](../im/README.md). A platform that no bot uses runs nothing.
+运行任意数量、属于一个或多个平台的 IM 机器人，无需为每个机器人编写 profile 条目或环境变量。平台插件注册其平台机器人的运行方式。接入服务（`ctx.imConnector`）把每个机器人及其密钥保存到凭据存储中，在平台插件下把每个已启用的机器人作为一个适配器实例运行，并向 [`@deepseek-ai/dsh-im`](../im/README.md) 提供该机器人的接纳规则。没有机器人使用的平台不运行任何内容。
 
-## Table of Contents
+## 目录
 
-- [Use this package](#use-this-package)
-- [Understand the implementation](#understand-the-implementation)
-- [Further Exploration](#further-exploration)
-- [Model Experience](#model-experience)
-- [Known Limitations and Deferred Work](#known-limitations-and-deferred-work)
-- [Dev Note](#dev-note)
+- [使用方式](#use-this-package)
+- [实现机制](#understand-the-implementation)
+- [进一步阅读](#further-exploration)
+- [模型体验](#model-experience)
+- [已知限制与后续工作](#known-limitations-and-deferred-work)
+- [开发备注](#dev-note)
 
 -----
 
 <a id="use-this-package"></a>
-## Use this package
+## 使用方式
 
-Mount `@deepseek-ai/dsh-im-connector` after `@deepseek-ai/dsh-im`, together with a credential store and the plugins of the platforms to offer. The connector has no configuration.
+在 `@deepseek-ai/dsh-im` 之后挂载 `@deepseek-ai/dsh-im-connector`，同时挂载凭据存储以及要提供的平台插件。接入服务没有配置项。
 
 ```yaml
 - id: im-connector
   name: '@deepseek-ai/dsh-im-connector'
 ```
 
-### Register a platform
+### 注册平台
 
-A platform plugin injects `imConnector` and registers one `ImConnectorPlatform` as an effect, so withdrawing the plugin withdraws the platform and stops its bots. The registration names the Satori adapter one bot runs, the schema of a bot's platform options, the Satori bot id of an application, and the adapter configuration of one bot.
+平台插件注入 `imConnector`，并以 effect 的形式注册一个 `ImConnectorPlatform`，因此撤下该插件即撤下该平台并停止其机器人。注册项指定一个机器人运行的 Satori 适配器、机器人平台选项的 schema、某个应用的 Satori 机器人 id，以及单个机器人的适配器配置。
 
 ```ts
 import type { Context } from '@deepseek-ai/cordis'
@@ -50,95 +49,95 @@ export function apply(ctx: Context): void {
 }
 ```
 
-Each enabled bot of the platform runs as `ctx.plugin(platform.adapter, platform.adapterConfig(bot, options, secret))` in the registering plugin's context. A platform id is unique among active registrations.
+该平台的每个已启用机器人都在注册插件的上下文中以 `ctx.plugin(platform.adapter, platform.adapterConfig(bot, options, secret))` 运行。平台 id 在当前生效的注册之间唯一。
 
-Two hooks are optional. `provision(session)` creates a platform application through a conversation with the human and returns its credentials, the creator's user id and any options it learnt; `session` carries the resolved options, the bot's label, an abort signal and the `notify` / `prompt` callbacks of [authorization flows](../../credentials/authorization/README.md). `check(bot, options, secret, signal)` reports whether the application is set up to run its bot. [`@deepseek-ai/dsh-im-connector-lark`](../im-connector-lark/README.md) and [`@deepseek-ai/dsh-im-connector-qq`](../im-connector-qq/README.md) implement both. A third optional hook, `userAvatar(bot, userId)`, derives the image URL of a platform user as the application sees them without a request; the QQ platform implements it.
+另有两个可选钩子。`provision(session)` 通过与用户的对话在平台上创建应用，并返回其凭据、创建者的用户 id 以及它得知的选项；`session` 携带解析后的选项、机器人名称、中止信号，以及与[授权流程](../../credentials/authorization/README.md)相同的 `notify` / `prompt` 回调。`check(bot, options, secret, signal)` 报告应用是否已配置好以运行其机器人。[`@deepseek-ai/dsh-im-connector-lark`](../im-connector-lark/README.md) 与 [`@deepseek-ai/dsh-im-connector-qq`](../im-connector-qq/README.md) 实现了这两个钩子。第三个可选钩子 `userAvatar(bot, userId)` 无需请求即可得出应用所见的平台用户头像 URL；QQ 平台实现了它。
 
-### Manage bots
+### 管理机器人
 
-| Method | Behavior |
+| 方法 | 行为 |
 |---|---|
-| `create(input)` | Store a bot of a registered platform with its label, application id, secret, options, optional owner, `enabled` (default `true`) and `access`; start it when enabled |
-| `update(id, patch)` | Replace the label, options, `enabled` or `access`; new options restart the adapter |
-| `provision(request)` | Run the platform's `provision` hook with the request's `interaction` and `signal`, then store the bot as `create` does, adding the reported owner to `access.users` when `admitOwner` is set and storing nothing when the platform reports no owner to admit; other operations are not held back while the human answers |
-| `userAvatar(id, userId)` | The platform's avatar URL of one user for the bot's application, or undefined when the platform is not registered or has no `userAvatar` hook |
-| `check(id, signal?)` | The platform's readiness report: `ready`, `incomplete` with issues (`code`, `message`, optional `items` and `url`), or `unknown` with its reason, also when the platform has no `check` hook |
-| `setSecret(id, secret)` | Replace the secret and restart the adapter |
-| `remove(id)` | Stop the bot and delete its record, admission rule and secret; the platform application is left as it is |
-| `list()` / `get(id)` | Read stored bots |
-| `state(id)` | `stopped`, `unavailable`, `conflict`, `starting`, `running` with the Satori connection status and the bot user's avatar URL when the platform reported one, or `failed` with its reason |
-| `platforms()` | Ids of the active platform registrations |
-| `observe(listener)` | Run `listener` after each settled operation, when a bot starts loading, and when the Satori login of a stored bot is added, updated or removed; returns the function that stops it. The listener reads the new state itself |
+| `create(input)` | 为已注册的平台保存一个机器人，包括名称、应用 id、密钥、选项、可选的创建者、`enabled`（默认 `true`）与 `access`；已启用时随即启动 |
+| `update(id, patch)` | 替换名称、选项、`enabled` 或 `access`；新的选项会重启适配器 |
+| `provision(request)` | 以请求的 `interaction` 与 `signal` 运行平台的 `provision` 钩子，再像 `create` 一样保存机器人；设置 `admitOwner` 时把平台报告的创建者加入 `access.users`，平台未报告创建者时不保存任何内容；用户作答期间不阻塞其他操作 |
+| `userAvatar(id, userId)` | 平台为该机器人应用给出的某个用户的头像 URL；平台未注册或没有 `userAvatar` 钩子时为 undefined |
+| `check(id, signal?)` | 平台的就绪报告：`ready`、带问题列表（`code`、`message`，可选 `items` 与 `url`）的 `incomplete`，或带原因的 `unknown`（平台没有 `check` 钩子时也是如此） |
+| `setSecret(id, secret)` | 替换密钥并重启适配器 |
+| `remove(id)` | 停止机器人并删除其记录、接纳规则与密钥；平台上的应用保持不变 |
+| `list()` / `get(id)` | 读取已保存的机器人 |
+| `state(id)` | `stopped`、`unavailable`、`conflict`、`starting`、带 Satori 连接状态（以及平台报告的机器人头像 URL）的 `running`，或带原因的 `failed` |
+| `platforms()` | 当前生效的平台注册的 id |
+| `observe(listener)` | 在每个操作完成后、机器人开始加载时，以及已保存机器人的 Satori 登录被添加、更新或移除时运行 `listener`；返回停止监听的函数。监听器自行读取新的状态 |
 
-A bot's `access` is its admission rule: the admitted `chats` and `users` (empty admits any), whether hosted sessions may publish into those chats (`writable`), and an optional `dispatch` session that receives the bot's addressed messages no other listener handled. An empty `users` list with an empty `chats` list admits every sender who reaches the bot, so a caller that creates a bot for one person passes that person's user id. The connector provides the rule as `im-connector:<bot id>` to `ctx.im.sources` while the bot is enabled, whether or not its platform is registered.
+机器人的 `access` 即其接纳规则：被接纳的 `chats` 与 `users`（为空表示不限）、托管会话能否向这些聊天发送消息（`writable`），以及可选的 `dispatch` 会话，用于接收该机器人收到、提及机器人且没有其他监听器处理的消息。`users` 与 `chats` 同时为空时会接纳所有能联系到该机器人的发送者，因此为某个人创建机器人的调用方应传入此人的用户 id。机器人启用期间，无论其平台是否已注册，接入服务都以 `im-connector:<bot id>` 向 `ctx.im.sources` 提供该规则。
 
-Creation refuses an unregistered platform (`unavailable`), an empty label, application id or secret, options the platform's schema refuses (`configuration`), and a second bot of the same Satori id (`conflict`). Every failure is an `ImConnectorError` with that `code`. `provision` also refuses a platform without a `provision` hook (`unavailable`), and ends with the platform's own error, a declined prompt or the abort reason when the run does not finish; withdrawing the platform registration aborts its runs. A notice the surface fails to render is logged and dropped.
+创建时会拒绝未注册的平台（`unavailable`）、空的名称、应用 id 或密钥、平台 schema 拒绝的选项（`configuration`），以及 Satori id 重复的第二个机器人（`conflict`）。所有失败都是带有对应 `code` 的 `ImConnectorError`。`provision` 还会拒绝没有 `provision` 钩子的平台（`unavailable`）；运行未完成时，以平台自身的错误、被拒绝的提问或中止原因结束；撤下平台注册会中止其运行。界面无法呈现的通知会被记录日志后丢弃。
 
 <a id="relationship-to-connector-plugins"></a>
-### Relationship to connector plugins
+### 与 connector 插件的关系
 
-The IM connector and the [connector plugins](../../connector/README.md) are separate layers that do not depend on each other. A connector plugin keeps one user's account with a third-party service, such as a CLI sign-in or an MCP OAuth grant, so that agents use the service as that user, and shows the account on the Plugins page through [`ctx.connectorAccounts`](../../client/ui-connector-account/README.md). The IM connector creates bots: each bot is its own platform application, with its own secret, admission rule and dispatcher session, and the [Bots page](../client-ui-im-connector/README.md) manages them. A platform registers with `ctx.imConnector` whether or not a connector plugin exists for it. The QQ platform has none, and the Feishu / Lark platform runs whether or not the [Feishu plugin](../../connector/feishu/README.md) is installed. Neither layer reads the other's credentials, so the Feishu plugin's `lark-cli` sign-in and a Feishu bot's application stay independent. Both layers show a platform's page only over HTTPS, or HTTP on a loopback host, and only in the browser that started the operation.
+IM 接入服务与 [connector 插件](../../connector/README.md)是互不依赖的两层。connector 插件保存一位用户在第三方服务上的账号，例如 CLI 登录或 MCP OAuth 授权，使 agent 以该用户的身份使用该服务，并通过 [`ctx.connectorAccounts`](../../client/ui-connector-account/README.md) 在插件页显示该账号。IM 接入服务创建机器人：每个机器人都是独立的平台应用，拥有自己的密钥、接纳规则与分派会话，由[机器人页面](../client-ui-im-connector/README.md)管理。无论平台是否有对应的 connector 插件，它都可以向 `ctx.imConnector` 注册。QQ 平台没有 connector 插件，飞书 / Lark 平台也不论是否安装了[飞书插件](../../connector/feishu/README.md)都能运行。两层都不读取对方的凭据，因此飞书插件的 `lark-cli` 登录与飞书机器人的应用相互独立。两层都只通过 HTTPS 或回环地址上的 HTTP 显示平台页面，并且只在发起该操作的浏览器中显示。
 
 -----
 
 <a id="understand-the-implementation"></a>
-## Understand the implementation
+## 实现机制
 
 <details>
-<summary>Implementation internals — click to expand</summary>
+<summary>实现细节——点击展开</summary>
 
-Bot records live in the `im_connector` storage domain, keyed by a local id `bot-<hex>` that is independent of the platform application. A bot's secret is the credential record `im-connector/<bot id>`, stored as `{ kind: 'grant', payload: { secret } }`. Creation writes the secret before the record and deletes it again when the record write fails.
+机器人记录保存在 `im_connector` 存储域中，以与平台应用无关的本地 id `bot-<hex>` 为键。机器人的密钥是凭据记录 `im-connector/<bot id>`，以 `{ kind: 'grant', payload: { secret } }` 的形式保存。创建时先写入密钥再写入记录，记录写入失败时会再次删除密钥。
 
-Every mutation and every adapter start and stop runs in one queue, in call order. A bot runs while it is enabled and its platform is registered; each run remembers the registration and the revision of the bot's options and secret it started with, and a change of either restarts it. A bot whose Satori id another plugin already mounts reports `conflict` and does not start. On start the connector reloads every bot and provides the rules of the enabled ones before any platform registers, so a message a bot admitted before a restart finds its rule within the IM host's `sourceWaitMs`.
+所有修改操作以及适配器的启动和停止都在同一个队列中按调用顺序执行。机器人在已启用且其平台已注册时运行；每次运行记录其启动时所用的注册以及机器人选项与密钥的版本，任一变化都会重启它。若某个机器人的 Satori id 已被其他插件挂载，它会报告 `conflict` 且不启动。接入服务启动时会重新加载所有机器人，并在任何平台注册之前提供已启用机器人的规则，因此机器人在重启前接纳的消息能在 IM 宿主的 `sourceWaitMs` 内找到其规则。
 
-### Source map
+### 源码结构
 
-| File | Role |
+| 文件 | 职责 |
 |---|---|
-| [`src/index.ts`](src/index.ts) | `ImConnector` service: platform registrations, bot operations, adapter runs, admission rules and secrets |
-| [`src/types.ts`](src/types.ts) | Bot records, access, states and the platform registration |
-| [`src/state.ts`](src/state.ts) | The `im_connector` storage domain |
-| [`src/error.ts`](src/error.ts) | `ImConnectorError` and its codes |
+| [`src/index.ts`](src/index.ts) | `ImConnector` 服务：平台注册、机器人操作、适配器运行、接纳规则与密钥 |
+| [`src/types.ts`](src/types.ts) | 机器人记录、访问规则、状态与平台注册 |
+| [`src/state.ts`](src/state.ts) | `im_connector` 存储域 |
+| [`src/error.ts`](src/error.ts) | `ImConnectorError` 及其错误码 |
 
 </details>
 
 -----
 
 <a id="further-exploration"></a>
-## Further Exploration
+## 进一步阅读
 
-- [IM host service](../im/README.md) — admission rules, `ctx.im.sources.provide`, and dispatchers.
-- [IM subsystem](../../../docs/subsystems/im.md) — public types and Cordis API catalog.
-- [Credentials](../../credentials/credentials/README.md) — the record store bot secrets live in.
-- [IM bot page](../client-ui-im-connector/README.md) — manage bots from the IM bundle's plugin page.
-- [Connector plugins](../../connector/README.md) — third-party accounts agents use, a layer separate from IM bots.
+- [IM 宿主服务](../im/README.md) — 接纳规则、`ctx.im.sources.provide` 与分派会话。
+- [IM 子系统](../../../docs/subsystems/im.md) — 公开类型与 Cordis API 目录。
+- [凭据](../../credentials/credentials/README.md) — 机器人密钥所在的记录存储。
+- [机器人页面](../client-ui-im-connector/README.md) — 在 IM Bundle 的插件页管理机器人。
+- [connector 插件](../../connector/README.md) — agent 使用的第三方账号，是与 IM 机器人分开的一层。
 
 -----
 
 <a id="model-experience"></a>
-## Model Experience
+## 模型体验
 
-Indirectly, through the [IM host](../im/README.md#model-experience): a bot's `access.dispatch` composes the dispatcher session its messages reach, and its guidance text renders in that session's prompt.
+间接影响，经由 [IM 宿主](../im/README.md#model-experience)：机器人的 `access.dispatch` 决定其消息到达的分派会话如何组合，其指引文本渲染在该会话的提示词中。
 
-#### KV Cache effect
+#### KV Cache 影响
 
-The connector adds no text of its own; the IM host and the dispatcher session it configures own request content and prefix reuse.
+接入服务自身不添加任何文本；请求内容与前缀复用由 IM 宿主及其配置的分派会话负责。
 
-## Known Limitations and Deferred Work
+## 已知限制与后续工作
 
 <a id="known-limitations-and-deferred-work"></a>
 
-The following constraints apply to `@deepseek-ai/dsh-im-connector`:
+以下约束适用于 `@deepseek-ai/dsh-im-connector`：
 
-- **Single-process ownership** — two processes sharing one `$DSH_HOME` both run every enabled bot, and the platform splits events between their connections.
-- **Conflicts are checked at start** — a static adapter row that mounts the same Satori id after a connector bot started is not detected.
+- **单进程独占** — 共用同一 `$DSH_HOME` 的两个进程都会运行每个已启用的机器人，平台会把事件分散到它们的连接上。
+- **冲突只在启动时检查** — 若某个静态适配器条目在接入服务的机器人启动之后才挂载相同的 Satori id，不会被检测到。
 
 <a id="dev-note"></a>
-### Dev Note
+### 开发备注
 
 <details>
-<summary>Working context for maintainers — click to expand</summary>
+<summary>维护者工作记录——点击展开</summary>
 
-None.
+无。
 
 </details>

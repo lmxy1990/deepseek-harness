@@ -1,18 +1,17 @@
 ---
 kind: upgrade-guide
-description: "The `conversation.session.panel.indicator` slot is removed, so marks on the Session panel toggle no longer render."
+description: "`conversation.session.panel.indicator` 插槽已移除，会话面板开关上不再渲染角标。"
 ---
 
-# Report on the Session panel toggle without indicators
+# 不用角标在会话面板开关上报告
 
-English | [中文](guide.zh.md)
 
-## Change
+## 变更
 
-In 0.2.3-alpha.3, a plugin could draw a mark, such as a dot, at the Session panel toggle's icon by registering in `conversation.session.panel.indicator`. After upgrading, the toggle declares no such slot: a contribution through `ctx.slots.inject` waits for a declaration that never comes and renders nothing, a bare `ctx.slots.register` fails at load, and the `SessionPanelIndicatorOwnerProps` type is no longer exported from `@deepseek-ai/dsh-client-ui-session-panel/client`. The forge bundle's attention dot is removed with it.
+在 0.2.3-alpha.3 中，插件可以注册到 `conversation.session.panel.indicator`，在会话面板开关的图标上绘制标记（例如圆点）。升级后开关不再声明该插槽：通过 `ctx.slots.inject` 的贡献会一直等待不会出现的声明，什么也不渲染，直接调用 `ctx.slots.register` 则在加载时失败；`@deepseek-ai/dsh-client-ui-session-panel/client` 也不再导出 `SessionPanelIndicatorOwnerProps` 类型。forge 套件的提醒点随之移除。
 
-## Migration
+## 迁移
 
-1. Remove registrations in `conversation.session.panel.indicator` and imports of `SessionPanelIndicatorOwnerProps`.
-2. To show running work on the toggle, register an activity source with `ctx.sessionActivities.registerSource` and register its 16px glyph in the keyed `conversation.session.panel.activity.icon` slot under `key: id`, as [The Session island](../../../../packages/client/ui-session-panel/README.md#session-island) describes. Return an `ObservableSnapshot` of each Session's activities with their statuses from `observe(sessionId)`; the toggle counts the ones that are `running` or `stopping`. Give the source the `id` of your `conversation.session.panel.section` registration to place it in the reader's section order.
-3. Run a type check: no reference to the removed slot or type remains. With your work running and the panel hidden, the toggle shows your source's icon and title.
+1. 删除注册到 `conversation.session.panel.indicator` 的条目，以及对 `SessionPanelIndicatorOwnerProps` 的导入。
+2. 要在开关上显示运行中的工作，用 `ctx.sessionActivities.registerSource` 注册一个活动来源，并以相同的 `id` 作为 `key` 在 keyed 插槽 `conversation.session.panel.activity.icon` 注册其 16px 图标，见[会话岛](../../../../packages/client/ui-session-panel/README.md#session-island)。在 `observe(sessionId)` 中返回该 Session 活动及其状态的 `ObservableSnapshot`；开关统计其中 `running` 或 `stopping` 的活动。让来源使用你的 `conversation.session.panel.section` 注册的 `id`，它就排在用户分栏顺序中的相应位置。
+3. 运行类型检查，确认不再引用已移除的插槽或类型。工作运行且面板隐藏时，开关显示该来源的图标和标题。

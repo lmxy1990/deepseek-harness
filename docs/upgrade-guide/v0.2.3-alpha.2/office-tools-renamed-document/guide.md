@@ -1,21 +1,20 @@
 ---
 kind: upgrade-guide
-description: "The dsh-tool-office package and its office_render, office_convert, and office_recalculate tools are renamed to dsh-tool-document and document_render, document_convert, and document_recalculate."
+description: "dsh-tool-office 包及其 office_render、office_convert、office_recalculate 工具改名为 dsh-tool-document 和 document_render、document_convert、document_recalculate。"
 ---
 
-# `dsh-tool-office` becomes `dsh-tool-document` with `document_*` tools
+# `dsh-tool-office` 改为 `dsh-tool-document`，工具改为 `document_*`
 
-English | [中文](guide.zh.md)
 
-## Change
+## 变更
 
-In 0.2.3-alpha.2, the Office tools came from `@deepseek-ai/dsh-tool-office`, mounted as row `tool-office`, and the model called `office_render`, `office_convert`, and `office_recalculate`. The package is now [`@deepseek-ai/dsh-tool-document`](../../../../packages/document/tool-document/README.md), the shipped rows use the id `tool-document`, and the tools are `document_render`, `document_convert`, and `document_recalculate`. Parameters, results, error codes, and the `office` activation skill are unchanged.
+在 0.2.3-alpha.2 中，Office 工具来自 `@deepseek-ai/dsh-tool-office`，以 `tool-office` 行挂载，模型调用 `office_render`、`office_convert` 和 `office_recalculate`。现在包名为 [`@deepseek-ai/dsh-tool-document`](../../../../packages/document/tool-document/README.md)，内置行的 id 为 `tool-document`，工具为 `document_render`、`document_convert` 和 `document_recalculate`。参数、结果、错误码和用于激活的 `office` 技能都不变。
 
-Affected: `cordis.yml`, profile patches, overlays, and saved or custom agent presets that name `@deepseek-ai/dsh-tool-office` or patch the row `tool-office`, which no longer resolve; and tool allowlists, guard or approval rules, hooks, and scripts that match the `office_*` tool names, which no longer match. Sessions recorded before the upgrade still resume: a request header that declares an `office_*` tool keeps the renamed tools active, and the Web transcript shows earlier `office_*` calls as Office rows.
+受影响的有：引用 `@deepseek-ai/dsh-tool-office` 或给 `tool-office` 行打补丁的 `cordis.yml`、profile patch、overlay，以及已保存或自定义的 Agent 预设，它们将无法解析；按 `office_*` 工具名匹配的工具白名单、guard 或审批规则、hooks 和脚本，它们将不再匹配。升级前记录的 Session 仍可恢复：请求头中声明了 `office_*` 工具时，改名后的工具仍会激活，Web 对话记录也仍把之前的 `office_*` 调用显示为 Office 行。
 
-## Migration
+## 迁移
 
-1. Replace `@deepseek-ai/dsh-tool-office` with `@deepseek-ai/dsh-tool-document` in every `cordis.yml`, `cordis.patch.yml`, overlay, `package.json`, and import, including `$DSH_HOME/profiles/<profile>/cordis.patch.yml`.
-2. Change patch rows that target `id: tool-office`, such as `- {id: tool-office, config: {activationSkills: [office]}}`, to `id: tool-document`. For a Web or Desktop preset edited in the Agent presets settings page, open the preset and confirm that its Office tools row names `@deepseek-ai/dsh-tool-document`.
-3. Rename `office_render`, `office_convert`, and `office_recalculate` to `document_render`, `document_convert`, and `document_recalculate` in tool allowlists, preset tool lists, guard and approval rules, hooks, and scripts that inspect tool calls.
-4. Confirm with `dsh --profile <profile> --dump-config` that a `tool-document` row appears and no row names `@deepseek-ai/dsh-tool-office`, then load the `office` skill in a new Session and check that the next request declares the three `document_*` tools.
+1. 在每个 `cordis.yml`、`cordis.patch.yml`、overlay、`package.json` 和 import 中，把 `@deepseek-ai/dsh-tool-office` 换成 `@deepseek-ai/dsh-tool-document`，包括 `$DSH_HOME/profiles/<profile>/cordis.patch.yml`。
+2. 把以 `id: tool-office` 为目标的补丁行（例如 `- {id: tool-office, config: {activationSkills: [office]}}`）改为 `id: tool-document`。在 Agent 预设设置页编辑过的 Web 或 Desktop 预设，打开该预设并确认其 Office 工具行引用的是 `@deepseek-ai/dsh-tool-document`。
+3. 在工具白名单、预设工具列表、guard 与审批规则、hooks 以及检查工具调用的脚本中，把 `office_render`、`office_convert`、`office_recalculate` 改为 `document_render`、`document_convert`、`document_recalculate`。
+4. 用 `dsh --profile <profile> --dump-config` 确认出现 `tool-document` 行且没有行引用 `@deepseek-ai/dsh-tool-office`，然后在新 Session 中加载 `office` 技能，检查下一次请求声明了三个 `document_*` 工具。

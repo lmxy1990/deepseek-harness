@@ -1,18 +1,17 @@
-# Shared textures
+# 共享纹理
 
-English | [中文](shared-texture.zh.md)
 
-The shared-texture seam transfers GPU-backed frames from a Host process to its presentation document without copying pixels through JavaScript. [`@deepseek-ai/dsh-shared-texture`](../../packages/shared-texture/shared-texture/README.md) defines the abstract Host Cordis service `SharedTexture`, a Client plugin that provides the renderer export as `ctx.sharedTexture`, and the renderer types (`SharedTextureClientExport`, `SharedTextureHostExport`, `SharedTextureLease`).
+共享纹理 seam 将 GPU 帧从 Host 进程传递到展示文档，无需经由 JavaScript 复制像素。[`@deepseek-ai/dsh-shared-texture`](../../packages/shared-texture/shared-texture/README.md) 定义抽象 Host Cordis 服务 `SharedTexture`、把渲染端导出提供为 `ctx.sharedTexture` 的 Client 插件，以及渲染端类型（`SharedTextureClientExport`、`SharedTextureHostExport`、`SharedTextureLease`）。
 
-## Host and Client entry points
+## Host 与 Client 入口
 
-| Entry | Exports | Role |
+| 入口 | 导出 | 职责 |
 |---|---|---|
-| `@deepseek-ai/dsh-shared-texture` | `SharedTexture`, `SharedTextureClaim`, `SharedTextureService`, `SharedTextureCapabilities`, `SharedTextureNativeSink`, `apply` | Abstract Host `ctx.sharedTexture` service, which a presentation host such as Desktop Host subclasses; providers own exclusive-claim concurrency control and native transport, and the entry's `apply` does nothing. |
-| `@deepseek-ai/dsh-shared-texture/types` | `SharedTextureClientExport`, `SharedTextureHostExport`, `SharedTextureLease` | Cordis-free renderer types for preload and IPC modules, which compile in programs that must not see the Host service declaration. |
-| `@deepseek-ai/dsh-shared-texture/client` | `apply`, `SharedTextureClientExport`, `SharedTextureHostExport`, `SharedTextureLease` | Client plugin that web-app mounts; it provides Desktop's `dshDesktop.textures` as `ctx.sharedTexture` and provides nothing in other documents. |
+| `@deepseek-ai/dsh-shared-texture` | `SharedTexture`、`SharedTextureClaim`、`SharedTextureService`、`SharedTextureCapabilities`、`SharedTextureNativeSink`、`apply` | 抽象 Host 侧 `ctx.sharedTexture` 服务，由呈现宿主（例如 Desktop Host）继承；提供方负责独占认领的并发控制与原生传输，入口的 `apply` 不做任何事。 |
+| `@deepseek-ai/dsh-shared-texture/types` | `SharedTextureClientExport`、`SharedTextureHostExport`、`SharedTextureLease` | 无 Cordis 依赖的渲染端类型，供在看不到 Host 服务声明的程序中编译的 preload 与 IPC 模块使用。 |
+| `@deepseek-ai/dsh-shared-texture/client` | `apply`、`SharedTextureClientExport`、`SharedTextureHostExport`、`SharedTextureLease` | 由 web-app 挂载的 Client 插件；它把 Desktop 的 `dshDesktop.textures` 提供为 `ctx.sharedTexture`，在其他文档中不提供任何服务。 |
 
-The [Desktop application](../../apps/desktop/README.md) owns the Electron transport, native addons, and preload bridge. Desktop Main compiles against the control-message types the Desktop Host exports ([`apps/desktop-host/src/types.ts`](../../apps/desktop-host/src/types.ts)), so the published package carries only the seam; each side validates every message it receives at runtime. Outside a host that provides shared textures, `ctx.get('sharedTexture')` returns `undefined` on both Host and Client.
+[Desktop 应用](../../apps/desktop/README.md)拥有 Electron 传输、原生 addon 及 preload 桥接。Desktop Main 编译时使用 Desktop Host 导出的控制消息类型（[`apps/desktop-host/src/types.ts`](../../apps/desktop-host/src/types.ts)），因此公开发布的包只承载 seam；两侧各自在运行时校验收到的每条消息。在未提供共享纹理的宿主中，Host 与 Client 两侧的 `ctx.get('sharedTexture')` 均返回 `undefined`。
 
 <!-- BEGIN GENERATED cordis-surface (gen-cordis-catalog.ts) — do not edit between markers -->
 
@@ -20,7 +19,7 @@ The [Desktop application](../../apps/desktop/README.md) owns the Electron transp
 
 ## Cordis API
 
-Generated from source by `scripts/gen-cordis-catalog.ts` (verified fresh by `pnpm run verify-cordis-catalog` in doc-sync; regenerate with `pnpm run gen-cordis-catalog`) — the language sides differ only in locale-specific paired document paths. Signature blocks use a `ts cordis-catalog` fence and keep the original source JSDoc; dispatch modes are defined in the [primer](../cordis-primer.md#dispatch-modes), and the framework-inherited `ctx` API lives in [cordis-api/inherited.md](../cordis-api/inherited.md).
+下面列出本子系统相关的 Cordis 服务与事件。方法调用方式见 [Cordis 核心 API](../cordis-api/context.md)。
 
 <a id="ctxsharedtexture--sharedtexture-abstract-seam"></a>
 

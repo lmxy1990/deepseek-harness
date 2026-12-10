@@ -1,10 +1,9 @@
-# Cookbook: adding a vendored package
+# 实操手册：添加一个 vendored 包
 
-English | [中文](adding-a-vendored-package.zh.md)
 
-When the harness needs another Cordis dependency (e.g. `@deepseek-ai/cordis-plugin-http`), it is **vendored** as pinned source under `vendor/`, not added as an npm dependency. [vendor/README.md](../../vendor/README.md) states why and covers *updating* an already-vendored package; this guide is the file-by-file checklist for adding a **new** one. (Verified against the existing vendored set; if it drifts, fix it here.)
+当 harness 需要引入另一个 Cordis 依赖（如 `@deepseek-ai/cordis-plugin-http`）时，可以将其作为固定版本的源码 **vendor** 到 `vendor/` 下，而非作为 NPM 依赖添加。本指南介绍新增 vendored 包时涉及的目录和配置。
 
-## 1. Copy the source in
+## 1. 复制源码
 
 ```
 vendor/<dir>/
@@ -14,7 +13,7 @@ vendor/<dir>/
   README.md LICENSE # if upstream ships them
 ```
 
-`tsconfig.json` mirrors the other vendored packages — `rootDir: src`, `outDir: lib/types`, the strictness relaxations upstream code needs, and a `references` entry for every other vendored package it imports:
+`tsconfig.json` 与其他 vendored 包保持一致：`rootDir: src`、`outDir: lib/types`、上游代码所需的严格性放宽项，以及对所导入的每个其他 vendored 包的 `references` 条目：
 
 ```jsonc
 {
@@ -29,32 +28,24 @@ vendor/<dir>/
 }
 ```
 
-`package.json` invariants: rescope the `name` ([mapping](../rescope.md)) while keeping upstream's `exports`/`type`, point declaration metadata at `lib/types`, publish `.d.ts` and `.d.ts.map` declaration outputs, and list its cordis deps in `peerDependencies` (matching the upstream manifest). Vendored packages are publishable release members, so they must NOT set `private: true` and must set `publishConfig.access: public`; the `version` field follows the harness release sequence (see [vendor/README.md](../../vendor/README.md)). Transitive upstream deps must themselves be vendored or already present — vendoring one package often means vendoring its dependency tree (e.g. `@deepseek-ai/cordis-plugin-http` pulls `@deepseek-ai/cordis-fetch-file`).
+`package.json` 的常见设置：改写 `name` 的 scope（[映射](../rescope.md)），保留上游的 `exports`/`type`；声明元数据指向 `lib/types`；发布 `.d.ts` 与 `.d.ts.map` 声明输出；在 `peerDependencies` 中列出其 Cordis 依赖（与上游 manifest（元数据清单）一致）。vendor 一个包往往意味着同时引入它的上游依赖（如 `@deepseek-ai/cordis-plugin-http` 会拉入 `@deepseek-ai/cordis-fetch-file`）。
 
-Local relative imports/exports in vendored TypeScript source use explicit `.ts` specifiers after copying. This is a repo-local build difference from upstream: `rewriteRelativeImportExtensions` emits `.js` runtime imports while declarations keep explicit `.ts` specifiers that NodeNext/Node16 TypeScript consumers can resolve.
+vendored TypeScript 源码中的本地相对导入/导出在复制后使用显式 `.ts` 后缀。这是仓库本地构建与上游的差异：`rewriteRelativeImportExtensions` 输出 `.js` 运行时导入，而声明文件保留显式 `.ts` 后缀，使 NodeNext/Node16 的 TypeScript 消费方能够解析。
 
-## 2. Register it in the root configs
+## 2. 在根配置中注册
 
-| File | Change |
+| 文件 | 修改内容 |
 |---|---|
-| `tsconfig.base.json` | add `"<npm-name>": ["./vendor/<dir>/src"]` to `paths` |
-| `tsconfig.host.json` | add `{ "path": "./vendor/<dir>" }` to `references` (before the `packages/*` entries; vendored code enters the graph through the host aggregate only) |
-| `vendor/README.md` | add a manifest table row (dir, npm name, version, upstream repo, commit SHA) and log any local modifications under Build, Upstream or Patches; an IM package goes under `vendor/im/` and into `vendor/im/README.md` instead |
-| `scripts/rescope-vendor.ts` | add the upstream/scoped mapping and update `docs/rescope.md` and its Chinese counterpart |
-| `scripts/check-workspace-constraints.ts` | add the package to the source-publication exemption set |
+| `tsconfig.base.json` | 在 `paths` 中添加 `"<npm-name>": ["./vendor/<dir>/src"]` |
+| `tsconfig.host.json` | 在 `references` 中添加 `{ "path": "./vendor/<dir>" }`（置于 `packages/*` 条目之前；vendored 代码只经 host 聚合进图） |
+| `scripts/rescope-vendor.ts` | 添加上游名称与作用域名称的映射；相关名称见 [重命名表](../rescope.md) |
+以下由 glob 自动覆盖，无需手动编辑：根 `package.json` 的 workspaces（`vendor/*`）、`tsdown.config.ts`、`.oxlintrc.json`。默认 Vitest 包含规则不会发现 `vendor/` 下的测试；保留的回归测试应放在 `scripts/` 下，或注册显式测试目标。只有当构建配置与根默认值不同时（双 ESM/CJS 或多入口——参见 `vendor/schemastery` 和 `vendor/logger-console`），才需要单独的 `vendor/<dir>/tsdown.config.ts`；其入口应读取 `lib/types` 下输出的 JS。
 
-Covered automatically by globs — no edits needed: root `package.json` workspaces (`vendor/*`), `tsdown.config.ts`, `.oxlintrc.json`. The default Vitest includes do not discover `vendor/` tests; put retained regressions in `scripts/` or register an explicit test target. A per-package `vendor/<dir>/tsdown.config.ts` is needed ONLY if the build configuration differs from the root default (dual ESM/CJS or multiple entries — see `vendor/schemastery` and `vendor/logger-console`); its entry should read the JS emitted under `lib/types`.
-
-## 3. Mind the manifest guard
-
-`scripts/check-vendor-manifest.sh` (a pre-commit hook) fails if anything under `vendor/*/src` is staged without `vendor/README.md` also staged, or anything under `vendor/im/*/src` without `vendor/im/README.md`. Stage the manifest update alongside the source so the commit passes.
-
-## 4. Verify
+## 3. 本地实验
 
 ```sh
-pnpm install        # registers the workspace
 pnpm run typecheck
-pnpm run build && pnpm run constraints
+pnpm run build
 ```
 
-Run the behavior checks selected by the [testing policy](../testing.md). The source `paths` map lives once in `tsconfig.base.json` and serves every graph. The important isolation boundary is the project-reference graph: vendored source must be referenced through its own `vendor/<dir>/tsconfig.json`, not pulled into an aggregate's strict program ([layout](../development.md#typescript-project-layout)).
+源码 `paths` 映射只在 `tsconfig.base.json` 存在一份，服务所有图。vendored 源码通过自身的 `vendor/<dir>/tsconfig.json` 加入 project-reference 图，而不是被直接拉入某个聚合 TypeScript 项目（[布局](../development.md#typescript-project-layout)）。

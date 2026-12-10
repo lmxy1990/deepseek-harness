@@ -1,85 +1,84 @@
-# Agent Note: Peer-based authentication Providers
+# Agent Note: 基于 Peer 的认证 Provider
 
 Status: implemented
 
-English | [中文](2026-11-07-browser-authentication-providers.zh.md)
 
 ## Problem
 
-The Host serves tool-capable operations, so a reachable address cannot establish caller identity. Browser login, Desktop access, and remote invitation or pairing flows need different credential implementations without giving each transport a different authorization model.
+Host 提供具备工具执行能力的操作，因此可达地址不能建立调用方身份。浏览器登录、Desktop 访问和远程邀请或配对需要不同的凭据实现，但不应为每种传输建立不同的授权模型。
 
-Before this separation, WebServer owned HTTP and upgrade listeners and their per-instance route tables. Connection constructed the built-in BrowserAuth, checked request sources, verified browser and API Cookies, and managed the existing API Peer attachment. Route owners called Connection admission methods themselves. WebApp asked Connection to add the launch token to its advertised address, then printed or opened that URL. The old `webserver/index-inject` event broadcast within the Cordis root independently of the route tables.
+拆分前，WebServer 拥有 HTTP 与 upgrade 监听器及各实例的路由表。Connection 构造内置 BrowserAuth，检查请求来源、验证浏览器与 API Cookie，并管理已有的 API Peer 关联。路由 owner 自行调用 Connection 准入方法。WebApp 请求 Connection 为公告地址附加启动 Token，再打印或打开该 URL。旧 `webserver/index-inject` 事件在 Cordis root 内广播，与路由表的实例范围无关。
 
-That arrangement made the default Token implementation part of the generic connection service. Another authentication product needed the same Peer result but could not supply its own verifier through a common registration interface.
+这种关系把默认 Token 实现放进了通用连接服务。其他认证产品同样需要返回 Peer，却没有公共注册接口可以接入自己的验证器。
 
 ## Decision
 
-### Independent authentication and equal Providers
+### 独立认证与平级 Provider
 
-ConnectionAuthentication is an independent Service in the Connection package, registered as `connection.authentication` and accessed through `ctx.connection.authentication`. It owns credential-verifier registration and selection. Connection retains request-source policy, Peer creation, and RPC/Fetch operations; WebServer enforces route admission and supplies the selected Peer to handlers. Gateway and RemoteAccess authorize operations using that Peer.
+ConnectionAuthentication 是 Connection 包内的独立 Service，注册名为 `connection.authentication`，通过 `ctx.connection.authentication` 访问。它拥有凭据验证器注册与选择。Connection 保留请求来源策略、Peer 创建和 RPC/Fetch 操作；WebServer 执行路由准入并向 handler 传递选定的 Peer。Gateway 与 RemoteAccess 使用该 Peer 授权操作。
 
-An AuthenticationProvider synchronously returns an existing live Peer or `undefined`. ConnectionAuthentication tries Providers in actual registration order and accepts the first live result. An ordinary refusal or ended Peer permits a later Provider to succeed; an exception also permits later success. With no success, ordinary refusal returns401 and a verification failure returns503. Request cancellation stops admission. This is one selection pass, not a priority or privilege ranking between credential kinds.
+AuthenticationProvider 同步返回已存在且存活的 Peer 或 `undefined`。ConnectionAuthentication 按实际注册顺序尝试 Provider，采用首个存活结果。普通拒绝或已结束 Peer 允许后续 Provider 成功；异常也不阻止后续成功。无人成功时，普通拒绝返回401，存在验证故障则返回503。请求取消终止准入。这是一次选择过程，不是凭据种类之间的优先级或权限等级。
 
-| Access method | Credential implementation | Peer ownership |
+| 访问方式 | 凭据实现 | Peer 所有权 |
 |---|---|---|
-| Web and API Token | The Token plugin verifies its process-token exchanges and signed Cookies | Browser v1 Cookies share a plugin-owned Peer; `/connect` v2 Cookies identify an existing independent API Peer |
-| Desktop | The Desktop Provider verifies the private credential delivered over parent–Host IPC | One Peer belongs to the Provider for that owned Host process |
-| Remote | The same Provider interface accepts a product's invitation or pairing verifier | The product determines its own principal, credentials, and Peer lifetime; the Remote product itself is not implemented |
+| Web 与 API Token | Token 插件验证进程 Token 交换和签名 Cookie | 浏览器 v1 Cookie 共享插件持有的 Peer；`/connect` v2 Cookie 标识已有的独立 API Peer |
+| Desktop | Desktop Provider 验证通过父进程—Host IPC 交付的私有凭据 | 一个 Peer 属于该自有 Host 进程的 Provider |
+| Remote | 同一个 Provider 接口可接收产品自己的邀请或配对验证器 | 产品决定自己的 principal、凭据和 Peer 生命周期；Remote 产品本身尚未实现 |
 
-The shared authentication extension is complete independently of the future Remote product. The [integration note](2026-11-07-browser-authentication-development.md) gives a typed Provider example and the route and event usage.
+公共认证扩展能力已经完成，不取决于未来 Remote 产品的完成状态。[接入说明](2026-11-07-browser-authentication-development.md)提供带类型的 Provider 示例及路由、事件用法。
 
-### Identity, authorization, and lifetime remain separate
+### 身份、授权与生命周期相互独立
 
-The Host fixes `peer.principal` when creating the Peer; the client cannot choose it through a request field. Authentication establishes that identity, not permission for every operation. RemoteAccess continues to evaluate business permissions, and `peer.interactions` continues to control forwarded-event participation rather than an authentication level.
+Host 在创建 Peer 时固定 `peer.principal`；客户端不能通过请求字段选择它。认证建立该身份，不代表允许所有操作。RemoteAccess 继续判断业务权限，`peer.interactions` 继续控制转发事件参与方式，而不是认证等级。
 
-Each registering plugin owns its registration, and each Peer creator owns the Peer scope. Credential withdrawal prevents later authentication; ending a Peer also ends its Peer-scoped communication. Already-admitted unary requests retain their request-level cancellation semantics. Asynchronous Provider preparation can affect actual registration order, so deployments cannot infer a separate priority from credential names.
+注册由调用插件拥有，Peer 作用域由创建者拥有。凭据撤销阻止后续认证，结束 Peer 也结束其作用域内的通信。已经准入的一元请求保留请求级取消语义。Provider 异步准备可能影响实际注册顺序，因此部署不能从凭据名称推导另一套优先级。
 
-### Effects on HTTP, events, and startup
+### HTTP、事件与启动的变化
 
-WebServer route registrations declare `anonymous`, `required`, or `deny`; omission means `required`. Protected handlers receive the Peer selected by centralized admission rather than calling each verifier. Anonymous routes skip credentials but still undergo the active Connection source policy. Trusted in-process resource reads retain their explicit Peer and still honor `deny`.
+WebServer 路由注册声明 `anonymous`、`required` 或 `deny`，省略时为 `required`。受保护的 handler 接收集中准入选定的 Peer，不再自行调用各个验证器。匿名路由免凭据，但仍经过活动 Connection 的来源策略。可信进程内资源读取保留显式 Peer，并继续遵守 `deny`。
 
-All five `webserver/*` events carry the corresponding WebServer as their Cordis dispatch subject. Ordinary listeners follow `webServer` service isolation; explicit `global: true` listeners opt out. This applies to request admission, upgrade middleware, the existing page-injection event, and entry-URL collection. Service isolation is a composition mechanism, not a sandbox for same-process plugins.
+五个 `webserver/*` 事件均以对应 WebServer 为 Cordis 分发 subject。普通监听器遵循 `webServer` 服务隔离；显式 `global: true` 监听器跳过该过滤。请求准入、upgrade 中间件、已有页面注入事件和入口 URL 收集均采用该规则。服务隔离是组合机制，不是同进程插件的安全沙箱。
 
-The Token plugin owns root Token exchange and `/connect` issuance. Its upgrade middleware claims its API Peers only at `/api/remote.mux`, preserving one Socket per API Peer, duplicate409, and synchronous credential revocation before asynchronous cleanup. Inspector and other upgrade routes do not claim that lifecycle. WebApp owns readiness, `printUrl` and `openBrowser` (both default true), SSH suppression, and publication: it collects complete entries, prints them in order, and opens only the first eligible one. No entries means no output or opening.
+Token 插件拥有根 Token 交换和 `/connect` 签发。它的 upgrade 中间件仅在 `/api/remote.mux` 上认领自己的 API Peer，保留每个 API Peer 一个 Socket、重复409，以及在异步清理前同步撤销凭据的行为。Inspector 与其他 upgrade 路由不认领该生命周期。WebApp 拥有就绪、`printUrl` 与 `openBrowser`（两者默认 true）、SSH 抑制和发布：收集完整入口，按序打印，只打开首个可自动打开的入口。没有入口则不输出、不打开。
 
-### Preserved protocols and explicit limits
+### 保留的协议与明确限制
 
-The [browser Token protocol](2026-08-24-browser-token-authentication.md) retains the process token, signed authority-bound Cookie, persistent `client-connection/browser-session` signing record, expiry checks, and listener-controlled `Secure` attribute. The [API connect decision](2026-10-09-operator-scoped-connect-handshake.md) retains independent API Peers, HTTP before Socket attachment, interaction participation, and mux cleanup. A valid v2 Cookie can also authenticate a protected page; page access does not create another credential tier.
+[浏览器 Token 协议](2026-08-24-browser-token-authentication.md)保留进程 Token、绑定 authority 的签名 Cookie、持久 `client-connection/browser-session` 签名记录、有效期检查和由监听协议决定的 `Secure` 属性。[API connect 决策](2026-10-09-operator-scoped-connect-handshake.md)保留独立 API Peer、HTTP 先于 Socket 关联、交互参与方式和 mux 清理。有效 v2 Cookie 也可认证受保护页面；页面访问不建立另一层凭据等级。
 
-Desktop uses its private credential directly rather than exchanging a Token URL. The renderer receives ordinary addresses and startup data, not the private credential; the wire `ready` message contains no secret. Desktop can also offer Token login and its printed entry URL. Normal shutdown or parent disconnection while awaiting the Desktop credential ends startup without a fatal authentication error; invalid or repeated credentials remain failures.
+Desktop 直接使用私有凭据，不交换 Token URL。Renderer 接收普通地址与启动数据，不接收私有凭据；wire `ready` 消息不含秘密。Desktop 也可提供 Token 登录及其打印入口 URL。等待 Desktop 凭据时的正常 shutdown 或父通道断连不会导致致命认证错误；非法或重复凭据仍然失败。
 
-Token activation failure may leave the application running without that Provider; it never grants unauthenticated access to a protected route. Token owns `cookieMaxAgeDays`, default30 days. Operators manually move an old Connection setting to Token: the old location is not migrated or rejected and does not affect the Token lifetime. The [upgrade guide](../../../../docs/upgrade-guide/v0.2.2-rc.2/connection-page-peer/guide.md) owns that migration.
+Token 激活失败允许应用缺少该 Provider 继续运行，但不授予受保护路由的未认证访问。Token 拥有 `cookieMaxAgeDays`，默认为30天。用户手动将旧 Connection 设置移到 Token：旧位置既不会自动迁移，也不会被拒绝，并且不影响 Token 有效期。[升级指南](../../../../docs/upgrade-guide/v0.2.2-rc.2/connection-page-peer/guide.md)拥有迁移说明。
 
 ## Testing
 
-The before/after comparison uses the original built-in-authentication design as its baseline.
+前后对比以原内置认证设计为基线。
 
-| Affected behavior | Before | Final behavior |
+| 受影响行为 | 原行为 | 最终行为 |
 |---|---|---|
-| Credential selection | Connection directly used BrowserAuth | Token and Desktop use the same ordered Provider service; another Provider can succeed after refusal or failure |
-| Protected HTTP and upgrades | Route owners invoked Connection admission | Route policy centralizes admission and passes one selected Peer to the handler |
-| Credential persistence | Browser Cookies survived restart; API Peers did not | The same Token formats, authority checks, restart behavior, and API retention rules remain |
-| API lifecycle Socket | Gateway attachment owned one API Peer | Token's mux middleware retains duplicate409 and close-time revocation without claiming other upgrades |
-| Event scope | Routes were instance-owned; page injection broadcast | WebServer subjects filter all five events by service isolation, with an explicit global escape |
-| Browser startup | WebApp printed/opened one Connection-produced URL | WebApp keeps its defaults and readiness rules while publishing ordered Provider contributions |
-| Desktop startup | Desktop exchanged the launch URL for a Cookie | Desktop uses private IPC credentials; normal early shutdown is acknowledged |
+| 凭据选择 | Connection 直接使用 BrowserAuth | Token 与 Desktop 使用同一个有序 Provider 服务；前项拒绝或故障后其他 Provider 仍可成功 |
+| 受保护 HTTP 与 upgrade | 路由 owner 调用 Connection 准入 | 路由策略集中执行准入，并向 handler 传递一个选定的 Peer |
+| 凭据持久化 | 浏览器 Cookie 可跨重启，API Peer 不可 | Token 格式、authority 检查、重启行为和 API 保留规则保持 |
+| API 生命周期 Socket | Gateway 关联拥有一个 API Peer | Token 的 mux 中间件保留重复409和关闭时撤销，不认领其他 upgrade |
+| 事件范围 | 路由按实例持有，页面注入广播 | WebServer subject 按服务隔离过滤五个事件，同时保留显式 global 出口 |
+| 浏览器启动 | WebApp 打印／打开一个由 Connection 生成的 URL | WebApp 保留默认值与就绪规则，发布 Provider 按序贡献的入口 |
+| Desktop 启动 | Desktop 交换启动 URL 取得 Cookie | Desktop 使用私有 IPC 凭据，并确认正常的早期关闭 |
 
-The [Connection tests](../../../../packages/client/connection/tests/authentication.host.spec.ts), [real transport composition](../../../../packages/api/gateway/tests/authentication-provider.host.spec.ts), [mux lifecycle tests](../../../../packages/api/gateway/tests/operator-connect.host.spec.ts), and [WebApp isolation tests](../../../../packages/bundle/web-app/tests/event-isolation.host.spec.ts) cover these behaviors. The integration note covers callback and custom-carrier verification.
+[Connection 测试](../../../../packages/client/connection/tests/authentication.host.spec.ts)、[真实传输组合](../../../../packages/api/gateway/tests/authentication-provider.host.spec.ts)、[mux 生命周期测试](../../../../packages/api/gateway/tests/operator-connect.host.spec.ts)与 [WebApp 隔离测试](../../../../packages/bundle/web-app/tests/event-isolation.host.spec.ts)覆盖这些行为。接入说明补充回调与自定义载体的验证。
 
 ## Alternatives considered
 
-**Keep Token-specific operations inside Connection.** This couples every authentication product to the default credential implementation. A generic credential registry returns the Peer already consumed by the transport and authorization layers.
+**将 Token 专属操作保留在 Connection 内。** 这会让每个认证产品依赖默认凭据实现。通用凭据注册表直接返回传输与授权层已经使用的 Peer。
 
-**Return a boolean or a binding identifier and resolve the Peer later.** A boolean leaves identity unresolved; a binding identifier adds another mapping and owner. Providers already own their Peers, so successful verification returns that object directly.
+**返回布尔值或绑定标识，再解析 Peer。** 布尔值无法确定身份，绑定标识则增加映射与 owner。Provider 已经持有自己的 Peer，验证成功直接返回该对象。
 
-**Authenticate separately in each HTTP and upgrade handler.** Repeated checks can disagree and omit new routes. Route policy and centralized admission make the requirement explicit while leaving endpoint-specific tickets and input validation with the endpoint.
+**每个 HTTP 与 upgrade handler 分别认证。** 重复检查可能不一致，也可能漏掉新路由。路由策略与集中准入明确表达要求，端点专属票据和输入校验仍由端点负责。
 
-**Put product Socket policy in a Peer subtype or binding API.** The single-Socket rule belongs to `/connect`'s mux session, not every Peer. Business-owned upgrade middleware preserves that rule without a generic Peer policy flag or a Gateway dependency on Token.
+**将业务 Socket 策略放入 Peer 子类或绑定 API。** 单 Socket 规则属于 `/connect` 的 mux 会话，不属于所有 Peer。业务拥有的 upgrade 中间件保留该规则，不需要通用 Peer 策略标志，也不让 Gateway 依赖 Token。
 
 ## Consequences
 
-Adding a credential implementation does not change Gateway dispatch or the existing Peer protocol. Provider initialization, credential storage, login interaction, and session lifetime remain product responsibilities. Default Token and Desktop use the same interface that a Remote product can adopt, without claiming that invitation or approval UI already exists.
+新增凭据实现不改变 Gateway 分发或已有 Peer 协议。Provider 初始化、凭据存储、登录交互和会话生命周期仍由产品负责。默认 Token 与 Desktop 使用未来 Remote 产品也能采用的同一接口，但不声称邀请或审批 UI 已经存在。
 
-Central route admission changes the default for previously unclassified routes to `required`; public endpoints need explicit policy. Instance-scoped events prevent an isolated WebServer from inheriting another server's ordinary listeners, but a deliberately global listener remains application-wide. A credential-bearing entry URL is sensitive output even though no raw Token getter is exposed.
+集中路由准入把此前未分类路由的默认策略设为 `required`，公开端点需要显式声明策略。按实例作用域分发的事件阻止隔离 WebServer 接收另一台服务器的普通监听器，但显式全局监听器仍覆盖应用。即使没有公开原始 Token getter，含凭据的入口 URL 仍属于敏感输出。
 
-This decision partially extends the implementation ownership in the browser Token, API connect, and [request-source policy](2026-07-28-api-browser-trust-boundary.md) records. Those records remain active for their credential, lifecycle, and security rationale; none is fully superseded or archived.
+本决策只部分扩展浏览器 Token、API connect 与[请求来源策略](2026-07-28-api-browser-trust-boundary.md)记录中的实现归属。原记录继续保留凭据、生命周期和安全规则的独立理由，没有任何一份被完全取代或归档。

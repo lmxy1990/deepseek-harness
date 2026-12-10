@@ -1,27 +1,26 @@
-# Agent Note: Process-wide PTC async error handling
+# Agent Note: 进程级 PTC 异步错误处理
 
 Status: implemented
 
-English | [中文](2026-12-01-ptc-process-wide-async-error-handling.zh.md)
 
-## Problem
+## 问题
 
-Node.js terminates the process on unhandled `unhandledRejection` and `uncaughtException` events. In a retained PTC child process, an unawaited rejected Promise or an uncaught timer callback exception in `vm-script` mode (or on a detached Promise in REPL modes) kills the child process and discards all retained variables, even though the child process exists solely to isolate model code. Per-evaluator Node domains in [retained PTC scoped REPL](2026-11-09-retained-ptc-scoped-repl.md) only cover synchronous-originated callbacks inside an active REPL domain and do not catch `unhandledRejection` or `vm-script` timer callbacks.
+Node.js 在遇到未处理的 `unhandledRejection` 和 `uncaughtException` 事件时会终止进程。在保留状态的 PTC 子进程中，`vm-script` 模式下未等待的 rejected Promise 或定时器回调里的未捕获异常（以及 REPL 模式下脱离执行域的 Promise）都会杀死子进程并清空所有保留变量，而子进程本身就是专门用来隔离模型代码的。[保留状态的 PTC scoped REPL](2026-11-09-retained-ptc-scoped-repl.md) 中各求值器独立的 Node domain 只能捕获活跃 REPL domain 内发起的同步回调，无法拦截 `unhandledRejection` 或 `vm-script` 的定时器回调。
 
-## Decision
+## 决策
 
-Subscribe to `process.on('unhandledRejection')` and `process.on('uncaughtException')` inside the PTC child loop in [the child process runner](../../../../packages/ptc-runtime/ptc-runtime-node/src/process.ts), superseding the earlier rejection of process-wide handlers in [retained PTC scoped REPL](2026-11-09-retained-ptc-scoped-repl.md):
+在[子进程运行器](../../../../packages/ptc-runtime/ptc-runtime-node/src/process.ts)的 PTC 子进程循环中统一订阅 `process.on('unhandledRejection')` 与 `process.on('uncaughtException')`，取代[保留状态的 PTC scoped REPL](2026-11-09-retained-ptc-scoped-repl.md) 中早先对进程级处理器的否决：
 
-1. When an evaluation is active (excluding REPL evaluators whose active `node:domain` already intercepts the error), settle the active evaluation with an `exception` result and keep the child process and its retained state alive.
-2. When no evaluation is active, or when a `reusable: true` evaluation (`vm-script`) has already completed, buffer the formatted error (bounded to the `connection.log` wire byte budget) and emit it as `[background async error]` logs at the start of the next `run()`.
-3. When a non-reusable (`retainsState: false`) evaluation has already completed (`scoped-repl` and `repl`), ignore the late error so an independent later turn is not polluted by an earlier completed turn's background timer.
+1. 当存在活跃求值时（已由自身活跃 `node:domain` 拦截的 REPL 求值器除外），以 `exception` 结果结算当前求值，并保持子进程及其保留状态存活。
+2. 当没有活跃求值，或 `reusable: true` 的求值（`vm-script`）已经完成时，将格式化后的错误（按 `connection.log` 线缆字节预算截断）写入缓冲，并在下一次 `run()` 开始时作为 `[background async error]` 日志输出。
+3. 当非可复用（`retainsState: false`）的求值已经完成时（`scoped-repl` 和 `repl`），忽略该迟到错误，避免上一轮已结束调用的后台定时器污染后续独立轮次。
 
-## Alternatives considered
+## 考虑过的替代方案
 
-**Letting unhandled async errors crash the child process.** This preserves strict fail-fast behavior for child runtime code, but destroys retained user state whenever model code forgets to `await` a Promise or throws in a `setTimeout` callback.
+**允许未处理的异步错误直接崩溃子进程。** 这能对子进程自身运行时代码保持严格的快速失败，但只要模型代码漏掉 `await` 或在 `setTimeout` 回调中抛错，就会销毁所有保留状态。
 
-**Relying solely on `node:domain` per evaluation.** `node:domain` does not intercept `unhandledRejection` events and is not used by `vm-script` evaluations.
+**仅依赖每次求值的 `node:domain`。** `node:domain` 无法拦截 `unhandledRejection` 事件，且 `vm-script` 求值不使用 domain。
 
-## Consequences
+## 影响
 
-Uncaught asynchronous errors from model code no longer terminate retained PTC child processes or discard retained variables. The tradeoff is that asynchronous errors originating in the child runner's own code are also intercepted by the process-wide handlers and reported to the model as call exceptions or background async errors instead of crashing the worker process.
+模型代码引发的未捕获异步错误不再终止保留状态的 PTC 子进程或清空保留变量。其代价是：子进程运行器自身代码产生的异步错误同样会被进程级处理器拦截，并作为调用异常或后台异步错误报告给模型，而不再直接使 worker 进程崩溃。

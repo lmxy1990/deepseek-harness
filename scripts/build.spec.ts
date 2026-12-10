@@ -125,7 +125,7 @@ describe('repository build steps', () => {
       .toEqual({ scope: 'complete', profile: 'official', serial: true, stageDshDocs: false, crossCheck: false })
   })
 
-  it('stages the published documentation only for the build and build:official scripts', () => {
+  it('stages the Chinese documentation only for complete builds', () => {
     const scripts = packageScripts('package.json')
     expect(parseBuildArguments(['--profile', 'official', '--stage-dsh-docs'])).toMatchObject({ scope: 'complete', profile: 'official', stageDshDocs: true })
     expect(parseBuildArguments(['--scope', 'artifacts', '--stage-dsh-docs'])).toMatchObject({ scope: 'artifacts', stageDshDocs: true })

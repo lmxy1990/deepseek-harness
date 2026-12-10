@@ -1,17 +1,16 @@
 ---
 kind: upgrade-guide
-description: "Time-context log text gains a system-reminder frame."
+description: "time-context 的日志文本加上 system-reminder 外框。"
 ---
 
-# Time-context reminder records
+# time-context 提醒记录
 
-English | [中文](guide.zh.md)
 
-## Change
+## 变更
 
-New `user/message` records with `source.kind: 'time-context'` wrap their three-line reading in `<system-reminder>` and `</system-reminder>` lines, so the model reads the reading as injected context rather than user input. `source.sections[0].text` keeps the reading without the frame. Existing records are not rewritten, so a resumed Session log can contain both framed and unframed readings. Session format is unchanged.
+新写入的 `source.kind: 'time-context'` 的 `user/message` 记录用 `<system-reminder>` 和 `</system-reminder>` 两行包裹三行读数，使模型把读数当作注入的上下文而不是用户输入。`source.sections[0].text` 仍是不带外框的读数。已有记录不会被重写，因此恢复后的 Session 日志中可能同时存在带外框和不带外框的读数。Session 格式不变。
 
-## Migration
+## 迁移
 
-1. Update consumers that match time-context text literally, for example by the `Time sampled while preparing` prefix of `content[0].text`, to identify these records by `source.kind` and read the reading from `source.sections[0].text`.
-2. Keep accepting older records whose `content[0].text` has no frame. Confirm by reading a resumed Session that holds a reading from before and after the upgrade; both should be recognized.
+1. 把按字面匹配 time-context 文本的读取方（例如按 `content[0].text` 的 `Time sampled while preparing` 前缀判断）改为按 `source.kind` 识别这类记录，并从 `source.sections[0].text` 读取读数。
+2. 继续接受 `content[0].text` 不带外框的旧记录。读取一个同时含升级前后读数的恢复会话，确认两种记录都能被识别。

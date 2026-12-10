@@ -1,38 +1,37 @@
 ---
-description: "Shared-texture capability seam: the abstract Host Cordis service, the Client plugin that provides the renderer bridge, and bridge types."
+description: "共享纹理能力 seam：抽象的 Host Cordis 服务、提供渲染器桥接的 Client 插件，以及桥接类型。"
 kind: "package-group"
 ---
 
 # packages/shared-texture
 
-English | [中文](README.zh.md)
 
-## Summary
+## 概述
 
-Shared textures transfer GPU-backed frames from a Host process to its presentation document without copying pixels through JavaScript. This group defines the abstract Host `ctx.sharedTexture` service, the Client plugin that provides the renderer bridge as the Client `ctx.sharedTexture`, and the pure renderer bridge types shared across Host, preload, and browser plugins.
+共享纹理把 GPU 帧从 Host 进程传递到展示文档，无需通过 JavaScript 复制像素。本组定义 Host 侧 `ctx.sharedTexture` 抽象服务、把渲染器桥接提供为 Client 侧 `ctx.sharedTexture` 的 Client 插件，以及供 Host、preload 和浏览器插件共用的纯渲染器桥接类型。
 
-## Table of Contents
+## 目录
 
-- [Packages](#packages)
-- [Related documentation](#related-documentation)
-- [Dev Note](#dev-note)
+- [包](#packages)
+- [相关文档](#related-documentation)
+- [开发备注](#dev-note)
 
 -----
 
 <a id="packages"></a>
-## Packages
+## 包
 
-| Package | Role | ctx key |
+| 包 | 职责 | ctx 键 |
 |---|---|---|
-| [`shared-texture`](shared-texture/README.md) | Abstract Host shared-texture service, Client bridge plugin, and renderer bridge types | `ctx.sharedTexture` |
+| [`shared-texture`](shared-texture/README.md) | 抽象的 Host 共享纹理服务、Client 桥接插件及渲染器桥接类型 | `ctx.sharedTexture` |
 
 <a id="related-documentation"></a>
-## Related documentation
+## 相关文档
 
-- [Shared textures](../../docs/subsystems/shared-texture.md) — Host claim lifecycle, renderer bridge types, and Cordis API.
-- [Desktop application](../../apps/desktop/README.md) — Electron transport, native addons, and preload bridge.
+- [共享纹理](../../docs/subsystems/shared-texture.md) — Host 独占认领生命周期、渲染器桥接类型与 Cordis API。
+- [Desktop 应用](../../apps/desktop/README.md) — Electron 传输、原生 addon 与 preload 桥接实现。
 
 <a id="dev-note"></a>
-## Dev Note
+## 开发备注
 
-None.
+无。

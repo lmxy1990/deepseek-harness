@@ -1,31 +1,30 @@
 ---
-description: "Let the model switch the host that its tool calls run on among registered execution environments."
+description: "让模型在已注册的执行环境之间切换其工具调用所在的主机。"
 kind: "package-reference"
 ---
 
 # @deepseek-ai/dsh-tool-environment
 
-English | [中文](README.zh.md)
 
-## Summary
+## 概述
 
-Run tools that support execution environments, such as `read`, `write`, and `edit`, on another machine registered in the [environment registry](../environment/README.md). In the default `switch` style, the Session's recorded selection names the host and directory of its following calls, and it survives resume and fork. By default a Host plugin selects the host through `ctx.toolEnvironments`; setting `allowHostSwitch` also offers the model `change_host`. The `parameter` style adds an optional host argument to these tools instead; the `prefix` style adds per-host copies, such as `build_read`. Other tools fail on another host, except tools that touch no machine. This experimental package requires explicit composition.
+在[环境注册表](../environment/README.md)中注册的另一台机器上运行支持执行环境的工具，例如 `read`、`write` 和 `edit`。在默认的 `switch` 风格下，Session 记录的选择决定其后续调用所在的主机和目录，并在恢复和 fork 后保留。默认由 Host 插件通过 `ctx.toolEnvironments` 选择主机；设置 `allowHostSwitch` 后额外向模型提供 `change_host`。`parameter` 风格改为给这些工具增加可选的主机参数；`prefix` 风格增加按主机区分的副本，例如 `build_read`。其他工具在其他主机上调用失败，不访问任何机器的工具除外。该实验包需要显式组合。
 
-## Table of Contents
+## 目录
 
-- [Use this package](#use-this-package)
-- [Understand the implementation](#understand-the-implementation)
-- [Further Exploration](#further-exploration)
-- [Model Experience](#model-experience)
-- [Known Limitations and Deferred Work](#known-limitations-and-deferred-work)
-- [Dev Note](#dev-note)
+- [使用本包](#use-this-package)
+- [了解实现](#understand-the-implementation)
+- [深入阅读](#further-exploration)
+- [模型体验](#model-experience)
+- [已知限制与后续工作](#known-limitations-and-deferred-work)
+- [开发备注](#dev-note)
 
 -----
 
 <a id="use-this-package"></a>
-## Use this package
+## 使用本包
 
-Insert the environment registry, at least one environment provider, and this plugin. The [Environment bundle](../client-ui-environment/README.md) inserts all three, with one environment for each concrete `Host` alias of the user's SSH configuration and a New Session option that selects the host, and keeps `allowHostSwitch` off. The plugin selects the environment registry of its scope with `ctx.tools.setEnvironments()`, which offers the entries of whichever root that scope or a descendant scope, such as a preset, selects; its row can sit anywhere in the scope. The root plugin may load later or reload independently: while no root is loaded, the scope's tool calls fail with `TOOL_REGISTRY_UNAVAILABLE`, and once it loads, its tools run on the selected host. This overlay, passed with `--patch`, adds an SSH host to the base bundle:
+插入环境注册表、至少一个环境提供方和本插件。[环境 bundle](../client-ui-environment/README.md) 会插入这三者：它为用户 SSH 配置中的每个具体 `Host` 别名提供一个执行环境，并提供一个选择主机的新建会话选项，同时让 `allowHostSwitch` 保持关闭。插件用 `ctx.tools.setEnvironments()` 选择其作用域的环境注册表，该注册表提供该作用域或其子作用域（例如 preset）所选的任何根的条目；它的行可以位于作用域中的任意位置。根插件可以稍后加载或独立重新加载：没有加载根时，作用域的工具调用以 `TOOL_REGISTRY_UNAVAILABLE` 失败；根加载后，其工具在所选主机上运行。下面的 overlay 通过 `--patch` 传入，为基础 bundle 添加一台 SSH 主机：
 
 ```yaml
 - insert:
@@ -41,170 +40,170 @@ Insert the environment registry, at least one environment provider, and this plu
       name: '@deepseek-ai/dsh-tool-environment'
 ```
 
-Over a PTC root, the plugin offers `run_code` on the selected host, and the calls of each program inherit the host and directory of their `run_code` call. With `allowHostSwitch`, a program calls `change_host` as a binding, and the selection applies from the next `run_code` call. The `prefix` style over a PTC root fails at load, since a prefixed `run_code` would lose its program-entry role. Unloading the plugin removes the environment registry, and the root's entries run locally again.
+在 PTC 根之上，插件在选中的主机上提供 `run_code`，每个程序的调用都继承其 `run_code` 调用的主机和目录。启用 `allowHostSwitch` 时，程序以 binding 形式调用 `change_host`，选择从下一次 `run_code` 调用起生效。`prefix` 风格搭配 PTC 根会在加载时失败，因为带前缀的 `run_code` 会失去程序入口的作用。卸载插件会移除该环境注册表，根的条目重新在本地运行。
 
-| Field | Default | Meaning |
+| 字段 | 默认值 | 含义 |
 |---|---|---|
-| `style` | `switch` | How the model chooses a host: `switch` (`change_host`), `parameter` (an optional parameter on supported tools), or `prefix` (prefixed copies of supported tools) |
-| `parameter` | `host` | Parameter name of the `parameter` style |
-| `separator` | `_` | Separator between host and tool name in the `prefix` style |
-| `localAlias` | `local` | Host name of the machine dsh runs on |
-| `allowHostSwitch` | `false` | Offer `change_host` to the model, letting it switch hosts itself |
+| `style` | `switch` | 模型选择主机的方式：`switch`（`change_host`）、`parameter`（支持环境的工具上的可选参数）或 `prefix`（支持环境的工具的带前缀副本） |
+| `parameter` | `host` | `parameter` 风格的参数名 |
+| `separator` | `_` | `prefix` 风格中主机与工具名之间的分隔符 |
+| `localAlias` | `local` | dsh 所在机器的主机名 |
+| `allowHostSwitch` | `false` | 向模型提供 `change_host`，让它自行切换主机 |
 
-The generated [configuration catalog](../../../docs/config-catalog.md#deepseek-aidsh-tool-environment) is the exhaustive field reference. `change_host`, offered only with `allowHostSwitch`, accepts a registered environment handle or `localAlias`. Its optional `cwd` selects the host's directory for relative paths; a relative `cwd` resolves against the host's last directory. Without `cwd`, the host's last directory in this Session is selected again, else the daemon's working directory. Each call targets a host and a directory: in the `switch` style, the selected ones; in the `parameter` and `prefix` styles, the named host and the directory last selected there, else the host's default directory. The local host always uses the Session's working directory. An environment handle equal to `localAlias` fails every `change_host` call with `ENVIRONMENT_ALIAS_CONFLICT`; the `change_host` description and the `prefix` style leave that environment out. Once the Session's log records the worktree plugin creating or entering a checkout, every `change_host` call fails with `HOST_SWITCH_AFTER_WORKTREE` before it contacts a host or changes the selection, also after the Session leaves the checkout or resumes, and from a `run_code` program; installing the worktree plugin alone does not block switching.
+生成的[配置目录](../../../docs/config-catalog.md#deepseek-aidsh-tool-environment)是完整的字段参考。仅在启用 `allowHostSwitch` 时提供的 `change_host` 接受已注册的环境标识或 `localAlias`。可选的 `cwd` 选择该主机上解析相对路径的目录；相对的 `cwd` 基于该主机上次的目录解析。省略 `cwd` 时，重新选择本 Session 在该主机上次使用的目录，否则使用守护进程的工作目录。每次调用都针对一台主机和一个目录：`switch` 风格下是所选的主机和目录；`parameter` 和 `prefix` 风格下是指定的主机及其上次选中的目录，否则是该主机的默认目录。本地主机始终使用 Session 的工作目录。环境标识与 `localAlias` 相同时，每次 `change_host` 调用都以 `ENVIRONMENT_ALIAS_CONFLICT` 失败；`change_host` 的描述和 `prefix` 风格都不包含该环境。一旦 Session 的日志记录了 worktree 插件创建或进入 checkout，每次 `change_host` 调用都会在联系任何主机或更改选择之前以 `HOST_SWITCH_AFTER_WORKTREE` 失败，Session 离开该 checkout 或恢复之后、以及从 `run_code` 程序中调用时同样如此；仅安装 worktree 插件不会阻止切换。
 
 -----
 
 <a id="understand-the-implementation"></a>
-## Understand the implementation
+## 了解实现
 
 <details>
-<summary>Implementation internals — click to expand</summary>
+<summary>实现细节——点击展开</summary>
 
-`EnvironmentToolRegistry` is the environment registry: it has no tools of its own, and `ctx.tools` includes in it a view of the root each viewing scope selects, resolved at every query. It offers that view as an `EnvironmentStyle` rewrites it. `SwitchStyle` copies each entry that declares neither `environment: 'explicit'` nor `'independent'`, preserving its prototype and property descriptors, and adds `resolveEnvironment`, which returns the target the calling Agent's Session selected: the host and its directory. Each copy names its source in `origin`, which the PTC root's prompt sections follow. A style keeps one copy per root definition, because a model step admits only the entry objects it declared. The tools pipeline calls `resolveEnvironment` once while preparing a root call, refuses unsupported combinations before policy, and gives program calls the target of their `run_code` call.
+`EnvironmentToolRegistry` 是环境注册表：它本身没有工具，`ctx.tools` 在其中包含每个查看作用域所选根的视图，并在每次查询时解析。它按 `EnvironmentStyle` 的改写结果提供该视图。`SwitchStyle` 复制每个既未声明 `environment: 'explicit'` 也未声明 `'independent'` 的条目，保留其原型和属性描述符，并添加 `resolveEnvironment`，返回调用方 Agent 的 Session 所选的目标：主机及其目录。每个副本在 `origin` 中指明来源，PTC 根的提示 section 沿该链查找。风格为每个根定义只保留一份副本，因为模型步骤只接受它声明过的条目对象。工具管线在准备根调用时调用一次 `resolveEnvironment`，在策略之前拒绝不支持的组合，并让程序调用使用其 `run_code` 调用的目标。
 
-`ctx.toolEnvironments` is the Host service a Host plugin uses instead: `hosts()` lists the selectable hosts, `selectionOf(session)` reads the selection, and `set(session, { host, cwd } | undefined)` records one after checking the directory with one remote function run. Both paths append `workspace-root/change` `{ cwd, environment: { id, cwd } }`, whose `cwd` is the Session's current local directory and whose `environment` names the host and its directory; selecting the local host appends `{ cwd }` alone. The working-directory service has no operation for this event, so the plugin appends it directly, reading the local directory in the same synchronous step. Directory readers read only `cwd`, so they never treat a path on another host as a local directory. The host-only `toolEnvironment` projection folds these events into the selected environment and the last directory of each environment.
+`ctx.toolEnvironments` 是 Host 插件使用的 Host 服务：`hosts()` 列出可选主机，`selectionOf(session)` 读取选择，`set(session, { host, cwd } | undefined)` 在校验目录（一次远程函数运行）后记录选择。两条路径都追加 `workspace-root/change` `{ cwd, environment: { id, cwd } }`，其中 `cwd` 是 Session 当前的本地目录，`environment` 给出主机及其目录；选择本地主机时只追加 `{ cwd }`。工作目录服务没有记录该事件的操作，因此插件直接追加，并在同一个同步步骤中读取本地目录。目录读取方只读取 `cwd`，因此不会把其他主机上的路径当作本地目录。当前选择由工作目录服务的 `workingDirectoryEnvironment` projection 折叠；仅宿主可见的 `toolEnvironment` projection 只保留每个环境上次的目录以及是否使用过 worktree 插件。
 
-Tools that support environments read the target from `exec.environment` and run through the environment registry themselves.
+支持环境的工具从 `exec.environment` 读取目标，并自行通过环境注册表运行。
 
-| File | Role |
+| 文件 | 作用 |
 |---|---|
-| [`src/index.ts`](src/index.ts) | Plugin entry, configuration, prompt context, and style selection |
-| [`src/style.ts`](src/style.ts) | `EnvironmentToolRegistry`, `EnvironmentStyle`, the shared style base, and definition copying |
-| [`src/switch-style.ts`](src/switch-style.ts) | Switch style |
-| [`src/parameter-style.ts`](src/parameter-style.ts), [`src/prefix-style.ts`](src/prefix-style.ts) | Parameter and prefix styles |
-| [`src/aliases.ts`](src/aliases.ts) | Host names of the local and registered environments |
-| [`src/selection.ts`](src/selection.ts) | Selection projection over `workspace-root/change` |
-| [`src/change-host.ts`](src/change-host.ts) | `change_host` tool and the remote directory check |
-| [`src/service.ts`](src/service.ts) | `ctx.toolEnvironments`: hosts, selection, and recording one |
+| [`src/index.ts`](src/index.ts) | 插件入口、配置、提示上下文和风格设置 |
+| [`src/style.ts`](src/style.ts) | `EnvironmentToolRegistry`、`EnvironmentStyle`、共享的风格基类和定义复制 |
+| [`src/switch-style.ts`](src/switch-style.ts) | switch 风格 |
+| [`src/parameter-style.ts`](src/parameter-style.ts)、[`src/prefix-style.ts`](src/prefix-style.ts) | parameter 和 prefix 风格 |
+| [`src/aliases.ts`](src/aliases.ts) | 本地环境和已注册环境的主机名 |
+| [`src/selection.ts`](src/selection.ts) | 基于 `workspace-root/change` 的选择 projection |
+| [`src/change-host.ts`](src/change-host.ts) | `change_host` 工具和远程目录校验 |
+| [`src/service.ts`](src/service.ts) | `ctx.toolEnvironments`：主机、选择以及记录选择 |
 
 </details>
 
 -----
 
 <a id="further-exploration"></a>
-## Further Exploration
+## 深入阅读
 
-- [Environment registry](../environment/README.md) — handles, remote functions, and connection lifecycle.
-- [Environment subsystem](../../../docs/subsystems/environment.md) — public service reference.
-- [File tools](../../fs/tool-fs/README.md) — `read`, `write`, and `edit` on another host.
+- [环境注册表](../environment/README.md)——环境标识、远程函数和连接生命周期。
+- [环境子系统](../../../docs/subsystems/environment.md)——公开服务参考。
+- [文件工具](../../fs/tool-fs/README.md)——在其他主机上运行的 `read`、`write` 和 `edit`。
 
 -----
 
 <a id="model-experience"></a>
-## Model Experience
+## 模型体验
 
-### `change_host` tool schema
+### `change_host` 工具 schema
 
-#### What the model sees
+#### 模型可见内容
 
-In the switch style with `allowHostSwitch`, the model sees the [`change_host` tool schema](../../../docs/tool-catalog.md#deepseek-aidsh-tool-environment); it has a required `host` and an optional `cwd`. Without the setting, the tool and its schema are absent. The description ends with the available hosts, such as `Available hosts: "local" (Local machine), "build" (Build machine).`, and its result states the selected host and directory.
+在启用 `allowHostSwitch` 的 switch 风格下，模型看到 [`change_host` 工具 schema](../../../docs/tool-catalog.md#deepseek-aidsh-tool-environment)，带有必填的 `host` 和可选的 `cwd`；未启用时该工具及其 schema 都不存在。描述以可用主机列表结尾，例如 `Available hosts: "local" (Local machine), "build" (Build machine).`，结果说明选中的主机和目录。
 
-##### Verbatim text for the description
+##### 描述的原文
 
 ```markdown
 Select the host that your following tool calls run on; tool names and parameters stay the same. Tools that do not support the selected host fail; select the local host to use them again. Called from a run_code program, the selection applies from the next run_code call, and the program keeps running on its current host.
 ```
 
-#### Token effect
+#### Token 影响
 
-A fixed schema of about 150 tokens plus about 8 tokens per registered environment, in every request of a switch-style composition.
+在 switch 风格组合的每个请求中，固定 schema 约 150 个 token，每个已注册环境另加约 8 个 token。
 
-#### KV Cache effect
+#### KV Cache 影响
 
-The schema is prefix-stable while the set of registered environments stays the same; registering or removing an environment changes the description and invalidates reuse from the tool schemas onward.
+只要已注册环境的集合不变，该 schema 保持前缀稳定；注册或移除环境会改变描述，从工具 schema 起使缓存复用失效。
 
-### Selected host context
+### 选中主机的上下文
 
-#### What the model sees
+#### 模型可见内容
 
-In the switch style, the runtime context directly after the working directory always names the current host, whichever way the selection was recorded. While the local host is selected, it states that host, so a selection that ended, such as through a local directory move, is visible. The text never tells the model to call `change_host`, which it may not have.
+在 switch 风格下，紧跟工作目录之后的运行时上下文始终给出当前主机，无论选择由哪条路径记录。选中本地主机时也会说明，因此已结束的选择（例如本地目录移动）对模型可见。该文本从不要求模型调用 `change_host`，因为它可能没有该工具。
 
-##### Verbatim text while the local host is selected
+##### 选中本地主机时的原文
 
 ```markdown
 Tool calls run on the local machine, host "<local alias>".
 ```
 
-##### Verbatim text while another host is selected
+##### 选中其他主机时的原文
 
 ```markdown
 Tool calls run on host "<host>" (<display name>) in directory "<cwd>"; relative paths resolve against that directory. The working directory applies to host "<local alias>". Tools that do not support this host fail.
 ```
 
-#### Token effect
+#### Token 影响
 
-About 12 tokens per request while the local host is selected, and about 60 while another host is selected.
+选中本地主机时每个请求约 12 个 token，选中其他主机时约 60 个 token。
 
-#### KV Cache effect
+#### KV Cache 影响
 
-The runtime context follows the cached system prompt; selecting another host or directory replaces this entry and invalidates reuse from the runtime context onward.
+运行时上下文位于缓存的系统提示之后；选择其他主机或目录会替换该条目，从运行时上下文起使缓存复用失效。
 
-### Host parameter in the `parameter` style
+### `parameter` 风格的主机参数
 
-#### What the model sees
+#### 模型可见内容
 
-Tools that support environments receive an optional string parameter named by `parameter`, described as `Host to run this call on. Omit it, or pass "<local alias>", to run on the local machine.` Other tool schemas are unchanged; `change_host` and the selected-host context are absent.
+支持环境的工具获得一个由 `parameter` 命名的可选字符串参数，描述为 `Host to run this call on. Omit it, or pass "<local alias>", to run on the local machine.`。其他工具的 schema 不变；没有 `change_host`，也没有选中主机的上下文。
 
-#### Token effect
+#### Token 影响
 
-About 25 tokens per supporting tool schema, in every request.
+每个请求中，每个支持环境的工具 schema 约增加 25 个 token。
 
-#### KV Cache effect
+#### KV Cache 影响
 
-Prefix-stable; the parameter text does not change with registrations.
+前缀稳定；参数文本不随注册变化。
 
-### Prefixed tools in the `prefix` style
+### `prefix` 风格的带前缀工具
 
-#### What the model sees
+#### 模型可见内容
 
-For each registered environment, each supporting tool appears again as `<host><separator><tool>`, with its handle reduced to `[a-zA-Z0-9_-]`, and its description starts with `Runs on host "<handle>". `. Unprefixed tools run locally; `change_host` and the selected-host context are absent.
+对每个已注册环境，每个支持环境的工具以 `<host><separator><tool>` 再出现一次，其中环境标识只保留 `[a-zA-Z0-9_-]` 字符，描述以 `Runs on host "<handle>". ` 开头。不带前缀的工具在本地运行；没有 `change_host`，也没有选中主机的上下文。
 
-#### Token effect
+#### Token 影响
 
-One full copy of each supporting tool schema per registered environment, in every request.
+每个请求中，每个已注册环境增加一份所有支持环境的工具 schema。
 
-#### KV Cache effect
+#### KV Cache 影响
 
-Prefix-stable while the set of registered environments stays the same; registering or removing an environment changes the tool schemas and invalidates reuse from them onward.
+只要已注册环境的集合不变即保持前缀稳定；注册或移除环境会改变工具 schema，从其起使缓存复用失效。
 
-### Tool calls on another host
+### 其他主机上的工具调用
 
-#### What the model sees
+#### 模型可见内容
 
-Calls of tools that do not support the selected host fail with `ENVIRONMENT_UNSUPPORTED`.
+不支持所选主机的工具调用以 `ENVIRONMENT_UNSUPPORTED` 失败。
 
-#### Token effect
+#### Token 影响
 
-Ordinary tool-result tokens; the plugin adds no fixed text.
+普通工具结果的 token；插件不增加固定文本。
 
-#### KV Cache effect
+#### KV Cache 影响
 
-Append-only: results join the transcript like any tool result.
+只追加：结果像其他工具结果一样加入对话记录。
 
-## Known Limitations and Deferred Work
+## 已知限制与后续工作
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- **Only tools that support environments run on another host** — every other tool fails with `ENVIRONMENT_UNSUPPORTED` while another host is selected, except tools whose calls take no target machine, which declare `environment: 'independent'`.
-- **The model switches hosts only where a deployment allows it** — no profile or bundle sets `allowHostSwitch`; the Environment bundle's New Session option selects the host through `ctx.toolEnvironments.set()`, and a composition that wants model-driven switching sets the flag.
-- **A Session that used the worktree plugin stays on this machine** — checkout records describe local directories, so `change_host` refuses to switch hosts in such a Session; start a new Session to use another host. The `parameter` and `prefix` styles do not check this, since their calls record no selection.
-- **A local directory move returns tool calls to this machine** — the working-directory service records Host moves, such as entering a worktree, as `workspace-root/change` without `environment`, which selects the local host; call `change_host` again afterwards.
-- **Unloading the plugin or resuming without it returns tool calls to this machine** — without the plugin, no style binds calls, so they run locally even when the Session's last `workspace-root/change` names another host; an older dsh or a composition without the plugin reads only its `cwd`. The selected-host context disappears with the plugin.
-- **Child Agents start on this machine** — subagent and workflow children have Sessions of their own, whose selection starts at the local host.
-- **Selecting a host notifies directory observers** — readers of `workspace-root/change`, such as the change-request panel, receive each selection as an event with an unchanged `cwd` and may re-inspect the local checkout.
-- **Result paths carry no host** — `path` values in results are paths on the selected host, with no marker naming it.
-- **No recorded-session snapshot** — the plugin is opt-in and shipped profiles leave the Environment bundle disabled, so no keyless session snapshot covers its model-visible text.
-- **Remote confinement needs a runner for commands only** — a call on another host runs under the mode it resolved, or the wider mode a person approved on this host. The daemon's file guard fences the writes of `write`, `edit`, and `apply_patch` there on any platform, while a `bash` command under `read-only` or `workspace-write` needs a usable sandbox runner on that host (`bwrap` on Linux) and otherwise fails with `SANDBOX_UNAVAILABLE` instead of running unconfined. No additional writable roots are sent.
-- **This plugin requests no approval** — a call on another host runs without an approval prompt; policy is the only gate.
-- **Windows is not covered** — the composition test starts POSIX-tested environment daemons.
+- **只有支持环境的工具能在其他主机上运行**——选中其他主机时，其他所有工具都以 `ENVIRONMENT_UNSUPPORTED` 失败，声明 `environment: 'independent'`、调用不接收目标机器的工具除外。
+- **只有部署允许时模型才切换主机**——没有 profile 或 bundle 设置 `allowHostSwitch`；环境 bundle 的新建会话选项通过 `ctx.toolEnvironments.set()` 选择主机，需要由模型切换的组合自行设置该标志。
+- **使用过 worktree 插件的 Session 停留在本机**——checkout 记录描述的是本地目录，因此在这样的 Session 中 `change_host` 拒绝切换主机；要使用其他主机，请开启新的 Session。`parameter` 和 `prefix` 风格不做此检查，因为它们的调用不记录选择。
+- **本地目录移动会让工具调用回到本机**——工作目录服务把宿主移动（例如进入 worktree）记录为不带 `environment` 的 `workspace-root/change`，这会选择本地主机；之后需要再次调用 `change_host`。
+- **卸载插件或在没有插件时恢复会让工具调用回到本机**——没有该插件时，没有风格绑定调用，即使 Session 最后一个 `workspace-root/change` 指向其他主机，调用也在本地运行；较旧的 dsh 或不含该插件的组合只读取其 `cwd`。选中主机的上下文随插件一起消失。
+- **子 Agent 从本机开始**——subagent 和 workflow 的子级拥有各自的 Session，其选择从本地主机开始。
+- **选择主机会通知目录观察方**——`workspace-root/change` 的读取方（例如变更请求面板）会把每次选择当作 `cwd` 不变的事件接收，并可能重新检查本地 checkout。
+- **结果路径不标明主机**——结果中的 `path` 值是所选主机上的路径，没有标明是哪台主机。
+- **没有录制的 session 快照**——该插件需按需启用，内置 profile 也不启用环境 bundle，因此没有免密钥的 session 快照覆盖其模型可见文本。
+- **远程约束只有命令需要 runner**——其他主机上的调用按其解析出的模式运行，或按有人在本机批准的更宽模式运行。守护进程的文件围栏在任何平台上都约束 `write`、`edit` 和 `apply_patch` 在该主机上的写入，而 `read-only` 或 `workspace-write` 下的 `bash` 命令需要该主机上有可用的沙箱 runner（Linux 上是 `bwrap`），否则以 `SANDBOX_UNAVAILABLE` 失败，而不是不受约束地运行。不会发送额外的可写根目录。
+- **本插件不请求审批**——在其他主机上的调用不会弹出审批提示，策略是唯一的关卡。
+- **未覆盖 Windows**——组合测试启动的环境守护进程只在 POSIX 上测试。
 
 <a id="dev-note"></a>
-### Dev Note
+### 开发备注
 
 <details>
-<summary>Working context for maintainers — click to expand</summary>
+<summary>维护者工作上下文——点击展开</summary>
 
-The prompt context uses the working-directory order plus one, since the system-prompt order table has no tool-environment entry.
+提示上下文使用工作目录的顺序加一，因为系统提示的顺序表中没有工具环境的条目。
 
 </details>

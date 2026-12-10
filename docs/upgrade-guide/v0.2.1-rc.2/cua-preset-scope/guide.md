@@ -1,18 +1,17 @@
 ---
 kind: upgrade-guide
-description: "Standalone native CUA compositions must explicitly select global tool registration."
+description: "独立原生 CUA 组合需要显式选择全局工具注册。"
 ---
 
-# CUA defaults to PTC session scopes
+# CUA 默认使用 PTC 会话作用域
 
-English | [中文](guide.zh.md)
 
-## Change
+## 变更
 
-The native CUA provider defaults `agentPreset` to `ptc`. It registers tools for existing and new PTC Agents, including when a saved application-grants configuration omits the new field. Custom compositions without an Agent preset registry no longer receive global CUA tools by default.
+原生 CUA 提供方的 `agentPreset` 默认为 `ptc`。工具注册到已有和新建 PTC Agent，即使保存的应用授权配置没有这个新字段也会生效。不包含 Agent preset 注册表的自定义组合不再默认获得全局 CUA 工具。
 
-## Migration
+## 迁移
 
-1. For the standard Computer Use switch, keep the default; existing application grants remain usable.
-2. For a standalone composition that needs global tools, add `agentPreset: false` under the native CUA entry’s `config` in its profile patch or overlay. Preserve its other fields, including `allowedApps` and `helperPath`.
-3. Restart or let HMR apply the edit, then confirm that the intended Agent exposes `cua` in native mode or through the PTC SDK.
+1. 使用标准 Computer Use 开关时保持默认值，已有应用授权仍可使用。
+2. 独立组合若需要全局工具，在 profile patch 或 overlay 的原生 CUA 条目 `config` 下添加 `agentPreset: false`，保留 `allowedApps`、`helperPath` 等其他字段。
+3. 重启或等待 HMR 应用后，确认目标 Agent 能在原生模式或 PTC SDK 中使用 `cua`。

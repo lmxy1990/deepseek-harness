@@ -1,46 +1,45 @@
-# Agent Note: Tool row Cordis allocation budget
+# Agent Note: 工具行 Cordis 分配预算
 
 Status: implemented
 
-English | [中文](2026-12-01-tool-row-cordis-allocation-budget.zh.md)
 
-## Problem
+## 问题
 
-Opening a Session with many Tool results spent about a quarter of the browser main thread's busy time in Cordis (#9437). Every Tool row subscribed to the Host facts with its own `ctx.on('connection/reset')`, and every context property read through the Cordis proxy captured an `Error` stack before it knew whether the access would fail. The [long-session benchmark](../../../../benchmarks/long-session-browser/README.md) budgets open and paging wall time with only 40 Tool results, so neither cost reached a budget. Wall times on shared runners also vary too much to separate this change.
+打开包含大量工具结果的会话时，浏览器主线程约四分之一的繁忙时间花在 Cordis 中（#9437）。每个工具行都用自己的 `ctx.on('connection/reset')` 订阅 Host 事实；每次通过 Cordis 代理读取上下文属性时，代理都会在确定访问是否失败之前捕获一个 `Error` 栈。[长会话基准](../../../../benchmarks/long-session-browser/README.md)为打开和分页的墙钟时间设置了预算，但只包含 40 个工具结果，因此这两项开销都没有触及预算。共享 runner 上的墙钟时间波动也过大，无法区分这次改动前后的结果。
 
-## Decision
+## 决定
 
-The [Tool history benchmark](../../../../benchmarks/tool-history-browser/README.md) joins the serial browser inventory. It opens a 120-turn Session with 1,920 Tool results and loads every older page, in two fresh scaffold worlds and browsers. Each sample may allocate at most 64 MiB of JavaScript heap in Cordis while opening and paging, counting objects that garbage collection freed before the profile stopped. The count does not depend on CPU speed: on a loaded machine, samples of one build varied by about 4% at most. The budget therefore needs no timing calibration.
+[工具历史基准](../../../../benchmarks/tool-history-browser/README.md)加入串行浏览器清单。它在两个全新的脚手架环境和浏览器中各做一次：打开一个包含 1,920 个工具结果的 120 轮会话，并加载全部更早分页。每个样本在打开和分页期间最多可在 Cordis 中分配 64 MiB 的 JavaScript 堆内存，其中包括在 profile 停止前已被垃圾回收释放的对象。该计数不取决于 CPU 速度：在一台高负载的机器上，同一构建的各样本之间最多相差约 4%。因此该预算不需要计时校准。
 
-Bytes are attributed through the Web shell bundle's source map. Boot must attribute at least 1 MiB to Cordis, so a missing source map fails the case instead of passing the budget unmeasured. All 1,920 Tool rows must be rendered when paging ends, so a change that stops rendering them cannot pass the budget either.
+字节数通过 Web shell bundle 的 source map 归因。启动阶段归入 Cordis 的分配必须至少为 1 MiB，因此缺少 source map 时用例会失败，而不是在没有测量的情况下通过预算。分页结束时，全部 1,920 个工具行都必须已渲染，因此不再渲染这些行的改动同样无法通过预算。
 
-The budget guards the Tool call tree registration, which registers one `connection/reset` listener and calls its rows from a local set. The vendored Cordis proxy change, which captures the access error's stack only when the access fails ([U3](../../../../vendor/README.md#upstream)), is guarded by `scripts/cordis-access-error.spec.ts` instead.
+该预算防护的是工具调用树注册：它只注册一个 `connection/reset` 监听器，并通过一个本地集合调用各行。vendor 中的 Cordis 代理改动只在访问失败时才捕获访问错误的栈（[U3](../../../../vendor/README.md#upstream)），这项改动改由 `scripts/cordis-access-error.spec.ts` 防护。
 
-## Calibration
+## 校准
 
-Local samples on macOS arm64 with Chromium 149, built from the base commit with each change applied separately and together. Builds alternated on the same shared machine. Values are MiB ranges.
+在 macOS arm64 上使用 Chromium 149 采集本地样本，构建基于基线提交，分别单独应用每项改动，以及同时应用两项改动。各构建在同一台共享机器上交替运行。表中数值为 MiB 范围。
 
-| Build | Samples | Cordis, open + paging | Total, open + paging | Cordis, boot |
+| 构建 | 样本数 | Cordis，打开 + 分页 | 总计，打开 + 分页 | Cordis，启动 |
 |---|---:|---:|---:|---:|
-| Base | 6 | 197.9–199.8 | 567.2–570.1 | 35.8–36.7 |
-| Proxy change only | 4 | 120.6–121.2 | 489.6–492.5 | 25.5–26.6 |
-| Tool row change only | 4 | 39.1–39.6 | 408.2–410.1 | 35.7–36.9 |
-| Both changes | 8 | 37.2–38.7 | 406.8–410.8 | 25.9–26.6 |
+| 基线 | 6 | 197.9–199.8 | 567.2–570.1 | 35.8–36.7 |
+| 仅代理改动 | 4 | 120.6–121.2 | 489.6–492.5 | 25.5–26.6 |
+| 仅工具行改动 | 4 | 39.1–39.6 | 408.2–410.1 | 35.7–36.9 |
+| 两项改动 | 8 | 37.2–38.7 | 406.8–410.8 | 25.9–26.6 |
 
-The budget leaves more than 1.6 times the highest healthy sample. Builds with one Cordis listener per Tool row exceed it at least 1.8 times. The case's first test replays the base, proxy-change-only, and both-changes samples as its negative control.
+预算是最高健康样本的 1.6 倍以上。每个工具行各注册一个 Cordis 监听器的构建，其分配量至少是预算的 1.8 倍。用例的第一个测试回放基线构建、仅代理改动构建和两项改动构建的样本作为负对照。
 
-The proxy change saves about 10 MiB of Cordis allocation at boot, but moves open and paging by only about 1 MiB once Tool rows no longer register listeners. A boot budget that catches it must sit between 26.6 and 35.7 MiB, which leaves at most a third of headroom over a total that grows with every plugin loaded at boot, so the unit test guards it.
+代理改动在启动阶段减少约 10 MiB 的 Cordis 分配，但在工具行不再注册监听器之后，它只让打开与分页的分配变化约 1 MiB。能检出这项改动的启动预算必须位于 26.6 到 35.7 MiB 之间。启动阶段的总量会随启动时加载的每个插件增长，而这样的预算在该总量之上最多只留出三分之一的余量，因此改由单元测试防护这项改动。
 
-CPU profiles of the same workload (100 µs sampling, five runs each) put Cordis self time while opening at a median of 83 ms (28% of busy time) before and 11 ms (5%) after, and while paging at 501 ms and 44 ms. These are diagnostics only.
+对同一负载采集的 CPU profile（100 µs 采样间隔，每个构建运行 5 次）显示：打开期间 Cordis 自身时间的中位数在改动前为 83 ms（占繁忙时间的 28%），改动后为 11 ms（5%）；分页期间分别为 501 ms 和 44 ms。这些数据仅作诊断。
 
-## Alternatives considered
+## 备选方案
 
-- **Budget open or paging wall time, or Chromium task time.** Rejected for the gate: in 16 alternating pairs under shared load, the after/before ratio of open wall time ranged from 0.31 to 3.14. Main-thread script time while opening was lower after the change in 15 of 16 pairs, but the two builds' ranges overlapped (172–294 ms before, 116–223 ms after), and no CI calibration exists.
-- **Budget the Cordis share of CPU profile samples.** Rejected: a share of samples is still a timing measurement, and the profiler adds overhead to the measured interval.
-- **Budget only objects still alive when sampling stops.** Rejected: which short-lived objects survive depends on when garbage collection runs, and per-read work such as the proxy's stack capture is short-lived.
-- **Budget total allocation.** Rejected: the Tool row regression is about 28% of the total, and unrelated rendering changes can move the total as much.
-- **Count Cordis listeners in the page.** Rejected: the page exposes no Cordis context to the test without a production export. The `ui-tool` unit test counts listener registrations instead.
+- **为打开或分页的墙钟时间，或 Chromium 任务时间设置预算。** 门禁不采用：在共享负载下交替运行的 16 组成对样本中，改动后与改动前的打开墙钟时间之比在 0.31 到 3.14 之间。打开期间的主线程脚本时间在 16 组中有 15 组是改动后更低，但两个构建的范围相互重叠（改动前 172–294 ms，改动后 116–223 ms），而且没有 CI 校准。
+- **为 CPU profile 样本中 Cordis 所占比例设置预算。** 不采用：样本占比仍然是计时测量，而且 profiler 会给被测区间增加开销。
+- **只为采样停止时仍存活的对象设置预算。** 不采用：哪些短生命周期对象能存活下来取决于垃圾回收何时运行，而代理捕获栈这类每次读取都要执行的工作产生的都是短生命周期对象。
+- **为分配总量设置预算。** 不采用：工具行回归约占总量的 28%，而无关的渲染改动也可能让总量产生同样幅度的变化。
+- **在页面中统计 Cordis 监听器数量。** 不采用：不添加生产导出时，页面不会向测试暴露 Cordis 上下文。改由 `ui-tool` 的单元测试统计监听器注册次数。
 
-## Consequences
+## 影响
 
-Per-row Cordis listener registration on the Tool row render path fails CI within one benchmark run, as does other per-row Cordis work that adds about 13 KiB per row. The case does not budget time, other Chat Node kinds, live streaming, or Cordis work outside rendering. Healthy builds still allocate about 20 KiB per Tool row in Cordis, mostly through service reads on traceable proxies, including the row's `remote.$host` read. A change in Chromium's allocation sizes or in the Web bundle's source maps can move the measured bytes; such a change re-records the calibration above and the negative control.
+工具行渲染路径上的逐行 Cordis 监听器注册会在一次基准运行内让 CI 失败；每行增加约 13 KiB 的其他逐行 Cordis 工作同样如此。本用例不为时间设置预算，也不覆盖其他 Chat Node 类型、实时流式输出或渲染以外的 Cordis 工作。健康构建仍会为每个工具行在 Cordis 中分配约 20 KiB，主要来自可追踪代理上的服务读取，其中包括该行的 `remote.$host` 读取。Chromium 的分配大小或 Web bundle 的 source map 发生变化时，测得的字节数可能随之改变；这类变化需要重新记录上面的校准值和负对照。

@@ -1,42 +1,41 @@
 ---
-description: "Run a Session's tool calls in one registered execution environment, in a directory chosen while starting the Session."
+description: "让会话的工具调用在一个已注册的执行环境中运行，目录在该环境中选定。"
 kind: "package-bundle"
 ---
 
 # @deepseek-ai/dsh-client-ui-environment
 
-English | [中文](README.zh.md)
 
-## Summary
+## 概述
 
-Enable **Environment** to add an option to the New Session row that runs the Session's tool calls in one registered execution environment, in a directory chosen in that environment. The bundle registers one environment for each concrete `Host` alias in the user's SSH configuration, so `Host dev` there is enough to run a Session's tools on `dev`. The rest of the window keeps showing the project on the local machine: the file tree, terminals, and diffs do not move. Shipped profiles leave the bundle disabled.
+开启**环境**后，新建会话行会多出一个选项，它让会话的工具调用在一个已注册的执行环境中运行，目录在那个环境中选定。这个 bundle 为用户 SSH 配置中的每个具体 `Host` 别名注册一个执行环境，所以那里有 `Host dev` 就足以让会话的工具在 `dev` 上运行。窗口的其余部分仍显示本机上的项目：文件树、终端和 diff 都不移动。随附的 profile 不启用这个 bundle。
 
-## Table of Contents
+## 目录
 
-- [Use this package](#use-this-package)
-- [Understand the implementation](#understand-the-implementation)
-- [Further Exploration](#further-exploration)
-- [Model Experience](#model-experience)
-- [Known Limitations and Deferred Work](#known-limitations-and-deferred-work)
-- [Dev Note](#dev-note)
+- [使用本包](#use-this-package)
+- [了解实现](#understand-the-implementation)
+- [进一步探索](#further-exploration)
+- [模型体验](#model-experience)
+- [已知限制与后续工作](#known-limitations-and-deferred-work)
+- [开发备注](#dev-note)
 
 -----
 
 <a id="use-this-package"></a>
-## Use this package
+## 使用本包
 
-Add `@deepseek-ai/dsh-client-ui-environment` to `dsh.profile.bundles` in the target [profile](../../boot/app-boot/README.md#profiles)'s `package.json`. **Plugins** has no card for it, also while it is enabled, so the configuration is the only switch.
+在目标 [profile](../../boot/app-boot/README.md#profiles) 的 `package.json` 中，把 `@deepseek-ai/dsh-client-ui-environment` 加入 `dsh.profile.bundles`。**插件**页没有它的卡片，启用后也没有，因此配置是唯一的开关。
 
-The bundle inserts four plugin rows, each without configuration:
+这个 bundle 插入四个插件行，每行都不带配置：
 
-| Row id | Package | Role |
+| 行 id | 包 | 作用 |
 |---|---|---|
-| `environment` | [`@deepseek-ai/dsh-environment`](../environment/README.md) | Execution-environment registry and remote execution |
-| `environment-ssh-config` | [`@deepseek-ai/dsh-environment-ssh-config`](../environment-ssh-config/README.md) | One environment for each concrete `Host` alias in `~/.ssh/config`, named after the alias |
-| `tool-environment` | [`@deepseek-ai/dsh-tool-environment`](../tool-environment/README.md) | The Session's recorded selection, and routing of the tool calls that support environments, in the default switch style |
-| `client-ui-environment` | This package | The New Session option and the Session panel row |
+| `environment` | [`@deepseek-ai/dsh-environment`](../environment/README.md) | 执行环境注册表与远程执行 |
+| `environment-ssh-config` | [`@deepseek-ai/dsh-environment-ssh-config`](../environment-ssh-config/README.md) | 为 `~/.ssh/config` 中每个具体 `Host` 别名提供一个以该别名命名的执行环境 |
+| `tool-environment` | [`@deepseek-ai/dsh-tool-environment`](../tool-environment/README.md) | 会话已记录的选择，以及在默认 switch 风格下为支持执行环境的工具调用选择运行位置 |
+| `client-ui-environment` | 本包 | 新建会话选项与会话面板中的一行 |
 
-With `Host dev` in `~/.ssh/config`, adding the bundle is the whole setup: start a **New Session**, choose `dev`, choose a directory, and the Session's tool calls run there. The SSH connection starts at the first directory read. Each destination needs an SSH server, a POSIX shell, and a supported Node, and its host key must already be in `known_hosts` or pinned in `ssh.hostKeys`; the [SSH configuration provider](../environment-ssh-config/README.md#use-this-package) and the [single SSH provider](../environment-ssh/README.md) describe these requirements. A profile patch changes discovery on the `environment-ssh-config` row, for example to name a Node executable outside the remote `PATH` or to list only some aliases:
+`~/.ssh/config` 中有 `Host dev` 时，加入这个 bundle 就是全部设置：启动**新会话**，选择 `dev`，选择一个目录，会话的工具调用就在那里运行。SSH 连接在第一次读取目录时建立。每个目标机器需要 SSH 服务器、POSIX shell 和受支持的 Node，其主机密钥必须已在 `known_hosts` 中或已固定在 `ssh.hostKeys` 中；[SSH 配置提供方](../environment-ssh-config/README.md#use-this-package)和[单个 SSH 提供方](../environment-ssh/README.md)说明这些要求。profile patch 可以在 `environment-ssh-config` 行上调整发现方式，例如指定不在远程 `PATH` 上的 Node 可执行文件，或只列出部分别名：
 
 ```yaml
 - id: environment-ssh-config
@@ -46,73 +45,73 @@ With `Host dev` in `~/.ssh/config`, adding the bundle is the whole setup: start 
       node: /opt/node/bin/node
 ```
 
-With an environment registered, start a **New Session** and open the option at the right of the composer row, which shows **Local machine** until an environment is chosen. The menu first states where tool calls run now, then lists the local machine and the registered environments. Choosing an environment closes the menu and opens this app's directory browser in that environment, starting at the Session's local directory, so an environment that holds the same project at the same path needs one more click; **Open** records the directory the browser shows, and **Cancel** leaves the previous selection alone.
+注册了执行环境之后，启动**新会话**，点开输入框行右侧的选项，未选择环境时它显示**本机**。菜单先说明工具调用当前在哪里运行，再列出本机和已注册的执行环境。选择某个执行环境后，菜单关闭，并在该环境中打开本应用的目录浏览器，起点是会话的本地目录，所以环境上同一路径放着同一个项目时只需再点一次；**打开**记录浏览器当前显示的目录，**取消**保持原来的选择不变。
 
-The browser is the one that picks a local workspace directory, so the selection navigates the same way: breadcrumbs, the parent level, typing a path, a hidden-file toggle, and a child list that scrolls. A directory this environment does not have opens nothing, and the browser reports it in its own error surface, where editing the path is the way to a directory the environment does have. The browser's **New folder** action is absent here, because an environment has no way to create one.
+这个浏览器就是用来选取本地工作区目录的那一个，因此这里的导航方式完全相同：面包屑、上一级、输入路径、隐藏文件开关，以及可滚动的子项列表。打开环境没有的目录不会进入任何内容，浏览器在自己的错误提示区报告它，在那里编辑路径就能到达环境确实有的目录。这里没有浏览器自身的**新建文件夹**操作，因为环境无法创建目录。
 
-To return, open the option and choose **Local machine**. The Session's local directory and its worktree are never touched by this option, and a profile that registers no environment shows the option only while a selection remains to be undone.
+要切回本机，点开选项选择**本机**。会话的本地目录和它的 worktree 不受这个选项影响；没有注册任何执行环境的 profile 只在还有待撤销的选择时才显示这个选项。
 
-Tool calls then execute in the chosen environment. Files, shell commands, and searches run there through the environment's own filesystem and permissions; the Session log, the Web UI, and the model stay on the Host.
+之后工具调用在选定的执行环境中执行。文件、shell 命令和搜索在那里按该环境自己的文件系统和权限运行；会话日志、Web UI 和模型仍留在 Host 上。
 
-The **Environment** section of the Session panel names where the open Session's tool calls run now: the environment and its directory, or **Local machine**, in a row under the working folder. It follows the Session's log, so a selection made by the option or by the model's `change_host` shows there as it commits, and an environment the Host no longer lists keeps its handle. Like the option, the row shows nothing while no environment is registered and nothing is selected.
+会话面板的**环境**分栏写出当前打开的会话的工具调用现在在哪里运行：在工作目录下方的一行中显示执行环境及其目录，或显示**本机**。这一行跟随会话日志，所以由这个选项或模型的 `change_host` 做出的选择一经提交就显示在那里；对于 Host 已不再列出的执行环境，这一行仍显示它的句柄。与选项相同，没有注册任何执行环境且没有已选的选择时，这一行不显示任何内容。
 
-The bundle leaves `allowHostSwitch` of the `tool-environment` row at its default, `false`, so the model has no `change_host` tool and a person chooses the environment in this option. A deployment that also lets the model switch hosts sets `allowHostSwitch: true` on that row in its profile patch; `change_host` then commits the same recorded selection.
+这个 bundle 让 `tool-environment` 行的 `allowHostSwitch` 保持默认值 `false`，因此模型没有 `change_host` 工具，由人在这个选项中选择执行环境。还想让模型切换主机的部署，在自己的 profile patch 中为该行设置 `allowHostSwitch: true`；此后 `change_host` 提交的是同一份已记录的选择。
 
 <a id="understand-the-implementation"></a>
-## Understand the implementation
+## 了解实现
 
-The Host half registers a Typert Remote service named `environmentOption` with four methods:
+Host 侧注册一个名为 `environmentOption` 的 Typert Remote 服务，共四个方法：
 
-| Method | Behavior |
+| 方法 | 行为 |
 |---|---|
-| `state(session, signal)` | Lists the registered environments, the Session's selection, and the Session's local directory, which is where the directory menu starts. A Host without the tool-environment service lists no environments, which leaves the option hidden. |
-| `listDirectories(handle, path, signal)` | Lists one directory of an environment through `EnvironmentFiles` over `ctx.environments`: the canonical path, its breadcrumb ancestry from the environment's own root, and the direct subdirectories in name order. A read that fails reports the directory above the requested path, read in the syntax that path shows, so the menu can still climb. |
-| `setSelection(session, handle, cwd, signal)` | Records the environment and directory through `ctx.toolEnvironments.set()`, which validates the environment, checks the directory in it, and appends the Session's `workspace-root/change` with the Session's unchanged local `cwd`. |
-| `clearSelection(session, signal)` | Records the local machine the same way, which appends a `workspace-root/change` without an `environment`. |
+| `state(session, signal)` | 列出已注册的执行环境、会话当前的选择，以及会话的本地目录（目录菜单的起点）。Host 没有 tool-environment 服务时不列出任何环境，选项因此隐藏。 |
+| `listDirectories(handle, path, signal)` | 通过 `ctx.environments` 上的 `EnvironmentFiles` 列出某个执行环境的一个目录：规范路径、从该环境自身根目录开始的面包屑路径，以及按名称排序的直接子目录。读取失败时报告所请求路径的上一级目录，并按该路径自身显示的写法解析，所以菜单仍能向上浏览。 |
+| `setSelection(session, handle, cwd, signal)` | 通过 `ctx.toolEnvironments.set()` 记录执行环境和目录：这次调用校验该环境、在其中检查目录，并追加会话的 `workspace-root/change`，其中的 `cwd` 是会话不变的本地目录。 |
+| `clearSelection(session, signal)` | 用同样的方式记录本机，追加一条不带 `environment` 的 `workspace-root/change`。 |
 
-This package never writes `workspace-root/change` itself: the tool-environment service owns that event, so the model's `change_host` and this option commit the same record, and the Session's `workingDirectory.environment(session)` projection answers both.
+本包从不自己写入 `workspace-root/change`：这个事件归 tool-environment 服务所有，所以模型的 `change_host` 和这个选项提交的是同一条记录，会话的 `workingDirectory.environment(session)` 投影对两者给出同一个答案。
 
-Failures are coded Remote errors: `environmentOption/unknown-host`, `environmentOption/not-a-directory` for a directory the environment does not have, `environmentOption/unavailable` for an unreachable environment or a Host service this bundle needs, and `environmentOption/refused` for a selection the tool-environment service refuses, such as a Session that has used the worktree plugin. The menu states a missing directory and an unreachable environment in its own words; a failure that names no environment-specific cause keeps the Host's diagnostic.
+失败以带错误码的 Remote 错误报告：`environmentOption/unknown-host`、`environmentOption/not-a-directory`（环境没有该目录）、`environmentOption/unavailable`（环境不可达，或 Host 缺少本 bundle 需要的服务），以及 `environmentOption/refused`（tool-environment 服务拒绝该选择，例如会话已用过 worktree 插件）。菜单用自己的话说明缺失的目录和连不上的环境；没有指出环境相关原因的失败则保留 Host 诊断信息。
 
-The browser half contributes one entry to `conversation.hero.options` with the id `remote-environment` and one row to `conversation.session.panel.environment.row` with the id `environment.execution` at order 10, between the working folder row and the checkout rows. It keeps one controller for each Session they show, shared by the option and the row, and hides the option until the Host describes that Session and while no environment is registered and nothing is selected. Its copy lives in `locale/*.json` for the plugin card and in a typed dictionary for the option itself. The directory dialog is not bundled here: the option renders the reusable `directory.browser.dialog` Factory of [`ui-directory-picker-browse`](../../client/ui-directory-picker-browse/README.md) through the slot renderer and supplies its own environment listing call, so the dialog's labels come from that package's locale namespace and the option loads whichever directory picker the Host mounts.
+浏览器侧向 `conversation.hero.options` 提供一个 id 为 `remote-environment` 的条目，并向 `conversation.session.panel.environment.row` 提供一个 id 为 `environment.execution`、order 为 10 的行，位于工作目录行与检出行之间。它为选项和这一行所显示的每个会话保留一个控制器，由二者共用，并在 Host 描述该会话之前、以及没有注册任何执行环境且没有已选的选择时隐藏选项。插件卡片的文案在 `locale/*.json`，选项自身的文案在类型化字典里。目录对话框不是本包内置的：选项通过 slot 渲染器渲染 [`ui-directory-picker-browse`](../../client/ui-directory-picker-browse/README.md) 的可复用 `directory.browser.dialog` Factory，并提供自己的环境列目录调用，因此对话框的 label 来自该包的 locale 命名空间，无论 Host 挂载哪种目录选择器，选项都能加载。
 
 <a id="further-exploration"></a>
-## Further Exploration
+## 进一步探索
 
-- [Tool environments](../tool-environment/README.md) own the recorded selection, the `change_host` tool, and the execution-environment registry the tools run in.
-- [SSH configuration discovery](../environment-ssh-config/README.md) decides which aliases become environments and how they connect.
-- [Execution environments](../environment/README.md) provide the daemons behind the environments they register, and their providers decide which machines are registered.
-- [Conversation slots](../../client/ui-conversation/README.md) declare the New Session row this option joins.
+- [工具环境](../tool-environment/README.md)持有已记录的选择、`change_host` 工具，以及工具运行所用的执行环境注册表。
+- [SSH 配置发现](../environment-ssh-config/README.md)决定哪些别名成为执行环境，以及它们如何连接。
+- [执行环境](../environment/README.md)提供它们所注册的执行环境背后的守护进程，其提供方决定哪些机器会被注册。
+- [对话插槽](../../client/ui-conversation/README.md)声明这个选项所加入的新建会话行。
 
 <a id="model-experience"></a>
-## Model Experience
+## 模型体验
 
-Indirectly, through the [`tool-environment` plugin](../tool-environment/README.md#model-experience) that this bundle mounts, which adds a line naming the selected host to the runtime context of every request, also while the local machine is selected, and runs the tool calls that support environments on that host.
+间接通过本 bundle 挂载的 [`tool-environment` 插件](../tool-environment/README.md#model-experience)影响模型：它在每个请求的运行时上下文中加入一行，写出选中的主机，选中本机时也会加入，并让支持执行环境的工具调用在该主机上运行。
 
-#### KV Cache effect
+#### KV Cache 影响
 
-Each selection the option records, of an environment, a directory, or the local machine, replaces that runtime-context line, which follows the cached system prompt, so reuse ends there; the option itself sends no model request.
+这个选项每记录一次选择，无论是执行环境、目录还是本机，都会替换运行时上下文中的这一行；这一行位于已缓存的 system prompt 之后，因此缓存复用到此为止。选项本身不发送任何模型请求。
 
-## Known Limitations and Deferred Work
+## 已知限制与后续工作
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- **One environment per Session** — a Session runs in one environment at a time. Selecting another environment, or the local machine, replaces the recorded selection; running each tool call in its own environment is the `parameter` style of the tool-environment plugin, which this option does not present.
-- **No selection after a worktree** — the tool-environment service refuses an environment change for a Session that has used the worktree plugin. The option keeps that reason pinned under the rows, and starting a new Session is the way to choose an environment.
-- **No folder creation in an environment** — the browser's **New folder** action needs an environment that can create a directory, which this release does not provide, so the action is absent.
-- **A failed read hides the option** — when the Host cannot describe the Session, the option shows nothing. An operation the person starts reports its failure inside the menu; the initial read has no surface to report in.
-- **No host-key confirmation** — nothing in this composition asks a person to trust an unknown host key, so reading the directories of a host whose key is in neither `known_hosts` nor `ssh.hostKeys` fails with the provider's untrusted-key report. Connecting once with `ssh` records the key.
-- **Shell commands need a sandbox runner on the host** — under **Workspace Write** or **Read Only**, a `bash` command in an environment without a usable sandbox runner, such as `bwrap` on Linux, fails instead of running unconfined; **Full access** runs it. File tools run under the environment's own file guard. The [tool-environment limitations](../tool-environment/README.md#known-limitations-and-deferred-work) state the rule.
-- **Every concrete alias is listed** — discovery registers each concrete `Host` alias of `~/.ssh/config`, including hosts that cannot run the daemon; such a host fails when the option reads its directories. The `hosts` allowlist of the `environment-ssh-config` row narrows the list.
+- **每个会话一个执行环境** —— 会话同时只在一个执行环境中运行。选择另一个环境或本机会替换已记录的选择；让每次工具调用各自选环境是 tool-environment 插件的 `parameter` 风格，本选项不提供这种风格。
+- **用过 worktree 后无法再选** —— 对已用过 worktree 插件的会话，tool-environment 服务会拒绝切换执行环境。选项把这个原因固定在行下方；要选择执行环境，需要新建会话。
+- **不能在执行环境中创建文件夹** —— 浏览器的**新建文件夹**操作需要环境能够创建目录，本版本不提供这一能力，因此不显示该操作。
+- **读取失败时隐藏选项** —— Host 无法描述会话时，选项不显示任何内容。由人发起的操作会在菜单里报告失败；最初那次读取没有可以报告的位置。
+- **不确认主机密钥** —— 这个组合中没有任何环节请人信任未知的主机密钥，所以读取一台密钥既不在 `known_hosts` 中、也不在 `ssh.hostKeys` 中的主机的目录时，会失败并给出提供方的不受信任密钥报告。先用 `ssh` 连接一次即可记录该密钥。
+- **shell 命令需要主机上的沙箱运行器** —— 在**工作区内修改**或**仅可查看**模式下，执行环境中没有可用沙箱运行器（例如 Linux 上的 `bwrap`）时，`bash` 命令会失败，而不是在无约束的情况下运行；**完全权限**下它会运行。文件工具在执行环境自身的文件防护下运行。[tool-environment 的限制](../tool-environment/README.md#known-limitations-and-deferred-work)说明了这条规则。
+- **列出每个具体别名** —— 发现过程会为 `~/.ssh/config` 中每个具体 `Host` 别名注册执行环境，包括无法运行守护进程的主机；这类主机在选项读取其目录时失败。`environment-ssh-config` 行的 `hosts` 允许列表可以缩小这个列表。
 
 -----
 
 <a id="dev-note"></a>
-### Dev Note
+### 开发备注
 
 <details>
-<summary>Working context for maintainers — click to expand</summary>
+<summary>维护者工作上下文——点击展开</summary>
 
-None.
+无。
 
 </details>

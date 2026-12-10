@@ -1,27 +1,26 @@
 ---
 kind: upgrade-guide
-description: "Personalized recommendations cards come from action-card blocks in answers; the propose_action tool, the action-cards queuedMessageLimit field and the callId card field are gone."
+description: "个性化推荐的卡片改由回答里的 action-card 代码块提出；propose_action 工具、action-cards 的 queuedMessageLimit 字段和卡片的 callId 字段都已移除。"
 ---
 
-# Action cards come from blocks in answers
+# 操作卡片改由回答里的代码块提出
 
-English | [中文](guide.zh.md)
 
-## Change
+## 变更
 
-The experimental Personalized recommendations bundle offered its cards through the `propose_action` tool. The model now ends its final answer with a fenced `action-card` block holding the same `action`, `title`, `brief` and `details`, and `@deepseek-ai/dsh-action-cards` reads the card from the logged answer. The tool is no longer declared, and the service has no `queuedMessageLimit` configuration field: a value left under `id: action-cards` in a profile's `cordis.patch.yml` is ignored.
+实验性的个性化推荐 Bundle 过去通过 `propose_action` 工具提出卡片。现在模型在最终回答末尾写一个围栏代码块，语言为 `action-card`，内容仍是 `action`、`title`、`brief` 与 `details`，`@deepseek-ai/dsh-action-cards` 从日志里的回答读出卡片。该工具不再声明，服务也不再有 `queuedMessageLimit` 配置字段：profile 的 `cordis.patch.yml` 里 `id: action-cards` 下留下的值会被忽略。
 
-For plugins that register a card kind or call the service:
+对注册卡片种类或调用该服务的插件：
 
-- `ActionCardKind` no longer takes `skill` or `invitation`; the kind's skill tells the model how to write the block and how to invite the user.
-- `ActionCardProposal`, `ActionCardDecision`, `ctx.actionCards.act()` and the `actionCards` Remote name cards by `cardId` (type `ActionCardId`) instead of `callId`, and new decisions carry `cardId`.
-- The package no longer exports `ActionCardError`, and its `Config` holds only `enabled` ([Personalized recommendations bundle removed](../../v0.2.2-rc.5/personalized-recommendations-bundle-retired/guide.md)).
+- `ActionCardKind` 不再接受 `skill` 与 `invitation`；由种类自己的 Skill 告诉模型怎样写代码块、怎样邀请用户。
+- `ActionCardProposal`、`ActionCardDecision`、`ctx.actionCards.act()` 与 `actionCards` Remote 用 `cardId`（类型 `ActionCardId`）指代卡片，不再用 `callId`；新写入的决定带 `cardId`。
+- 本包不再导出 `ActionCardError`，`Config` 只剩 `enabled`（见[“个性化推荐” bundle 已移除](../../v0.2.2-rc.5/personalized-recommendations-bundle-retired/guide.md)）。
 
-Sessions recorded with `propose_action` no longer show those cards: the calls appear as ordinary tool rows, and their decisions are not read. This affects users with such Sessions, users who changed `queuedMessageLimit` and plugins that register card kinds; the shipped bundle needs no change.
+用 `propose_action` 录下的会话不再显示这些卡片：这些调用显示为普通工具行，其决定也不再读取。受影响的是有这类会话的用户、改过 `queuedMessageLimit` 的用户和注册卡片种类的插件；随产品提供的 Bundle 无需改动。
 
-## Migration
+## 迁移
 
-1. Remove `queuedMessageLimit` from the `id: action-cards` entry of the profile's `cordis.patch.yml`, and remove the entry when nothing else remains in it.
-2. In a plugin that registers a card kind, drop `skill` and `invitation` from `ctx.actionCards.register()`, and change its skill to ask for one `action-card` block at the end of the final answer, with the invitation sentence before it, as [`official-plugins.md`](../../../../packages/extensions/plugin-recommendations/skills/official-plugins.md) does.
-3. Rename `callId` to `cardId` where the plugin reads proposals or decisions, records decisions or calls `act()`.
-4. Ask a question that a kind's skill answers with a card; the migration works when the card appears below the answer and the process area shows no `propose_action` call.
+1. 从 profile 的 `cordis.patch.yml` 里 `id: action-cards` 条目中删除 `queuedMessageLimit`；条目里不再有其他内容时，删除整个条目。
+2. 在注册卡片种类的插件里，从 `ctx.actionCards.register()` 中去掉 `skill` 与 `invitation`，并把它的 Skill 改为要求在最终回答末尾写一个 `action-card` 代码块、邀请句写在代码块之前，做法同 [`official-plugins.md`](../../../../packages/extensions/plugin-recommendations/skills/official-plugins.md)。
+3. 插件读取提议或决定、记录决定或调用 `act()` 的地方，把 `callId` 改为 `cardId`。
+4. 提一个某个种类的 Skill 会以卡片回应的问题；卡片出现在回答下方、过程区没有 `propose_action` 调用，即迁移完成。

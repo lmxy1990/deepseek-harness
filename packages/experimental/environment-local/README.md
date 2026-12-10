@@ -1,31 +1,30 @@
 ---
-description: "Contribute a local execution environment backed by a managed Node process."
+description: "通过托管的 Node 进程提供本地执行环境。"
 kind: "package-reference"
 ---
 
 # @deepseek-ai/dsh-environment-local
 
-English | [中文](README.zh.md)
 
-## Summary
+## 概述
 
-Run environment functions in a local Node process while origin callbacks stay in dsh. This provider contributes a stable handle, display name and transport to the shared registry. Filesystem and process operations use the configured local working directory and the execution process's permissions. The execution process starts on first use and is reused until disconnection or provider removal. This package is experimental and requires explicit composition.
+在本地 Node 进程中运行环境函数，origin 回调仍在 dsh 中执行。该提供方向共享注册表贡献稳定的环境标识、显示名称和传输实现。文件系统和进程操作使用配置的本地工作目录，以及执行进程的权限。执行进程在首次使用时启动，并复用至连接断开或提供方卸载。该包具有实验性，需要显式组合。
 
-## Table of Contents
+## 目录
 
-- [Use this package](#use-this-package)
-- [Understand the implementation](#understand-the-implementation)
-- [Further Exploration](#further-exploration)
-- [Model Experience](#model-experience)
-- [Known Limitations and Deferred Work](#known-limitations-and-deferred-work)
-- [Dev Note](#dev-note)
+- [使用本包](#use-this-package)
+- [了解实现](#understand-the-implementation)
+- [深入阅读](#further-exploration)
+- [模型体验](#model-experience)
+- [已知限制与后续工作](#known-limitations-and-deferred-work)
+- [开发备注](#dev-note)
 
 -----
 
 <a id="use-this-package"></a>
-## Use this package
+## 使用本包
 
-Mount the registry and provider, then pass the contributed handle to the runners that `ctx.environments.define` returns. Multiple provider instances may contribute distinct local environments.
+挂载注册表和提供方，然后将贡献的环境标识传给 `ctx.environments.define` 返回的运行器。多个提供方实例可以贡献不同的本地环境。
 
 ```yaml
 - name: '@deepseek-ai/dsh-environment'
@@ -36,66 +35,66 @@ Mount the registry and provider, then pass the contributed handle to the runners
     cwd: /absolute/workspace
 ```
 
-| Field | Default | Meaning |
+| 字段 | 默认值 | 含义 |
 |---|---|---|
-| `handle` | `local` | Stable provider-owned identifier |
-| `displayName` | `Local` | User-facing label |
-| `cwd` | required | Absolute execution-process working directory |
-| `node` | Current executable | Node executable used to start the process |
-| `daemon` | Installed environment bundle | Absolute override for the execution-daemon entry |
-| `killGraceMs` | 2000 | Additional daemon termination grace after the negotiated `exec` process-group grace |
-| `maxStderrBytes` | 64 KiB | Retained daemon stderr |
+| `handle` | `local` | 由提供方拥有的稳定标识 |
+| `displayName` | `Local` | 面向用户的显示名称 |
+| `cwd` | 必填 | 执行进程的绝对工作目录 |
+| `node` | 当前可执行文件 | 用于启动进程的 Node 可执行文件 |
+| `daemon` | 已安装的执行环境打包产物 | 执行守护进程入口的自定义绝对路径 |
+| `killGraceMs` | 2000 | 在为 `exec` 进程组预留协商的宽限时间后，终止守护进程的额外宽限时间 |
+| `maxStderrBytes` | 64 KiB | 保留的守护进程 stderr 字节数 |
 
-The [configuration catalog](../../../docs/config-catalog.md#deepseek-aidsh-environment-local) owns the exhaustive field reference. The default daemon is the installed `dsh-environment` bundle and requires Node 24. Provider removal removes the handle and closes its connection. Before forcing daemon termination, the provider allows the registry's negotiated `exec` process-group grace plus this provider's additional `killGraceMs`. The registry owns cancellation, result validation and origin callbacks exactly as for SSH environments.
+[配置目录](../../../docs/config-catalog.md#deepseek-aidsh-environment-local)提供完整的字段参考。默认守护进程是已安装的 `dsh-environment` 打包产物，需要 Node 24。卸载提供方会移除环境标识并关闭其连接。强制终止守护进程前，提供方预留注册表为 `exec` 进程组协商的宽限时间，再加上本提供方的额外 `killGraceMs`。注册表负责取消、结果校验和 origin 回调，与 SSH 环境一致。
 
 -----
 
 <a id="understand-the-implementation"></a>
-## Understand the implementation
+## 了解实现
 
 <details>
-<summary>Implementation internals — click to expand</summary>
+<summary>实现细节——点击展开</summary>
 
-Each transport open starts a fresh `daemon.js serve --stdio` process through `ctx.subprocess`; the registry reuses that process while its channel remains live. The process receives this host's packaged ripgrep, which local `glob` and `grep` run, as `--ripgrep`; when that executable cannot be resolved, the process starts without it, the provider logs a warning with the cause, and `glob` and `grep` fail in the environment with `SEARCH_FAILED`. The transport owns process startup and termination. Standard input and output carry the registry's common protocol. The daemon supplies filesystem and process APIs from its own process, and the registry dispatches origin callbacks in dsh. The provider retains bounded stderr to explain startup and connection failures. Electron executables receive `ELECTRON_RUN_AS_NODE=1` when used as the Node executable.
+传输实现每次打开通道时，均通过 `ctx.subprocess` 启动全新的 `daemon.js serve --stdio` 进程；通道保持活跃期间，注册表复用该进程。该进程以 `--ripgrep` 接收本宿主打包的 ripgrep，即本地 `glob` 和 `grep` 运行的可执行文件；无法解析该可执行文件时，进程不带它启动，提供方记录一条写明原因的警告，`glob` 和 `grep` 在该环境中以 `SEARCH_FAILED` 失败。传输实现负责进程的启动和终止。标准输入和输出承载注册表的通用协议。守护进程提供其自身进程中的文件系统和进程 API，注册表则在 dsh 中分发 origin 回调。提供方保留有大小上限的 stderr，以说明启动和连接失败的原因。将 Electron 可执行文件用作 Node 可执行文件时，会为其设置 `ELECTRON_RUN_AS_NODE=1`。
 
-[`src/index.ts`](src/index.ts) owns provider configuration, process creation and registry registration.
+[`src/index.ts`](src/index.ts) 负责提供方配置、进程创建和注册表登记。
 
 </details>
 
 -----
 
 <a id="further-exploration"></a>
-## Further Exploration
+## 深入阅读
 
-- [Environment registry](../environment/README.md) — handles, typed execution and lifecycle.
-- [Environment subsystem](../../../docs/subsystems/environment.md) — public service reference.
-- [SSH provider](../environment-ssh/README.md) — execution on another machine.
+- [环境注册表](../environment/README.md)——环境标识、带类型的执行和生命周期。
+- [环境子系统](../../../docs/subsystems/environment.md)——公开服务参考。
+- [SSH 提供方](../environment-ssh/README.md)——在另一台机器上执行。
 
 -----
 
 <a id="model-experience"></a>
-## Model Experience
+## 模型体验
 
-Indirectly, through tools that call the environment registry; those tools own schemas, model-visible results and logging. This provider adds no prompt section, model tool or Session event.
+通过调用环境注册表的工具间接影响模型；这些工具负责 schema、模型可见结果和日志记录。本提供方不添加提示词段、模型工具或 Session 事件。
 
-#### KV Cache effect
+#### KV Cache 影响
 
-None; this package neither assembles nor sends model requests.
+无；本包既不组装也不发送模型请求。
 
-## Known Limitations and Deferred Work
+## 已知限制与后续工作
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- The execution process uses its filesystem permissions; this provider does not apply the originating Session's sandbox policy.
-- Functions must be self-contained and exchange structured-clone values even though execution is local.
-- No existing tool automatically selects this provider, and Windows behavior is not covered by its tests.
+- 执行进程使用其自身的文件系统权限；本提供方不应用发起调用的 Session 的沙箱策略。
+- 即使在本地执行，函数也必须自包含，并通过可结构化克隆的值交换数据。
+- 现有工具不会自动选择本提供方，其测试也未覆盖 Windows 行为。
 
 <a id="dev-note"></a>
-### Dev Note
+### 开发备注
 
 <details>
-<summary>Working context for maintainers — click to expand</summary>
+<summary>维护者的工作上下文——点击展开</summary>
 
-Source composition tests explicitly select the erasable daemon entry, so they work without built artifacts. Installed-path verification uses the bundled daemon.
+源码组合测试显式选择仅含可擦除语法的守护进程入口，因此无需构建产物即可运行。安装路径验证使用打包后的守护进程。
 
 </details>

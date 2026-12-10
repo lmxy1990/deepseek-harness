@@ -1,20 +1,19 @@
 ---
 kind: upgrade-guide
-description: "A listener unregistered before its turn in an active dispatch no longer runs; every dispatch mode skips it and a `waterfall` chain continues at the next listener."
+description: "活跃 dispatch 中在其轮次之前被注销的监听器不再执行；各分发模式都会跳过它，`waterfall` 链继续到下一个监听器。"
 ---
 
-# A removed listener no longer runs in an active dispatch
+# 活跃 dispatch 中被移除的监听器不再执行
 
-English | [中文](guide.zh.md)
 
-## Change
+## 变更
 
-Previously each dispatch took a snapshot of the listeners and called every one of them even when it had been unregistered during the same dispatch; removal only affected later dispatches. The `ctx.on()` disposer now marks the listener removed, and `ctx.emit()`, `ctx.parallel()`, `ctx.serial()`, `ctx.bail()`, `ctx.waterfall()`, and `ctx.events.dispatch()` skip a listener removed before its turn. A `waterfall` chain continues at the next listener, and a `ctx.events.dispatch('waterfall', …)` callback whose listener was removed calls its `next` argument instead. An `internal/update` listener removed during an active update delegates to `next` instead of running.
+此前每次分发都会对监听器拍快照，即使某个监听器在同一次分发中已被注销，它仍会被调用；注销只对之后的分发生效。现在 `ctx.on()` 返回的 disposer 会把监听器标记为已移除，`ctx.emit()`、`ctx.parallel()`、`ctx.serial()`、`ctx.bail()`、`ctx.waterfall()` 与 `ctx.events.dispatch()` 都会跳过在其轮次之前被移除的监听器。`waterfall` 链会继续到下一个监听器；`ctx.events.dispatch('waterfall', …)` 返回的回调若对应监听器已被移除，则改为调用它的 `next` 参数。在活跃 update 期间被移除的 `internal/update` 监听器会委托给 `next`，而不是执行。
 
-Affected: plugins that unregister a listener, or dispose the fiber owning it, from another listener during the same dispatch, and code that resolves `ctx.events.dispatch()` before a subsequent removal. Listeners added during a dispatch still wait for the next one.
+影响范围：在同一次分发中由另一个监听器注销某监听器、或 dispose 其所属 fiber 的插件，以及在后续移除之前就解析 `ctx.events.dispatch()` 的代码。分发期间新增的监听器仍然等到下一次分发。
 
-## Migration
+## 迁移
 
-1. If work must happen in the dispatch that removes a listener, do it before calling the disposer.
-2. In a `waterfall` chain, do not rely on a removed listener running to produce intermediate values; the chain skips to the next registered listener, so move that step to a listener that stays registered.
-3. Confirm by registering two listeners on one event and disposing the second from the first: one dispatch now calls only the first, where it previously called both.
+1. 如果某项工作必须在移除监听器的那次分发中完成，请在调用 disposer 之前完成。
+2. 在 `waterfall` 链中，不要依赖被移除的监听器产生中间值；链会跳到下一个仍注册的监听器，因此请把该步骤移到保持注册的监听器上。
+3. 用一个事件上的两个监听器验证：让第一个 dispose 第二个。现在一次分发只会调用第一个，而此前两个都会执行。

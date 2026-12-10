@@ -1,35 +1,34 @@
 ---
-description: "Add experimental one-shot coding-agent delegation through OAR with per-call runtime selection."
+description: "通过 OAR 添加实验性单次编程智能体委派，并允许每次调用选择运行时。"
 kind: "package-reference"
 ---
 
 # @deepseek-ai/dsh-experimental-subagent-oar
 
-English | [中文](README.zh.md)
 
-## Summary
+## 概述
 
-Compose this experimental provider with the `subagent_oar` tool to delegate standalone text tasks to Codex and Claude Code in the selected workspace. The provider embeds the OAR library, so no separate OAR CLI installation is required. Codex and Claude Code use their installed native CLIs, authentication, and settings.
+将此实验性提供方与 `subagent_oar` 工具组合，即可在选定的工作区中向 Codex 和 Claude Code 委派独立文本任务。提供方内嵌 OAR 库，因此无需单独安装 OAR CLI。Codex 和 Claude Code 使用已安装的原生 CLI、认证和设置。
 
-## Table of Contents
+## 目录
 
-- [Use this package](#use-this-package)
-- [Understand the implementation](#understand-the-implementation)
-- [Further Exploration](#further-exploration)
-- [Model Experience](#model-experience)
-- [Known Limitations and Deferred Work](#known-limitations-and-deferred-work)
-- [Dev Note](#dev-note)
+- [使用本包](#use-this-package)
+- [理解实现](#understand-the-implementation)
+- [延伸阅读](#further-exploration)
+- [模型体验](#model-experience)
+- [已知限制与待完善事项](#known-limitations-and-deferred-work)
+- [开发备注](#dev-note)
 
 -----
 
 <a id="use-this-package"></a>
-## Use this package
+## 使用本包
 
-### Compose a profile
+### 组合 Profile
 
-Install and authenticate the native Codex and Claude Code CLIs before delegating to them. Their executables must be available to the DSH Host. The provider starts no native session until a delegation is accepted.
+委派前，请先安装并认证原生 Codex 和 Claude Code CLI。DSH Host 必须能访问它们的可执行文件。提供方在接受委派之前不会启动原生会话。
 
-Declare this provider and `@deepseek-ai/dsh-experimental-tool-subagent-oar` as dependencies of your composition, then add these rows through a profile patch:
+在组合中将此提供方和 `@deepseek-ai/dsh-experimental-tool-subagent-oar` 声明为依赖，然后通过 Profile 补丁添加这些行：
 
 ```yaml
 - insert:
@@ -59,116 +58,116 @@ Declare this provider and `@deepseek-ai/dsh-experimental-tool-subagent-oar` as d
           claude: oar-claude
 ```
 
-Launch the completed composition through a `dsh` profile. The example assigns each provider a distinct name and fixes its native permission arguments before the model can delegate work.
+通过 `dsh` Profile 启动完成后的组合。此示例为每个提供方分配不同名称，并在模型可以委派任务之前固定原生权限参数。
 
-### What you get
+### 提供的能力
 
-The separate [`subagent_oar` tool](../tool-subagent-oar/README.md) selects a configured runtime for each call. Its package documents the arguments and parent-facing notices.
+独立的 [`subagent_oar` 工具](../tool-subagent-oar/README.md)为每次调用选择已配置的运行时。其包文档定义参数和父智能体可见的通知。
 
-| `runtime` | Provider | Native permissions in the example |
+| `runtime` | 提供方 | 示例中的原生权限 |
 |---|---|---|
-| `codex` | `oar-codex` | Codex `workspace-write` sandbox; no approval prompts |
-| `claude` | `oar-claude` | Claude Code `dontAsk`; permission prompts disabled |
+| `codex` | `oar-codex` | Codex `workspace-write` 沙箱；不弹出审批提示 |
+| `claude` | `oar-claude` | Claude Code `dontAsk`；禁用权限提示 |
 
-Each delegation starts one native session for one text task. The parent Session retains the external task identity and terminal result; this provider creates no DSH child Session and exposes no follow-up or resume operation.
+每次委派都会启动一个原生会话，执行一个文本任务。父 Session 保留外部任务标识和最终结果；此提供方不创建 DSH 子 Session，也不提供后续输入或恢复操作。
 
-### Configure a runtime instance
+### 配置运行时实例
 
-Each provider instance selects one OAR runtime and registers a unique `providerName`. To expose another runtime, add its provider row and extend the [external tool's provider mapping](../tool-subagent-oar/README.md#use-this-package). Later profile layers can override these configurations. An unknown OAR runtime id fails when its provider loads.
+每个提供方实例选择一个 OAR 运行时，并注册唯一的 `providerName`。要暴露另一个运行时，请添加提供方行并扩展[外部工具的提供方映射](../tool-subagent-oar/README.md#use-this-package)。后续 Profile 层可以覆盖这些配置。未知 OAR 运行时 id 会在其提供方加载时失败。
 
-| Field | Default | Meaning |
+| 字段 | 默认值 | 含义 |
 |---|---|---|
-| `runtime` | required | Runtime id in OAR's default registry |
-| `providerName` | `oar` | Name registered with the DSH subagent service |
-| `model` | native settings | Optional native model selection |
-| `effort` | native settings | Optional native reasoning effort, where supported by the runtime |
-| `launchArgs` | `[]` | Native runtime arguments, including permission settings |
-| `env` | `{}` | Explicit environment overrides after ambient credential and DSH-variable scrubbing; `null` removes a variable |
-| `timeoutMs` | none | Optional turn deadline after startup; omission uses parent cancellation only |
+| `runtime` | 必填 | OAR 默认注册表中的运行时 id |
+| `providerName` | `oar` | 向 DSH 子智能体服务注册的名称 |
+| `model` | 原生设置 | 可选的原生模型选择 |
+| `effort` | 原生设置 | 可选的原生推理强度，由运行时决定是否支持 |
+| `launchArgs` | `[]` | 原生运行时参数，包括权限设置 |
+| `env` | `{}` | 清理环境中的凭据和 DSH 变量后应用的显式环境覆盖；`null` 移除变量 |
+| `timeoutMs` | 无 | 可选的启动后轮次时限；省略时仅由父会话取消 |
 
-For Claude, select the native permission mode explicitly in `launchArgs` and retain `--permission-prompts none` for unattended work. A Claude instance with no permission-mode argument inherits OAR's permission bypass default. Replacing the example's argument array also replaces its explicit permission settings.
+对于 Claude，请在 `launchArgs` 中显式选择原生权限模式，并保留 `--permission-prompts none` 以便无人值守运行。Claude 实例如果不提供权限模式参数，会继承 OAR 默认的权限绕过。替换示例的参数数组也会替换其中显式设置的权限。
 
-The [configuration catalog](../../../docs/config-catalog.md#deepseek-aidsh-experimental-subagent-oar) owns accepted fields and validation. A child that needs an API credential from an environment variable must receive it through `env`; native account files remain available through the native runtime's settings.
+[配置目录](../../../docs/config-catalog.md#deepseek-aidsh-experimental-subagent-oar)定义接受的字段和校验规则。如果子进程需要环境变量中的 API 凭据，必须通过 `env` 提供；原生账户文件仍可通过原生运行时设置访问。
 
-OAR's pinned default registry includes `antigravity`, `claude`, `codex`, `grok`, `kimi`, `opencode`, and `pi`. Provider configuration accepts every registered runtime id. Codex and Claude have native e2e coverage. Other runtimes need an explicit provider and tool mapping and remain unverified.
+固定版本的 OAR 默认注册表包含 `antigravity`、`claude`、`codex`、`grok`、`kimi`、`opencode` 和 `pi`。提供方配置接受每个已注册的运行时 id。Codex 和 Claude 有原生 e2e 覆盖。其他运行时需要显式添加提供方和工具映射，且仍未经验证。
 
 -----
 
 <a id="understand-the-implementation"></a>
-## Understand the implementation
+## 理解实现
 
 <details>
-<summary>Implementation internals — click to expand</summary>
+<summary>实现内部细节 — 点击展开</summary>
 
-The example mounts two instances of the same provider and the [external delegation tool](../tool-subagent-oar/README.md). [`src/index.ts`](src/index.ts) registers providers; the tool package owns runtime selection and task presentation. The provider uses OAR's runtime registry and session API for startup, one prompt, answer collection, cancellation, and disposal. OAR owns native processes; these sessions do not use the DSH subprocess provider.
+此示例挂载同一提供方的两个实例和[外部委派工具](../tool-subagent-oar/README.md)。[`src/index.ts`](src/index.ts)注册提供方；工具包负责运行时选择和任务展示。提供方使用 OAR 的运行时注册表和会话 API 完成启动、单次提示、答复收集、取消及释放。OAR 负责原生进程；这些会话不使用 DSH 子进程提供方。
 
-The dependency patch applies environment overrides to native installation probes. It permits Claude's explicit `--permission-mode` and suppresses OAR's forced permission bypass when that argument is present. The example passes `--permission-mode dontAsk --permission-prompts none`. Codex receives `-c sandbox_mode="workspace-write"`. OAR sets Codex approval policy to `never`. Neither path forwards native approval requests to a DSH interaction UI. Codex startup failure stops app-server and waits for its exit, including a response without a thread id.
+依赖补丁对原生安装探测应用环境覆盖，并允许 Claude 显式使用 `--permission-mode`，并在存在该参数时关闭 OAR 强制的权限绕过。示例传入 `--permission-mode dontAsk --permission-prompts none`。Codex 接收 `-c sandbox_mode="workspace-write"`。OAR 将 Codex 审批策略设为 `never`。两条路径均不将原生审批请求转发到 DSH 交互界面。Codex 启动失败时会停止 app-server 并等待其退出，包括响应中缺少线程 id 的情况。
 
-Only root assistant text contributes to the answer. When OAR supplies message ids, the last nonempty message is selected; otherwise root text is concatenated. Native reasoning, tool events, and transcript history do not enter the parent Session. Native history follows the selected runtime's own persistence behavior. Provider errors retain native causes for local debugging; default logs emit only safe stage and category summaries because native causes can contain credentials. Provider failures throw `OarFailure` with a closed `code`: `OAR_INVALID_TASK` for an empty or non-text task, `OAR_RUNTIME_UNAVAILABLE` for a missing, unsupported, or unprobeable runtime, `OAR_START_FAILED` for session startup, and `OAR_DISPOSE_FAILED` for session disposal; `OAR_TURN_FAILED` and `OAR_ABORT_FAILED` classify turn and interruption failures reported to the observer. Cancellation before the run starts rejects with a `DOMException` named `AbortError`, which the tool registry records as `ABORTED`.
+只有根智能体文本参与答复。当 OAR 提供消息 id 时，选择最后一条非空消息；否则拼接根文本。原生推理、工具事件和转录历史不会进入父 Session。原生历史遵循所选运行时自身的持久化行为。提供方错误保留原生原因供本地调试；默认日志仅输出安全的阶段和类别摘要，因为原生原因可能包含凭据。提供方失败抛出 `OarFailure`，其 `code` 为封闭集合：任务为空或含非文本内容时为 `OAR_INVALID_TASK`，运行时缺失、不受支持或探测失败时为 `OAR_RUNTIME_UNAVAILABLE`，会话启动失败为 `OAR_START_FAILED`，会话释放失败为 `OAR_DISPOSE_FAILED`；`OAR_TURN_FAILED` 和 `OAR_ABORT_FAILED` 用于分类报告给观察者的轮次失败与中断失败。运行开始前取消时以 name 为 `AbortError` 的 `DOMException` 拒绝，工具注册表将其记为 `ABORTED`。
 
 </details>
 
 -----
 
 <a id="further-exploration"></a>
-## Further Exploration
+## 延伸阅读
 
-- [Experimental packages](../README.md) — experimental status and optional delivery.
-- [Subagent service](../../subagent/subagent/README.md) — provider lifecycle and terminal results.
-- [OAR subagent tool](../tool-subagent-oar/README.md) — runtime selection and parent-facing behavior.
-- [Subagent subsystem](../../../docs/subsystems/subagent.md) — parent scheduling and completion notices.
-- [Architecture](../../../docs/architecture.md) — profile layer composition.
+- [实验性包](../README.md) — 实验性状态与可选交付。
+- [子智能体服务](../../subagent/subagent/README.md) — 提供方生命周期和最终结果。
+- [OAR 子智能体工具](../tool-subagent-oar/README.md) — 运行时选择和父智能体可见行为。
+- [子智能体子系统](../../../docs/subsystems/subagent.md) — 父智能体调度和完成通知。
+- [架构](../../../docs/architecture.md) — Profile 层组合。
 
 -----
 
 <a id="model-experience"></a>
-## Model Experience
+## 模型体验
 
-### Child request
+### 子请求
 
-#### What the model sees
+#### 模型看到什么
 
-The selected native runtime receives the text from `prompt` with `cwd` set to the resolved child directory. Its own model, tools, configuration, and history determine the child request; instance configuration supplies any model, effort, arguments, and environment overrides.
+所选原生运行时接收 `prompt` 中的文本，`cwd` 设为解析后的子任务目录。其自身的模型、工具、配置和历史决定子请求；实例配置提供模型、推理强度、参数和环境覆盖。
 
-#### Token effect
+#### Token 影响
 
-The native runtime pays for an independent context and turn. Child reasoning and tool traffic are not added to the parent context.
+原生运行时承担独立上下文和轮次的 token。子智能体推理和工具流量不会添加到父上下文。
 
-#### KV Cache effect
+#### KV Cache 影响
 
-The child request is independent of the parent's cached prefix. Native runtime behavior determines child cache reuse.
+子请求独立于父请求的缓存前缀。原生运行时行为决定子请求的缓存复用。
 
-### Parent results, indirectly
+### 父智能体结果（间接）
 
-#### What the model sees
+#### 模型看到什么
 
-Through the [external subagent tool](../tool-subagent-oar/README.md#model-experience), the parent receives this provider's selected root answer or failure notice. The consumer owns the tool schema and acknowledgement.
+通过[OAR 子智能体工具](../tool-subagent-oar/README.md#model-experience)，父智能体收到此提供方选中的根答复或失败通知。消费者负责工具 schema 和确认消息。
 
-#### Token effect
+#### Token 影响
 
-The terminal notice adds the selected answer or failure detail to the parent context.
+最终通知将选中的答复或失败详情加入父上下文。
 
-#### KV Cache effect
+#### KV Cache 影响
 
-Provider results append through the shared subagent service. The [consumer](../tool-subagent-oar/README.md#model-experience) owns tool-schema changes that affect the parent's cached prefix.
+提供方结果通过共享子智能体服务追加。[消费者](../tool-subagent-oar/README.md#model-experience)负责会影响父请求缓存前缀的工具 schema 变更。
 
-## Known Limitations and Deferred Work
+## 已知限制与待完善事项
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- **Experimental runtime coverage:** only Codex and Claude Code have native e2e coverage. Other registered runtimes can be selected but have not been validated by DSH.
-- **Native setup:** this provider does not install, authenticate, or upgrade native agents. Missing executables and native configuration failures surface when delegation starts.
-- **Unattended permissions:** native permission modes apply without a DSH approval UI. Claude needs a CLI version that supports `--permission-prompts none`; the provider does not expose a tool-restriction feature. OAR records unexpected Codex approval or user-input requests without answering them. If the runtime waits, cancel the task or configure `timeoutMs`.
-- **Startup cancellation:** OAR does not expose immediate cancellation while a session is opening. Cancellation waits for that operation and disposes a late session; an explicitly configured `timeoutMs` starts only after opening succeeds.
-- **Process and history ownership:** OAR handles native processes, and native runtimes can retain transcripts. DSH does not apply its subprocess sandbox or managed descendant cleanup to those processes.
-- **One-shot text:** no continuation, resume, structured output, progress stream, or side-effect rollback is provided. Native changes made before cancellation remain in place.
+- **实验性运行时覆盖：** 只有 Codex 和 Claude Code 有原生 e2e 覆盖。其他已注册运行时可以选择，但尚未由 DSH 验证。
+- **原生配置：** 此提供方不安装、认证或升级原生智能体。缺少可执行文件和原生配置错误会在委派启动时呈现。
+- **无人值守权限：** 原生权限模式生效，但没有 DSH 审批界面。Claude 需要支持 `--permission-prompts none` 的 CLI 版本；此提供方不提供工具限制功能。OAR 会记录意外的 Codex 审批或用户输入请求，但不会回答。如果运行时等待输入，请取消任务或配置 `timeoutMs`。
+- **启动取消：** OAR 不提供会话打开期间的即时取消。取消操作会等待打开完成并释放迟到的会话；显式配置的 `timeoutMs` 仅在成功打开后开始计时。
+- **进程与历史所有权：** OAR 处理原生进程，原生运行时可能保留转录记录。DSH 不对这些进程应用其子进程沙箱或受管理的后代进程清理。
+- **单次文本：** 不提供继续、恢复、结构化输出、进度流或副作用回滚。取消前的原生更改会保留。
 
 <a id="dev-note"></a>
-### Dev Note
+### 开发备注
 
 <details>
-<summary>Working context for maintainers — click to expand</summary>
+<summary>维护者工作上下文 — 点击展开</summary>
 
-None.
+无。
 
 </details>

@@ -1,28 +1,27 @@
 ---
 kind: upgrade-guide
-description: "The `create_worktree` model tool is removed; `enter_worktree` creates a worktree or enters an existing one of the same name."
+description: "模型工具 `create_worktree` 被移除；`enter_worktree` 创建工作树，或进入同名的已有工作树。"
 ---
-# `enter_worktree` replaces `create_worktree`
+# `enter_worktree` 取代 `create_worktree`
 
-English | [中文](guide.zh.md)
 
-## Change
+## 变更
 
-The experimental package `@deepseek-ai/dsh-experimental-tool-worktree` no longer registers the model tool `create_worktree`. Its replacement `enter_worktree({ name?, from? })` moves the Session into a worktree in the pool of the checkout it is in, `.agents/worktrees/` by default:
+实验性包 `@deepseek-ai/dsh-experimental-tool-worktree` 不再注册模型工具 `create_worktree`。取代它的 `enter_worktree({ name?, from? })` 把 Session 移入它所在检出的工作树池（默认 `.agents/worktrees/`）中的工作树：
 
-- When the pool holds a registered worktree named `name`, the call enters it and changes neither Git state nor files. `create_worktree` failed for an existing name.
-- Otherwise the call creates a new branch and checkout from `from`, HEAD by default, and enters it, as `create_worktree` did. Omitting `name` creates one with a generated name.
-- `from` asks for a new worktree: with a name that is taken, the call fails with `WORKTREE_ALREADY_EXISTS`.
+- 池中已有名为 `name` 的已登记工作树时，调用进入该工作树，不改变 Git 状态和文件。`create_worktree` 在名称已存在时失败。
+- 否则调用从 `from`（默认 HEAD）创建新的分支与检出目录并进入，与 `create_worktree` 相同。省略 `name` 时用生成的名称新建。
+- `from` 表示要新建工作树：名称已被占用时，调用以 `WORKTREE_ALREADY_EXISTS` 失败。
 
-The result adds `created`, true for a new worktree. A result for an existing worktree has no `baseCommit`, and no `branch` when its HEAD is detached. `exit_worktree` leaves either kind and returns the Session to the checkout it came from.
+结果新增 `created`，新建工作树时为 true。进入已有工作树的结果没有 `baseCommit`，其 HEAD 分离时也没有 `branch`。`exit_worktree` 可以离开这两种工作树，把 Session 送回它来自的检出。
 
-`ctx.worktrees.create` keeps its behavior; the new `ctx.worktrees.enter(agent, { name })` enters an existing worktree.
+`ctx.worktrees.create` 的行为不变；新增的 `ctx.worktrees.enter(agent, { name })` 进入已有的工作树。
 
-Who observes it: prompts, skills, and evaluation sets that name `create_worktree`; PTC programs that call `tools.create_worktree`; Host code that reads the tool result. A stored Session keeps its recorded `create_worktree` calls as history, and a new call returns `unknown tool "create_worktree"`.
+受影响的对象：提到 `create_worktree` 的提示词、技能与评测集；调用 `tools.create_worktree` 的 PTC 程序；读取工具结果的 Host 代码。已存储的 Session 中记录的 `create_worktree` 调用仍是历史，新的调用返回 `unknown tool "create_worktree"`。
 
-## Migration
+## 迁移
 
-1. Replace `create_worktree` with `enter_worktree` in prompts, skills, scripted model turns, and PTC programs. The parameters `name` and `from` keep their meaning.
-2. Where a task needs a fresh worktree and the name may be taken, pass `from` or omit `name`, so an existing worktree is not entered silently. Otherwise read `created` in the result.
-3. Where code reads the tool result, treat `baseCommit` and `branch` as optional.
-4. Confirm: with the worktree bundle enabled, the tool list of a first request contains `enter_worktree` and `exit_worktree` and no `create_worktree`.
+1. 在提示词、技能、脚本化的模型轮次和 PTC 程序中，把 `create_worktree` 替换为 `enter_worktree`。参数 `name` 与 `from` 的含义不变。
+2. 任务需要全新的工作树而名称可能已被占用时，传入 `from` 或省略 `name`，避免无提示地进入已有的工作树。其他情况读取结果中的 `created`。
+3. 读取工具结果的代码要把 `baseCommit` 与 `branch` 当作可选。
+4. 确认：启用工作树组合包后，首个请求的工具列表中有 `enter_worktree` 与 `exit_worktree`，没有 `create_worktree`。

@@ -1,24 +1,23 @@
-# Right Sidebar drag browser benchmark
+# 右侧栏拖动浏览器基准
 
-English | [中文](README.zh.md)
 
-The required Chromium case in [rightbar-drag.bench.ts](rightbar-drag.bench.ts) drags the right Sidebar's resize handle beside a synthetic 120-turn Session whose older pages are all loaded, and counts restyled elements and layouts during the drag. The shipped Web scaffold owns the isolated home, persistence, and loopback listener; Chromium loads the built Web artifacts.
+[rightbar-drag.bench.ts](rightbar-drag.bench.ts) 中的必需 Chromium 用例在一个已加载全部更早分页的 120 轮合成会话旁拖动右侧栏的宽度拖拽条，并统计拖动期间重算样式的元素数和布局次数。随产品发布的 Web 测试脚手架提供隔离的 home、持久化和回环监听；Chromium 加载已构建的 Web 产物。
 
-## Run
+## 运行
 
-`pnpm run test:bench` builds libraries, workers, and Web artifacts before running the serial benchmark inventory. With artifacts already built, select this directory through `pnpm exec vitest run --config vitest.bench.config.ts benchmarks/rightbar-drag-browser`. A shell that exports `NODE_USE_ENV_PROXY` unsets it first, as the [test proxy setup](../../scripts/test-proxy-environment.ts) requires.
+`pnpm run test:bench` 先构建库、worker 和 Web 产物，再运行串行基准清单。产物已构建时，可通过 `pnpm exec vitest run --config vitest.bench.config.ts benchmarks/rightbar-drag-browser` 只运行本目录。导出了 `NODE_USE_ENV_PROXY` 的 shell 需要先取消它，这是[测试代理设置](../../scripts/test-proxy-environment.ts)的要求。
 
-## Measurements
+## 测量
 
-Each Chromium trace spans one trusted drag through two animation frames after release. The benchmark uses two fresh browser processes and scaffold worlds, with the Session panel hidden.
+每次 Chromium 追踪覆盖一次真实鼠标拖动，直到松开后的两个动画帧。基准使用两个全新的浏览器进程和脚手架环境，均隐藏会话面板。
 
-- **Changing column:** Each sample widens the right Sidebar by 40 steps of 8px and drags it back in a 1680×1000 viewport. The rendered transcript column must narrow as the Sidebar widens and widen on return; both endpoints must be below the 680px content-width floor.
-- **Fixed column:** The first sample also opens the same 120 turns in a separate page with fresh storage, a 2560×1000 viewport and a saved 720px content width. After the opening slide settles, the visible Sidebar must reach each of 40 steps of 2px, from 1152px to 1232px and back. Every delivered transcript column width must be 720px. The Session panel's reserve-room value at its dock probe must switch from 1px to 0px and back.
+- **列宽变化：** 每个样本都在 1680×1000 视口中把右侧栏加宽 40 步（每步 8px），再拖回。实际渲染的正文列必须随侧栏加宽而变窄、随侧栏缩窄而变宽；起止列宽都必须低于 680px 的正文宽度下限。
+- **列宽固定：** 第一个样本还在单独页面中打开相同的 120 轮记录；该页面使用独立存储，视口为 2560×1000，预存的正文宽度为 720px。侧栏展开动画结束后，从 1152px 到 1232px 再拖回，每个方向 40 步，每步 2px，可见侧栏必须逐步到达目标宽度。每次观察到的正文列宽都必须是 720px。会话面板的停靠探针上，标记预留空间是否足够的值必须从 1px 变为 0px，再变回 1px。
 
-- **Restyles:** Sum the elements reported by each style recalculation and divide by the page's element count. For the changing column, the upper median per direction must not exceed 1 (one page's worth). For the fixed column, each direction must not exceed 0.10.
-- **Individual style passes:** Every sample prints `restylePassesByElementCount`: a bucket such as `"3": 40` means 40 complete Chromium `UpdateLayoutTree` events each reported three restyled elements. These are element visits, not distinct DOM nodes across a drag or invalidation reasons. `peakStyledElements` is the largest count in one event; `peakCountPassMs` is the duration of that event (the longer duration wins a tie). Each fixed-column direction must keep every pass at or below 512 elements, even if the cumulative ratio passes.
-- **Layouts:** Each changing-column drag must produce at least one `Layout` event. `layoutCount` includes them all; `scriptNestedLayoutCount` counts each layout fully enclosed by a script event on the same process and thread, including animation frame callbacks. This subset must not exceed 20 per drag (half the mouse steps). Nesting is a proxy for synchronous layout, not evidence that every nested layout is unnecessary; browser reflow outside script does not consume the budget.
+- **样式重算：** 各次样式重算报告的元素数之和除以页面元素数。列宽变化时，每个方向的上中位数不得超过 1（即一整个页面的元素数）。列宽固定时，每个方向的比值不得超过 0.10。
+- **单次样式重算：** 每个样本都输出 `restylePassesByElementCount`。例如 `"3": 40` 表示 Chromium 有 40 个完整的 `UpdateLayoutTree` 事件各自重算了 3 个元素。这不是整段拖动去重后的 DOM 节点数，也不是失效原因条数。`peakStyledElements` 是单个事件的最大元素数；`peakCountPassMs` 是该事件的耗时（元素数并列时取较长者）。正文固定时，加宽和缩窄的每次重算都不得超过 512 个元素，即使累计比值合格也一样。
+- **布局：** 列宽变化时，每次拖动必须产生至少一个 `Layout` 事件。`layoutCount` 统计所有布局；`scriptNestedLayoutCount` 只统计起止时间均落在同一进程、同一线程的脚本事件内的布局，每次布局只计一次，动画帧回调也算脚本事件。每次拖动此项不得超过 20（鼠标步数的一半）。嵌套关系是判断同步布局的间接指标，并不说明每次嵌套布局都多余；脚本以外的浏览器重排不占用该预算。
 
-The p95 and longest animation-frame gaps (`frameP95Ms`, `maxFrameGapMs`) span the gesture through the two frames after release, excluding trace startup and decoding. Frame gaps and style and layout durations are diagnostics only; the work-count budgets do not scale with CPU speed.
+帧间隔的 p95 和最大值（`frameP95Ms`、`maxFrameGapMs`）覆盖手势至松开后两个动画帧，不包含追踪启动和解析。帧间隔、样式重算耗时和布局耗时仅作诊断；工作量预算不随 CPU 速度缩放。
 
-The fixture contains mixed-language prose, lists, 12 code fences, 8 tables, reasoning, and 24 tool results. No model, tool, external network, recorded Session, or private Harness home supplies its content. The [decision record](../../.agents/notes/implemented/testing/2026-11-20-rightbar-drag-restyle-budget.md) owns the workload choice, calibration, alternatives, and exclusions.
+夹具包含中英混排的正文、列表、12 个代码块、8 个表格、推理内容和 24 个工具结果。内容不来自任何模型、工具、外部网络、录制会话或私有 Harness home。[决策记录](../../.agents/notes/implemented/testing/2026-11-20-rightbar-drag-restyle-budget.md)负责说明负载选择、校准、备选方案和排除项。

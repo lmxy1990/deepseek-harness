@@ -1,22 +1,21 @@
 ---
 kind: upgrade-guide
-description: "The shipped composition no longer fixes a search provider, so web search in a conversation on a DeepSeek model runs legacy Messages search instead of the DeepSeek Search API."
+description: "交付的组合不再固定搜索提供方，因此使用 DeepSeek 模型的会话中，网页搜索改用旧版 Messages 搜索而不是 DeepSeek Search API。"
 ---
 
-# Search on DeepSeek models defaults to legacy Messages search
+# DeepSeek 模型上的搜索默认使用旧版 Messages 搜索
 
-English | [中文](guide.zh.md)
 
-## Change
+## 变更
 
-Previously, the shared base composition set `web.searchProvider` to `deepseek-search-api`, so every search was one DeepSeek Search API request. Now the base sets no `searchProvider`, and `dsh-web` selects per model provider route. A search made for a model request on the `deepseek-official` or `deepseek-account` route runs the `deepseek-official` search provider: an auxiliary Messages request to `web-search-deepseek`'s endpoint, which has no per-search charge and is billed as model tokens, and which appends a `web/deepseek-search-llm-request` event to the Session log. A search on any other route, or outside a model request, still runs `deepseek-search-api`.
+过去，共享的基础组合把 `web.searchProvider` 设为 `deepseek-search-api`，因此每次搜索都是一次 DeepSeek Search API 请求。现在基础组合不设置 `searchProvider`，由 `dsh-web` 按模型提供方路由选择。为 `deepseek-official` 或 `deepseek-account` 路由上的模型请求发起的搜索使用 `deepseek-official` 搜索提供方：它向 `web-search-deepseek` 的端点发送一次辅助 Messages 请求，不按次收费，按模型 token 计费，并向会话日志追加一个 `web/deepseek-search-llm-request` 事件。其他路由上的搜索，以及不服务于模型请求的搜索，仍使用 `deepseek-search-api`。
 
-The Messages search endpoint does not follow the model provider's base URL: it is `web-search-deepseek.baseURL`, else `$DEEPSEEK_SEARCH_BASE_URL`, else `https://api.deepseek.com/anthropic/v1`, and outside an account conversation it receives the key under `web-search-deepseek.apiKeyEnv` (`DEEPSEEK_API_KEY` by default). A deployment whose DeepSeek model provider points at a gateway therefore sends that key to the official endpoint and its searches fail until step 2 or 3 is applied.
+Messages 搜索的端点不跟随模型提供方的基础地址：它是 `web-search-deepseek.baseURL`，其次是 `$DEEPSEEK_SEARCH_BASE_URL`，再次是 `https://api.deepseek.com/anthropic/v1`；在账号会话之外，它收到的是 `web-search-deepseek.apiKeyEnv`（默认 `DEEPSEEK_API_KEY`）下的密钥。因此，DeepSeek 模型提供方指向网关的部署会把该密钥发往官方端点，搜索会失败，直到执行第 2 步或第 3 步。
 
-The Web search provider menu on the Web search and fetch settings page gains **Automatic**, which is the selection when none is stored. A composition or profile that sets `web.searchProvider` itself, and `DSH_WEB_SEARCH_PROVIDER`, see no change. Fetch still defaults to `http`.
+「网页搜索与获取」设置页的「网页搜索提供方」菜单新增**自动选择**，没有已存选择时即选中它。自行设置了 `web.searchProvider` 的组合或 profile，以及 `DSH_WEB_SEARCH_PROVIDER`，不受影响。Fetch 仍默认为 `http`。
 
-## Migration
+## 迁移
 
-1. To accept the new default, change nothing. Confirm: the Web search provider menu shows Automatic, and a search in a conversation on a DeepSeek model appends a `web/deepseek-search-llm-request` event.
-2. To keep the DeepSeek Search API for every model, select DeepSeek Search API in that menu and save, or set `searchProvider: deepseek-search-api` beside `fetchProvider: http` in the `config` of the `@deepseek-ai/dsh-web` row. Confirm: the menu shows DeepSeek Search API, and a search appends no `web/deepseek-search-llm-request` event.
-3. To use Messages search through a gateway, select DeepSeek server-side search in that menu and save the gateway's Anthropic-compatible base, which ends before `/messages`, as its Base URL, or set `web-search-deepseek.baseURL`; then select Automatic again if other models should keep the Search API. Confirm: a search on a DeepSeek model returns results, and its `web/deepseek-search-llm-request` event names the gateway endpoint.
+1. 接受新的默认值时无需修改。确认：「网页搜索提供方」菜单显示「自动选择」，且使用 DeepSeek 模型的会话中的搜索会追加一个 `web/deepseek-search-llm-request` 事件。
+2. 要让所有模型继续使用 DeepSeek Search API，在该菜单中选择 DeepSeek Search API 并保存，或在 `@deepseek-ai/dsh-web` 条目的 `config` 中把 `searchProvider: deepseek-search-api` 与 `fetchProvider: http` 一起设置。确认：菜单显示 DeepSeek Search API，且搜索不再追加 `web/deepseek-search-llm-request` 事件。
+3. 要通过网关使用 Messages 搜索，在该菜单中选择 DeepSeek 服务端搜索，把网关的 Anthropic 兼容基础地址（到 `/messages` 之前为止）作为其 Base URL 保存，或设置 `web-search-deepseek.baseURL`；如果其他模型应继续使用 Search API，再重新选择「自动选择」。确认：DeepSeek 模型上的搜索返回结果，且其 `web/deepseek-search-llm-request` 事件指向网关端点。

@@ -1,31 +1,30 @@
 ---
-description: "Contribute one execution environment reached through OpenSSH with strict host-key checking."
+description: "通过严格检查主机密钥的 OpenSSH 连接贡献一个执行环境。"
 kind: "package-reference"
 ---
 
 # @deepseek-ai/dsh-environment-ssh
 
-English | [中文](README.zh.md)
 
-## Summary
+## 概述
 
-Run environment functions on a machine reachable through OpenSSH. This provider contributes one stable handle and display name to the environment registry, using your SSH configuration for users, keys, proxies and jump hosts. It installs a missing execution daemon and replaces one that predates a capability this release requires; each new connection starts a fresh process, while a live connection reuses that process. Unknown host keys require a pinned fingerprint or human confirmation; changed keys fail. The package is experimental and is composed explicitly.
+在可通过 OpenSSH 访问的机器上运行环境函数。本提供方向环境注册表贡献一个稳定的句柄和展示名称，并使用你的 SSH 配置确定用户、密钥、代理和跳板主机。执行守护进程缺失时提供方会安装，早于本版本所需能力时提供方会替换；每个新连接启动全新进程，活跃连接则复用该进程。未知主机密钥需要固定指纹或人工确认；密钥变化时连接失败。本包属于实验性能力，需要显式组合。
 
-## Table of Contents
+## 目录
 
-- [Use this package](#use-this-package)
-- [Understand the implementation](#understand-the-implementation)
-- [Further Exploration](#further-exploration)
-- [Model Experience](#model-experience)
-- [Known Limitations and Deferred Work](#known-limitations-and-deferred-work)
-- [Dev Note](#dev-note)
+- [使用本包](#use-this-package)
+- [了解实现](#understand-the-implementation)
+- [延伸阅读](#further-exploration)
+- [模型体验](#model-experience)
+- [已知限制与后续工作](#known-limitations-and-deferred-work)
+- [开发备注](#dev-note)
 
 -----
 
 <a id="use-this-package"></a>
-## Use this package
+## 使用本包
 
-Install `ssh` and `ssh-keygen` locally. The destination needs an SSH server, a POSIX shell and Node `^24.22.3 || >=26.13.1`. Mount this provider beside the registry. Connections and daemon bootstrap start on first execution. By default, remote Node resolves `os.homedir()` and stores the daemon at `~/.cache/dsh/environment/daemon-<protocol major>.js` for the SSH user, so releases of different protocol majors share one destination; this release speaks protocol 1.0 and uses `daemon-1.js`. Set `daemonPath` to an absolute remote path to override this location.
+在本地安装 `ssh` 和 `ssh-keygen`。目标机器需要 SSH 服务端、POSIX shell 和 Node `^24.22.3 || >=26.13.1`。与注册表一起挂载本提供方。首次执行时建立连接并准备守护进程。默认情况下，远程 Node 通过 `os.homedir()` 确定 SSH 用户的主目录，并将守护进程保存到 `~/.cache/dsh/environment/daemon-<协议 major>.js`，因此协议 major 不同的发布可以共用一个目标机器；本版本使用协议 1.0，对应 `daemon-1.js`。可将 `daemonPath` 设为远程绝对路径以覆盖此位置。
 
 ```yaml
 - name: '@deepseek-ai/dsh-environment'
@@ -36,112 +35,112 @@ Install `ssh` and `ssh-keygen` locally. The destination needs an SSH server, a P
     host: build-box
 ```
 
-| Field | Default | Meaning |
+| 字段 | 默认值 | 含义 |
 |---|---|---|
-| `handle` | `ssh-` followed by `host` | Opaque stable registry identifier |
-| `displayName` | `host` | User-facing label; it may repeat |
-| `host` | required | OpenSSH destination or alias |
-| `daemonPath` | Remote `~/.cache/dsh/environment/daemon-<protocol major>.js` | Optional absolute destination path; a missing daemon, and one that predates a required capability, is installed automatically |
-| `node` | `node` | Node executable on the destination |
-| `configFile` | OpenSSH search | Configuration passed with `-F` to every SSH operation |
-| `hostKeys` | `[]` | Verified `SHA256:` fingerprints accepted for unknown hosts |
-| `knownHostsFile` | `$DSH_HOME/state/environment-ssh/known_hosts` | File receiving explicitly trusted keys |
-| `ssh`, `sshKeygen` | `ssh`, `ssh-keygen` | Executable argv prefixes without options |
-| `killGraceMs` | 2000 | Grace before forcibly terminating SSH processes |
-| `maxOutputBytes` | 64 KiB | Retained helper output and SSH stderr |
-| `npmRegistry` | `https://registry.npmjs.org` | npm registry base URL of the ripgrep tarball, for the destination and this host |
-| `downloadTimeoutMs` | 10000 | Time one ripgrep tarball download may take |
-| `downloadStallTimeoutMs` | 5000 | Time one ripgrep tarball download may go without receiving bytes |
-| `ripgrepInstallTimeoutMs` | 20000 | Time the whole ripgrep installation may take, below the registry's `connectTimeoutMs` |
+| `handle` | `ssh-` 后接 `host` | 注册表中不透明且稳定的标识符 |
+| `displayName` | `host` | 面向用户的展示名称，允许重复 |
+| `host` | 必填 | OpenSSH 目标或别名 |
+| `daemonPath` | 远程 `~/.cache/dsh/environment/daemon-<协议 major>.js` | 可选的绝对目标路径；守护进程缺失或早于所需能力时自动安装 |
+| `node` | `node` | 目标机器上的 Node 可执行文件 |
+| `configFile` | OpenSSH 搜索规则 | 通过 `-F` 传给每次 SSH 操作的配置文件 |
+| `hostKeys` | `[]` | 对未知主机接受的已核实 `SHA256:` 指纹 |
+| `knownHostsFile` | `$DSH_HOME/state/environment-ssh/known_hosts` | 写入显式信任密钥的文件 |
+| `ssh`, `sshKeygen` | `ssh`, `ssh-keygen` | 不含选项的可执行文件 argv 前缀 |
+| `killGraceMs` | 2000 | 强制终止 SSH 进程前的宽限时间 |
+| `maxOutputBytes` | 64 KiB | 保留的 helper 输出和 SSH stderr |
+| `npmRegistry` | `https://registry.npmjs.org` | 目标机器与本宿主下载 ripgrep tarball 所用的 npm 注册表基础 URL |
+| `downloadTimeoutMs` | 10000 | 一次 ripgrep tarball 下载允许的总时长 |
+| `downloadStallTimeoutMs` | 5000 | 一次 ripgrep tarball 下载允许连续收不到字节的时长 |
+| `ripgrepInstallTimeoutMs` | 20000 | 整个 ripgrep 安装允许的时长，须小于注册表的 `connectTimeoutMs` |
 
-The [configuration catalog](../../../docs/config-catalog.md#deepseek-aidsh-environment-ssh) owns the exhaustive field reference. Set a distinct handle when separate registrations would otherwise collide. Display names never select an environment.
+[配置目录](../../../docs/config-catalog.md#deepseek-aidsh-environment-ssh)提供完整字段参考。不同注册项可能冲突时，应设置不同的 handle。展示名称不用于选择环境。
 
-### Host keys
+### 主机密钥
 
-Each open reads effective destination settings with `ssh -G`. Existing keys in the configured known-hosts files are checked with `StrictHostKeyChecking=yes`. A changed key is never re-trusted automatically.
+每次打开连接时，都通过 `ssh -G` 读取目标的有效设置。配置的 known-hosts 文件中已有的密钥通过 `StrictHostKeyChecking=yes` 检查。变化的密钥不会被自动重新信任。
 
-For an unknown host, OpenSSH fetches the offered key through the user's configured proxy or jump host, records it in a temporary file under `accept-new`, and stops before authenticating. The provider accepts it only when its fingerprint is pinned in `hostKeys`, or the run's `confirm` callback obtains agreement after the person verifies the fingerprints on the destination. The question carries the host name, the port and each key's type and fingerprint for a client to render, and `detail`, the same facts as English text. Accepted keys are appended to `knownHostsFile`; the user's own known-hosts files are unchanged. Otherwise `SshHostKeyUntrustedError` reports `ENVIRONMENT_SSH_HOST_KEY_UNTRUSTED` and the fingerprints to verify.
+对于未知主机，OpenSSH 通过用户配置的代理或跳板主机获取对端提供的密钥，在 `accept-new` 下将其记录到临时文件，并在认证前停止。只有当指纹固定在 `hostKeys` 中，或运行的 `confirm` 回调在用户于目标机器上核对指纹后取得同意时，提供方才接受该密钥。确认问题包含供客户端渲染的主机名、端口以及每个密钥的类型和指纹，还包含 `detail`，即相同信息的英文文本。接受的密钥追加到 `knownHostsFile`，用户自己的 known-hosts 文件保持不变。否则，`SshHostKeyUntrustedError` 会报告 `ENVIRONMENT_SSH_HOST_KEY_UNTRUSTED` 和待核对的指纹。
 
-### Daemon bootstrap
+### 守护进程准备
 
-After host trust is established, the provider checks that the configured `node` executable exists, meets the supported version range and provides the required Node built-in modules. It resolves the standalone bundle through the installed `@deepseek-ai/dsh-environment/daemon.js` export. A daemon file's first line carries its package version, protocol `{ major, minor }`, capability names and the Node engine range; the provider validates that line and the complete file's SHA-256 digest without executing anything.
+建立主机信任后，提供方检查配置的 `node` 可执行文件是否存在、是否满足受支持的版本范围，以及是否提供所需的 Node 内置模块。提供方通过已安装的 `@deepseek-ai/dsh-environment/daemon.js` 导出解析独立打包文件。守护进程文件的首行包含包版本、协议 `{ major, minor }`、能力名称列表和 Node 引擎范围；提供方在不执行任何内容的前提下校验该行与整个文件的 SHA-256 摘要。
 
-An installed daemon is reused, without rewriting it, when its protocol major equals the bundle's and its capabilities cover every capability the bundle requires, whatever its release. A different patch version, a newer minor and an identical release stay untouched, so one destination serves Harness releases of the same major and a rolled-back Harness keeps working. A same-release file with different bytes is replaced, because the local build differs. A daemon that lacks a required capability is replaced when it comes from an older release.
+当已有守护进程的协议 major 与打包文件相同，且其能力覆盖打包文件要求的全部能力时，提供方直接复用该文件而不重写，无论它来自哪个发布版本。patch 版本不同、minor 更新以及版本完全相同的文件都保持原样，因此同一目标机器可服务同一 major 的多个 Harness 发布，回退后的 Harness 也能继续工作。版本相同但字节不同的文件会被替换，因为本地构建不同。缺少所需能力的守护进程只有在来自更早的发布版本时才会被替换。
 
-If the daemon is absent, or an older one must be replaced, the provider sends the bundle over SSH stdin to remote Node. Node validates the upload digest in a private random temporary file and acquires a directory lock before publication. It rechecks the destination, creates an absent target with an exclusive hard link, or atomically replaces the file it inspected. A changed destination must match the requested bundle or installation fails. A busy lock reports an error and requires retry after the other installer finishes. Bootstrap requires no `scp`, SFTP, `cat` or `mv`.
+如果守护进程不存在，或需要替换较早的守护进程，提供方会通过 SSH stdin 将打包文件发送给远程 Node。Node 在私有的随机临时文件中校验上传内容的摘要，并在发布前取得目录锁。随后重新检查目标，通过排他硬链接创建尚不存在的文件，或原子替换它检查过的文件。目标若已变化，必须与请求的打包文件完全匹配，否则安装失败。锁被占用时会报告错误，需在另一安装进程结束后重试。准备过程不需要 `scp`、SFTP、`cat` 或 `mv`。
 
-If the remote installer is killed, a private random `<daemonPath>.upload-*` file or `<daemonPath>.install-lock` directory may remain. The installer never publishes a partially written daemon at the final path. Inspect leftovers and remove them manually only when no installer is using them.
+如果远程安装进程被强制终止，可能遗留私有的随机 `<daemonPath>.upload-*` 文件或 `<daemonPath>.install-lock` 目录。安装进程绝不会在最终路径发布尚未写完的守护进程。检查遗留文件和目录，并且只在没有安装进程使用它们时手动移除。
 
-The provider never replaces a daemon of another protocol major, nor a newer daemon that lacks a required capability. It reports `ENVIRONMENT_DAEMON_UPGRADE_REQUIRED` naming both versions and protocols, the missing capabilities, the absolute daemon path and the side to upgrade, then stops opening connections for that environment until the provider reloads; later runs fail with the same report instead of repeating the SSH round trips. Neither case downgrades a file, and no connection mixes protocols. A daemon whose banner names a single-integer protocol, such as the protocol 3 daemon that release 0.2.3-alpha.3 installs at `~/.cache/dsh/environment/daemon.js`, is refused the same way, naming its version and protocol; the default path never names such a file, so only a `daemonPath` shared with that release reaches it. A file that is not a regular file, a symlink, an unreadable or unrecognized banner, or a version that cannot be ordered against the bundle fails with `ENVIRONMENT_SSH_DAEMON_INCOMPATIBLE` and is left unchanged. `SshEnvironmentError` also reports `ENVIRONMENT_SSH_NODE_NOT_FOUND`, `ENVIRONMENT_SSH_NODE_UNSUPPORTED`, `ENVIRONMENT_SSH_DEPENDENCY_MISSING` or `ENVIRONMENT_SSH_BOOTSTRAP_FAILED`, with the missing prerequisite or corrective action.
+提供方绝不会替换其他协议 major 的守护进程，也不会替换缺少所需能力的较新守护进程。它会报告 `ENVIRONMENT_DAEMON_UPGRADE_REQUIRED`，写明双方的版本与协议、缺失的能力、守护进程的绝对路径以及应升级哪一侧；此后在该提供方重新加载之前，不再为该环境打开连接，后续运行直接以同一报告失败，不再重复 SSH 往返。这两种情况都不会降级文件，也不会有连接混用协议。首行写明单一整数协议的守护进程，例如 0.2.3-alpha.3 发布安装在 `~/.cache/dsh/environment/daemon.js` 的协议 3 守护进程，也以同样方式被拒绝，并写明其版本与协议；默认路径从不指向这样的文件，因此只有与该发布共用的 `daemonPath` 才会遇到它。非普通文件、符号链接、无法读取或无法识别的首行，以及无法与打包文件排序的版本，都会触发 `ENVIRONMENT_SSH_DAEMON_INCOMPATIBLE`，文件保持不变。`SshEnvironmentError` 还会报告 `ENVIRONMENT_SSH_NODE_NOT_FOUND`、`ENVIRONMENT_SSH_NODE_UNSUPPORTED`、`ENVIRONMENT_SSH_DEPENDENCY_MISSING` 或 `ENVIRONMENT_SSH_BOOTSTRAP_FAILED`，并说明缺少的前置条件或修正方法。
 
 ### ripgrep
 
-The `glob` and `grep` tools run ripgrep on the destination. Once the daemon is in place, the provider installs ripgrep from the `@vscode/ripgrep` release that local search runs, beside the daemon at `rg-<version>-<platform>-<arch>`, where the platform and architecture are those of the destination's Node, and starts the daemon with `--ripgrep` naming that file. The source pins, for every Linux and macOS package of that release, the version, the tarball integrity and the SHA-256 digest of its `package/bin/rg`. A regular file at that path whose digest matches is reused, so later connections download nothing; a file with another digest is replaced.
+`glob` 和 `grep` 工具在目标机器上运行 ripgrep。守护进程就绪后，提供方从本地搜索所用的 `@vscode/ripgrep` 发布版本安装 ripgrep，放在守护进程旁的 `rg-<版本>-<平台>-<架构>`，其中平台和架构取自目标机器的 Node，并以指向该文件的 `--ripgrep` 启动守护进程。源码为该发布版本中每个 Linux 与 macOS 包固定版本、tarball 完整性值以及其 `package/bin/rg` 的 SHA-256 摘要。该路径上摘要相符的普通文件会被复用，因此后续连接不再下载；摘要不同的文件会被替换。
 
-Otherwise, when the daemon's directory admits a new file, remote Node downloads `<npmRegistry>/@vscode/ripgrep-<platform>-<arch>/-/ripgrep-<platform>-<arch>-<version>.tgz`, refuses a response over 64 MiB, verifies the tarball's `sha512` integrity and the executable's digest, and publishes it atomically: it writes a private `rg-*.upload-*` file, sets mode 0755 and renames it into place, so a symlink at the path is replaced, never followed. A download fails when it does not finish within `downloadTimeoutMs` or receives nothing for `downloadStallTimeoutMs`. When the destination's download fails, this host downloads and verifies the same tarball and uploads the executable over SSH stdin, and remote Node checks it against the pinned digest before publishing it. A killed installer can leave a private `rg-*.upload-*` file beside the daemon. The whole installation runs while the environment connects and ends after `ripgrepInstallTimeoutMs`, which stays below the registry's `connectTimeoutMs`.
+否则，在守护进程目录允许新建文件时，远程 Node 下载 `<npmRegistry>/@vscode/ripgrep-<平台>-<架构>/-/ripgrep-<平台>-<架构>-<版本>.tgz`，拒绝超过 64 MiB 的响应，校验 tarball 的 `sha512` 完整性值和可执行文件的摘要，再原子发布：先写入私有的 `rg-*.upload-*` 文件，设为 0755 权限后重命名到位，因此该路径上的符号链接会被替换，绝不会被跟随。下载在 `downloadTimeoutMs` 内未完成，或连续 `downloadStallTimeoutMs` 未收到任何数据时失败。目标机器下载失败时，本宿主下载并校验同一 tarball，再通过 SSH stdin 上传可执行文件，远程 Node 在发布前按固定的摘要校验它。被强制终止的安装进程可能在守护进程旁遗留私有的 `rg-*.upload-*` 文件。整个安装在环境连接期间进行，并在 `ripgrepInstallTimeoutMs` 后结束，该值须小于注册表的 `connectTimeoutMs`。
 
-When both downloads fail, the installation outlasts its budget, the daemon's directory admits no new file, or the release has no build for the destination's platform and architecture, the daemon starts without `--ripgrep`: the provider logs a warning naming the cause, and `glob` and `grep` fail there with `SEARCH_FAILED`. The provider remembers that outcome, so later connections start the daemon without ripgrep and download nothing until the provider reloads.
+两次下载都失败、安装超出时限、守护进程目录不允许新建文件，或该发布版本没有目标机器平台与架构的构建时，守护进程不带 `--ripgrep` 启动：提供方记录一条写明原因的警告，`glob` 和 `grep` 在该环境中以 `SEARCH_FAILED` 失败。提供方会记住这一结果，因此在提供方重新加载之前，后续连接都不带 ripgrep 启动守护进程，也不再下载。
 
-### Independent environments
+### 独立环境
 
-Each new channel starts its own remote daemon process, including channels to the same destination. The registry reuses a live channel for the same registration. Handles identify registry entries and do not select remote resident instances. Removing the provider removes its registry contribution and closes its channel.
+每个新通道启动各自的远程守护进程，即使目标机器相同也是如此。注册表为同一注册项复用活跃通道。句柄标识注册项，不选择远程常驻实例。移除提供方会撤销其注册表贡献并关闭通道。
 
 -----
 
 <a id="understand-the-implementation"></a>
-## Understand the implementation
+## 了解实现
 
 <details>
-<summary>Implementation internals — click to expand</summary>
+<summary>实现细节——点击展开</summary>
 
-The provider contributes metadata and a transport; it implements no function-execution protocol. After trust checks and daemon bootstrap, SSH launches the bundled daemon in module mode with `serve --stdio`, and `--ripgrep` when ripgrep is installed, on the destination. The registry authenticates that channel before running functions over its common peer. The transport owns the SSH process and closes it when the registry releases the channel. Standard input and output carry frames; exit status and retained stderr explain connection termination. SSH config discovery composes this same plugin for each selected alias.
+提供方贡献元数据和传输实现，不实现函数执行协议。完成信任检查并准备好守护进程后，SSH 在目标机器上以模块模式启动打包后的守护进程，并传入 `serve --stdio`，已安装 ripgrep 时还传入 `--ripgrep`。注册表认证该通道后，才通过通用请求通信端运行函数。传输实现管理 SSH 进程，并在注册表释放通道时关闭该进程。标准输入和输出传送帧；退出状态和保留的 stderr 说明连接终止的原因。SSH 配置发现为每个选中的别名组合这个相同的插件。
 
-| File | Owns |
+| 文件 | 职责 |
 |---|---|
-| [`src/index.ts`](src/index.ts) | Configuration, registry contribution, trust decisions and SSH connection |
-| [`src/bootstrap.ts`](src/bootstrap.ts) | Remote prerequisites, daemon protocol and capability reconciliation, and atomic installation of the daemon and ripgrep |
-| [`src/ripgrep.ts`](src/ripgrep.ts) | Pinned ripgrep release, and the tarball download, verification and extraction the destination and this host share |
-| [`src/openssh.ts`](src/openssh.ts) | Effective settings, key lookup, fingerprints and POSIX command quoting |
+| [`src/index.ts`](src/index.ts) | 配置、注册表贡献、信任决策和 SSH 连接 |
+| [`src/bootstrap.ts`](src/bootstrap.ts) | 远程前置条件、守护进程协议与能力比对，以及守护进程与 ripgrep 的原子安装 |
+| [`src/ripgrep.ts`](src/ripgrep.ts) | 固定的 ripgrep 发布版本，以及目标机器与本宿主共用的 tarball 下载、校验与解包 |
+| [`src/openssh.ts`](src/openssh.ts) | 有效设置、密钥查找、指纹和 POSIX 命令引用 |
 
 </details>
 
 -----
 
 <a id="further-exploration"></a>
-## Further Exploration
+## 延伸阅读
 
-- [Environment registry](../environment/README.md) — execution and lifecycle semantics.
-- [SSH configuration provider](../environment-ssh-config/README.md) — multiple aliases using this provider.
-- [Local provider](../environment-local/README.md) — managed local execution.
-- [SSH provider family](../../ssh/README.md) — Session-wide filesystem and subprocess services.
+- [环境注册表](../environment/README.md)——执行与生命周期语义。
+- [SSH 配置提供方](../environment-ssh-config/README.md)——通过本提供方使用多个别名。
+- [本地提供方](../environment-local/README.md)——受管理的本地执行。
+- [SSH 提供方系列](../../ssh/README.md)——Session 范围的文件系统与子进程服务。
 
 -----
 
 <a id="model-experience"></a>
-## Model Experience
+## 模型体验
 
-Indirectly, through environment runs made by tools; those tools own schemas and rendered results. This provider adds no prompt section, model tool or Session event.
+通过工具发起的环境运行间接影响模型；schema 和渲染结果由这些工具负责。本提供方不增加提示词段、模型工具或 Session 事件。
 
-#### KV Cache effect
+#### KV 缓存影响
 
-None; this package neither assembles nor sends model requests.
+无；本包既不组装也不发送模型请求。
 
-## Known Limitations and Deferred Work
+## 已知限制与后续工作
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- The provider does not install remote Node. The SSH user needs permission to create the daemon directory and install or replace its file. A daemon of another protocol major, a newer daemon that lacks a required capability, and an unrecognized file require human review; they are never replaced automatically.
-- Each open starts an SSH process and a fresh remote daemon. OpenSSH `ControlMaster` settings govern underlying connection sharing. Closing SSH ends remote functions only once the remote daemon observes its closed input; this provider supplies no remote process supervisor.
-- Remote login output on stdout corrupts the protocol channel.
-- Trust records are managed through `knownHostsFile`; there is no dedicated trust-settings page.
-- The destination's download ignores proxy environment variables, because Node's `fetch` reads them only when started with `NODE_USE_ENV_PROXY`; a destination that reaches the registry only through a proxy installs ripgrep through this host's download.
+- 提供方不安装远程 Node。SSH 用户需要创建守护进程目录以及安装或替换文件的权限。其他协议 major 的守护进程、缺少所需能力的较新守护进程以及无法识别的文件都需要人工检查，绝不会被自动替换。
+- 每次打开连接都会启动一个 SSH 进程和全新的远程守护进程。底层连接共享由 OpenSSH 的 `ControlMaster` 设置决定。关闭 SSH 后，只有当远程守护进程观察到其输入已关闭时，远程函数才会结束；本提供方不提供远程进程监管器。
+- 远程登录向 stdout 输出内容会破坏协议信道。
+- 信任记录通过 `knownHostsFile` 管理，尚无专用的信任设置页面。
+- 目标机器上的下载忽略代理环境变量，因为 Node 的 `fetch` 只有在以 `NODE_USE_ENV_PROXY` 启动时才读取它们；只能经代理访问注册表的目标机器通过本宿主的下载安装 ripgrep。
 
 <a id="dev-note"></a>
-### Dev Note
+### 开发备注
 
 <details>
-<summary>Working context for maintainers — click to expand</summary>
+<summary>维护者的工作上下文——点击展开</summary>
 
-Composition tests replace OpenSSH tools with `tests/fixtures/fake-openssh.ts` while running the real stdio execution daemon. They verify trust decisions, configuration and connection reuse without contacting user hosts.
+组合测试使用 `tests/fixtures/fake-openssh.ts` 替代 OpenSSH 工具，同时运行真实的 stdio 执行守护进程。测试验证信任决策、配置和连接复用，不连接用户主机。
 
 </details>

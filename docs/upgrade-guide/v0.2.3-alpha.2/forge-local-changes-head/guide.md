@@ -1,22 +1,21 @@
 ---
 kind: upgrade-guide
-description: "forgePanel.diffBases and forgePanel.localCommits take a head argument after the Session."
+description: "forgePanel.diffBases 与 forgePanel.localCommits 在 Session 之后新增 head 参数。"
 ---
 
-# The local changes reads of the Forge panel name the branch they show
+# Forge 面板的本地变更读取要指明查看的分支
 
-English | [中文](guide.zh.md)
 
-## Change
+## 变更
 
-The `forgePanel.diffBases` Remote took `(session, query)` and `forgePanel.localCommits` took `(session, base)`. Both now take a `head` right after the Session: `diffBases(session, head, query)` and `localCommits(session, head, base)`. `head` is `string | null`: the full ref of a branch under `refs/heads/` or `refs/remotes/` that the read shows in place of the Session's checked-out branch, or null for the Session's own checkout, which is what both methods read before.
+`forgePanel.diffBases` 这个 Remote 原先的参数是 `(session, query)`，`forgePanel.localCommits` 是 `(session, base)`。现在两者都在 Session 之后多了一个 `head`：`diffBases(session, head, query)` 与 `localCommits(session, head, base)`。`head` 的类型是 `string | null`：它是 `refs/heads/` 或 `refs/remotes/` 下某个分支的完整引用名，读取时用这个分支代替 Session 检出的分支；null 表示 Session 自己的检出，也就是两个方法原先读取的内容。
 
-`ForgeLocalScope`, the argument of `forgePanel.localDiff`, `forgePanel.localText`, and the local source of `forgePanel.changesLens`, gains an optional `head` with the same meaning on each of its four kinds. `ForgeBaseBranch` and `ForgeLocalDiff` gain an optional `worktree`. Two error codes are new: `forgePanel/head-missing` when the branch does not exist, and `forgePanel/no-working-tree` when a scope other than `branch` names a head that no worktree has checked out.
+`ForgeLocalScope` 是 `forgePanel.localDiff`、`forgePanel.localText` 的参数，也是 `forgePanel.changesLens` 的本地来源；它的四种 kind 都新增了含义相同的可选 `head`。`ForgeBaseBranch` 与 `ForgeLocalDiff` 新增可选的 `worktree`。新增两个错误码：分支不存在时为 `forgePanel/head-missing`；`branch` 以外的范围指定了没有 worktree 检出的 `head` 时为 `forgePanel/no-working-tree`。
 
-This affects code outside `@deepseek-ai/dsh-experimental-client-ui-forge` that calls `forgePanel.diffBases` or `forgePanel.localCommits`. Code that only builds `ForgeLocalScope` values or reads `ForgeBaseBranch` and `ForgeLocalDiff` is unaffected, because the new members are optional.
+受影响的是 `@deepseek-ai/dsh-experimental-client-ui-forge` 之外调用 `forgePanel.diffBases` 或 `forgePanel.localCommits` 的代码。只构造 `ForgeLocalScope` 或只读取 `ForgeBaseBranch`、`ForgeLocalDiff` 的代码不受影响，因为新增的成员都是可选的。
 
-## Migration
+## 迁移
 
-1. In every `forgePanel.diffBases` call, pass `null` as the second argument, before the query: `diffBases(session, null, query, signal)`.
-2. In every `forgePanel.localCommits` call, pass `null` as the second argument, before the base: `localCommits(session, null, base, signal)`.
-3. Run your type check; it passes once both calls have the new argument. The reads return what they returned before.
+1. 在每个 `forgePanel.diffBases` 调用中，把 `null` 作为第二个参数，放在查询文字之前：`diffBases(session, null, query, signal)`。
+2. 在每个 `forgePanel.localCommits` 调用中，把 `null` 作为第二个参数，放在基准之前：`localCommits(session, null, base, signal)`。
+3. 运行类型检查；两处调用都带上新参数后即通过。读取结果与原先相同。

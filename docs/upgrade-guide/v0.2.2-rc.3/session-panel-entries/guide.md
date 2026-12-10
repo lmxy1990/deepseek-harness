@@ -1,26 +1,25 @@
 ---
 kind: upgrade-guide
-description: "Background jobs, subagents, and forge change requests move from the Session header and right sidebar into the Session panel, which removes the subagent footer slot and retires the forge tab type."
+description: "后台任务、子智能体与 forge 变更请求从会话标题栏和右侧边栏移入会话面板，子智能体页脚 slot 随之移除，forge 标签页类型退役。"
 ---
 
-# Session header entries move into the Session panel
+# 会话标题栏入口移入会话面板
 
-English | [中文](guide.zh.md)
 
-## Change
+## 变更
 
-The Web and Desktop Session header used to show a background-jobs button, a subagents button whose menu ended with the `conversation.session.header.actions.subagent.footer` slot, and, with the forge bundle, a change requests button that opened the `forge-panel` right-sidebar tab. These entries now live in the [Session panel](../../../../packages/client/ui-session-panel/README.md) that the header toggle opens:
+Web 与 Desktop 的会话标题栏此前显示后台任务按钮、子智能体按钮（其菜单末尾是 `conversation.session.header.actions.subagent.footer` slot），以及启用 forge 套件时打开 `forge-panel` 右侧边栏标签页的变更请求按钮。这些入口现在位于由标题栏开关打开的[会话面板](../../../../packages/client/ui-session-panel/README.md)中：
 
-- [`dsh-client-ui-jobs`](../../../../packages/client/ui-jobs/README.md) and [`dsh-client-ui-subagent`](../../../../packages/client/ui-subagent/README.md) register Background jobs and Subagents sections; the subagent footer slot is removed, and the shared task board that filled it is now its own Shared tasks section.
-- [`dsh-experimental-client-ui-forge`](../../../../packages/experimental/client-ui-forge/README.md) registers a Change requests section, checkout and local changes rows in the Environment section, and an attention mark on the toggle. It no longer registers the `forge-panel` tab type, its tab title, or a `conversation.session.header.utilities` entry; the changes view keeps its `forge-changes` tab type.
-- In the forge changes extension API, `ctx.forgeChanges.kinds` keeps only `changes`, because `panel` named the retired tab type; the `forge.change-request.card.actions` slot keeps its owner props and renders on each card of the Change requests section, before the card's actions menu.
-- Type exports follow the components: `JobsSection*` replaces `JobListAction*`/`JobListInjected`, `SubagentsSection*` replaces `SubagentCatalogAction*`, and the forge `ChangeRequestsSection*`, `ChangeRequestsActions*`, `CheckoutRow*`, `LocalChangesRow*`, and `AttentionIndicator*` types replace `ForgeTab*`, `HeaderButton*`, and `LocalChangesCardProps`.
+- [`dsh-client-ui-jobs`](../../../../packages/client/ui-jobs/README.md) 与 [`dsh-client-ui-subagent`](../../../../packages/client/ui-subagent/README.md) 注册“后台任务”与“子智能体”分栏；子智能体页脚 slot 已移除，原来填充它的共享任务板现在是独立的“共享任务”分栏。
+- [`dsh-experimental-client-ui-forge`](../../../../packages/experimental/client-ui-forge/README.md) 注册“变更请求”分栏、“环境”分栏中的检出行与本地变更行，以及开关上的提醒标记。它不再注册 `forge-panel` 标签页类型及其标题，也不再注册 `conversation.session.header.utilities` 条目；变更视图仍使用 `forge-changes` 标签页类型。
+- forge 变更视图扩展 API 中，`ctx.forgeChanges.kinds` 只保留 `changes`，因为 `panel` 指的是已退役的标签页类型；`forge.change-request.card.actions` slot 的 owner props 不变，改为渲染在“变更请求”分栏每张卡片的操作菜单之前。
+- 类型导出随组件改名：`JobsSection*` 取代 `JobListAction*`/`JobListInjected`，`SubagentsSection*` 取代 `SubagentCatalogAction*`，forge 的 `ChangeRequestsSection*`、`ChangeRequestsActions*`、`CheckoutRow*`、`LocalChangesRow*` 与 `AttentionIndicator*` 类型取代 `ForgeTab*`、`HeaderButton*` 与 `LocalChangesCardProps`。
 
-Client plugins and runtime extensions that register into the old footer slot, open the `forge-panel` tab type, read `ctx.forgeChanges.kinds.panel`, or import the removed types are affected. A right sidebar restored with a `forge-panel` tab no longer shows that tab. Session data and configuration keys are unchanged.
+注册到旧页脚 slot、打开 `forge-panel` 标签页类型、读取 `ctx.forgeChanges.kinds.panel` 或导入已移除类型的 Client 插件与运行时扩展会受影响。恢复右侧边栏时，`forge-panel` 标签页不再显示。Session 数据与配置键不变。
 
-## Migration
+## 迁移
 
-1. In Client plugins and runtime extensions, replace every `conversation.session.header.actions.subagent.footer` registration with a `conversation.session.panel.section` registration that has its own `id`, `order`, and `label`, and remove child declarations of the old slot.
-2. Replace calls such as `ctx.sidebarRight.openTab('forge-panel')` and reads of `ctx.forgeChanges.kinds.panel` by asking the user to open the Session panel; to place content beside the change requests, register a `conversation.session.panel.section` entry, as the [Session panel README](../../../../packages/client/ui-session-panel/README.md) describes.
-3. Update type imports to the names listed under Change.
-4. Confirm the migration by running `pnpm run typecheck`, then opening a Session in Web, clicking the Session panel toggle in the header, and finding the content in its own section.
+1. 在 Client 插件与运行时扩展中，把对 `conversation.session.header.actions.subagent.footer` 的注册改为带自己的 `id`、`order` 和 `label` 的 `conversation.session.panel.section` 注册，并移除旧 slot 的子 slot 声明。
+2. 把 `ctx.sidebarRight.openTab('forge-panel')` 之类的调用与对 `ctx.forgeChanges.kinds.panel` 的读取改为提示用户打开会话面板；如需在变更请求旁放置内容，按[会话面板 README](../../../../packages/client/ui-session-panel/README.md) 的说明注册 `conversation.session.panel.section` 条目。
+3. 按“变更”中列出的名称更新类型导入。
+4. 运行 `pnpm run typecheck`，然后在 Web 中打开一个 Session，点击标题栏中的会话面板开关，在其独立分栏中找到这些内容，即确认迁移完成。

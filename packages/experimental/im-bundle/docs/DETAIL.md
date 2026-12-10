@@ -1,3 +1,3 @@
-Connect Feishu/Lark and QQ bots to agents. Open **Bots** in the sidebar and choose **Add bot**: scan the QR code with the Feishu, Lark or mobile QQ app to create the bot on the platform, or enter the application ID and secret of a bot you already have. You can add any number of bots on each platform.
+把飞书/Lark 与 QQ 机器人接入 agent。在侧边栏打开 **机器人**，选择 **添加机器人**：用飞书、Lark 或手机 QQ 扫码，即可在平台上创建机器人；已有机器人时，也可以填写应用 ID 和密钥。每个平台都可以添加任意多个机器人。
 
-Each bot answers either only you, the person who scanned to create it, or everyone who can reach it on its platform. Choose the agent preset, model and working directory that handle a bot's messages under **Edit** on the Bots page, and use **Check setup** to see what its platform application still lacks.
+每个机器人要么只回复你（扫码创建它的人），要么回复平台上所有能联系到它的人。在机器人页面的 **编辑** 中选择处理该机器人消息的 agent 预设、模型和工作目录，用 **检查配置** 查看其平台应用还缺少什么。

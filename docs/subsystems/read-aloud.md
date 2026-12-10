@@ -1,40 +1,39 @@
-# Read-aloud
+# 朗读
 
-English | [中文](read-aloud.zh.md)
 
-Experimental read-aloud speaks a finalized assistant reply. It has three roles: the [Service Definition](../../packages/experimental/text-to-speech/README.md) routes text to a named synthesis provider, the [DeepSeek provider](../../packages/experimental/text-to-speech-deepseek/README.md) calls the cloud API, and the [Remote consumer](../../packages/experimental/read-aloud/README.md) plans and synthesizes replies for the browser. The [optional bundle](../../packages/experimental/read-aloud-bundle/README.md) composes them with the [message control](../../packages/experimental/client-ui-read-aloud/README.md).
+实验性朗读把一条已完成的助手回复读出来。它包含三个角色：[服务定义](../../packages/experimental/text-to-speech/README.md)把文本路由到具名的合成 Provider，[DeepSeek Provider](../../packages/experimental/text-to-speech-deepseek/README.md)调用云端接口，[Remote 消费者](../../packages/experimental/read-aloud/README.md)为浏览器规划并合成回复。[可选 Bundle](../../packages/experimental/read-aloud-bundle/README.md)把它们与[消息按钮](../../packages/experimental/client-ui-read-aloud/README.md)组合起来。
 
-## Synthesis providers
+## 合成 Provider
 
-`SynthesisProviderId` brands a registration identity. `SynthesisProviderInfo` carries the display name, the `host-local` or `cloud` location, the sample rate of the provider's 16-bit mono PCM, `maxCharacters`, the longest text one call accepts, and `voices`, the ids of the voices it speaks with. `SynthesisRequest` holds the text and optionally a voice; `resolve()` applies the configured provider and the saved voice and returns a `SynthesisSpec` that captures that provider instance and the voice. A missing provider and a text over the limit fail explicitly, and no fallback sends text elsewhere.
+`SynthesisProviderId` 为注册标识添加类型品牌。`SynthesisProviderInfo` 携带显示名称、`host-local` 或 `cloud` 处理位置、Provider 的 16 位单声道 PCM 的采样率、`maxCharacters`（一次调用接受的最长文本），以及 `voices`（它提供的音色 id）。`SynthesisRequest` 包含文本和可选的音色；`resolve()` 应用配置的 Provider 和保存的音色，返回捕获该 Provider 实例和音色的 `SynthesisSpec`。缺失的 Provider 和超过上限的文本会明确报错，文本不会回退到其他地方。
 
-`SynthesisProvider.synthesize()` receives the complete `SynthesisInput` and an `AbortSignal` and returns audio as an async iterable whose chunks split the byte stream anywhere. A provider reports a classified failure as `SpeechSynthesisError` with a `SynthesisFailureCode`. `SynthesisAvailability` is `ready`, `unavailable` with a reason, or `failed` with a Host diagnostic; `SynthesisSnapshot` pairs every provider's availability with the configured id. Withdrawing a registration aborts its streams and joins only the provider calls in flight.
+`SynthesisProvider.synthesize()` 接收完整的 `SynthesisInput` 与 `AbortSignal`，以异步可迭代对象返回音频，各块可以在字节流的任意位置切分。Provider 以带有 `SynthesisFailureCode` 的 `SpeechSynthesisError` 报告已分类的失败。`SynthesisAvailability` 为 `ready`、带原因的 `unavailable`，或带 Host 诊断信息的 `failed`；`SynthesisSnapshot` 把每个 Provider 的可用状态与配置的 id 放在一起。注销注册会中止它的流，并且只等待仍在进行的 Provider 调用。
 
-## Pacing
+## 控速
 
-The synthesis API bills every submitted character and synthesizes much faster than a voice reads, so read-aloud never submits text the listener has not reached. `ReadingPlan` lists a reply's segments as `ReadingSegment` ranges of its read-aloud text, each estimated at `segmentSeconds` of speech and closed at a sentence end. One `SegmentRequest` synthesizes one segment. The Client requests the next segment once the audio it holds has at most `dispatchBelowMs` left to play, and stopping cancels the request in flight. An early stop is therefore billed for the segments already requested and for nothing after them.
+合成接口对提交的每个字符计费，合成速度又远快于朗读速度，所以朗读从不提交听者还没听到的文本。`ReadingPlan` 以 `ReadingSegment` 区间列出回复的各段，区间指向它的朗读文本，每段估算为 `segmentSeconds` 的朗读时长，并在句末收段。一个 `SegmentRequest` 合成一段。Client 在持有的音频剩余可播放时长不超过 `dispatchBelowMs` 时请求下一段，停止会取消进行中的请求。因此，提前停止只为已经请求的段计费，之后的内容不计费。
 
-## Voices
+## 音色
 
-A provider lists its voices, and the first is its default. `SynthesisSelectionPatch` saves one voice into the registry's profile entry, and `SynthesisProviderView` reports the voice that applies: the saved one while the provider offers it, else the default. The synthesis API detects the language from the text and has no speech rate, so neither is a choice.
+Provider 列出自己的音色，第一个是默认音色。`SynthesisSelectionPatch` 把一个音色保存到注册表的 profile 条目，`SynthesisProviderView` 报告实际使用的音色：Provider 提供保存的音色时用它，否则用默认音色。合成接口根据文本识别语种，也没有语速参数，所以这两项都不能选择。
 
-While the configured provider is registered, `ReadAloudStatus` carries `SynthesisFacts`: the voices, the saved voice, and the sample rate. The bundle's details offer the voices from it and save a `VoiceSelection`. A `ReadingPlan` fixes the voice when it is made and every `SegmentRequest` repeats it, so one reading keeps one voice and a later choice applies to the next reading. A `SampleRequest` speaks a fixed sentence that the Host owns in one voice, so a listener can compare voices without reading a reply.
+配置的 Provider 已注册时，`ReadAloudStatus` 携带 `SynthesisFacts`：音色列表、保存的音色和采样率。Bundle 详情据此列出音色，并保存一个 `VoiceSelection`。`ReadingPlan` 在生成时确定音色，每个 `SegmentRequest` 都带着它，所以一次朗读只用一个音色，之后的选择在下一次朗读生效。`SampleRequest` 用一个音色朗读 Host 固定的一句话，听者不必朗读回复就能比较音色。
 
-## Browser and Host ownership
+## 浏览器与 Host 所有权
 
-The Host owns the text and the credentials. `ReadingTarget` names a Session and a message; the Host finds that assistant message in the stored Session log, reduces its Markdown to speech text, and segments it. The Client receives ranges and `AudioFrame` items of base64 PCM, never text, and the Host accepts only a range that is a segment of the named message. The controller keeps no reading state between calls.
+Host 拥有文本和凭据。`ReadingTarget` 指明一个 Session 和一条消息；Host 在已存储的 Session 日志中找到这条助手消息，把它的 Markdown 转成朗读文本并切段。Client 收到的是区间和 base64 PCM 的 `AudioFrame`，从不收到文本；Host 只接受属于所指消息的段的区间。控制器在两次调用之间不保存朗读状态。
 
-The browser owns playback and pacing. One `AudioContext` per reading plays frames back to back, and its clock decides when the next segment is due. One reading runs at a time; leaving the Session stops its reading. Read-aloud appends no Session event and changes no model input.
+浏览器拥有播放和控速。每次朗读使用一个 `AudioContext` 首尾相接地播放各帧，它的时钟决定下一段何时到期。同一时间只有一次朗读；离开 Session 会停止它的朗读。朗读不追加 Session 事件，也不改变模型输入。
 
-`ReadAloudStatus` reports whether a reading can start. The message control is offered only while the state is `ready` and the current Peer may call the reading methods, which name their Session as the access resource.
+`ReadAloudStatus` 报告现在能否开始朗读。只有状态为 `ready`，并且当前 Peer 可以调用朗读方法时，才提供消息按钮；这些方法把所指的 Session 声明为访问资源。
 
-## Failures
+## 失败
 
-A failed segment ends the reading after the audio already received has played. The Client shows the failure class in a toast. After a failure that may pass, the next click on the same reply continues at the failed segment, so audio that was already heard is not synthesized again. A range that is no longer a segment of the message, or a voice the provider no longer offers, as after a configuration change, is refused as `readAloud/stale-plan`.
+某一段失败时，已收到的音频播完后朗读结束。Client 在弹出提示中显示失败类别。对于可能恢复的失败，再次点击同一条回复会从失败的那一段继续，所以已经听过的音频不会被再次合成。不再是该消息的段的区间，或 Provider 不再提供的音色（例如配置变化之后），会以 `readAloud/stale-plan` 被拒绝。
 
-## Design rationale
+## 设计依据
 
-The [segment pacing decision](../../.agents/notes/implemented/feature/2026-11-23-read-aloud-segment-pacing.md) explains why pacing is by segment, why the browser drives it, and why the Host converts Markdown itself.
+[分段控速决策](../../.agents/notes/implemented/feature/2026-11-23-read-aloud-segment-pacing.md)解释为什么按段控速、为什么由浏览器驱动，以及为什么由 Host 自己转换 Markdown。
 
 <!-- BEGIN GENERATED cordis-surface (gen-cordis-catalog.ts) — do not edit between markers -->
 
@@ -42,7 +41,7 @@ The [segment pacing decision](../../.agents/notes/implemented/feature/2026-11-23
 
 ## Cordis API
 
-Generated from source by `scripts/gen-cordis-catalog.ts` (verified fresh by `pnpm run verify-cordis-catalog` in doc-sync; regenerate with `pnpm run gen-cordis-catalog`) — the language sides differ only in locale-specific paired document paths. Signature blocks use a `ts cordis-catalog` fence and keep the original source JSDoc; dispatch modes are defined in the [primer](../cordis-primer.md#dispatch-modes), and the framework-inherited `ctx` API lives in [cordis-api/inherited.md](../cordis-api/inherited.md).
+下面列出本子系统相关的 Cordis 服务与事件。方法调用方式见 [Cordis 核心 API](../cordis-api/context.md)。
 
 <a id="ctxreadaloud--readaloudcontroller"></a>
 

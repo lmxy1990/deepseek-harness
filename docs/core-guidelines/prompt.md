@@ -1,19 +1,18 @@
-# P: Prompt
+# P：提示词
 
-English | [中文](prompt.zh.md)
 
-Rules for model-visible text, such as [system prompt sections](../subsystems/system-prompt.md) and tool descriptions.
+适用于模型可见文本的规则，例如[系统提示词段落](../subsystems/system-prompt.md)和工具描述。
 
 <a id="p1"></a>
-## P.1: Describe a tool in its schema description, not in a system prompt section
+## P.1：把工具说明写进它的 schema 描述，不要写进系统提示词段落
 
-### Reason
+### 原因
 
-- Prompt management. One tool's usage lives in one place, next to its parameters, instead of being split between the tool schema and a separately named and ordered system prompt section.
-- Consistency when tools change. A tool's description is added, removed, and filtered with the tool. A section follows the tool set only when its text callback reads `toolSet`, which every such section must repeat; otherwise a step whose tool set excludes the tool still sends the section.
-- Cohesion. The model reads a tool's usage together with the tool it applies to.
+- 便于管理提示词。一个工具的用法只放在一处，紧挨着它的参数，而不是分散在工具 schema 和一个单独命名、单独排序的系统提示词段落里。
+- 工具变化时保持一致。工具描述随工具一起加入、移除和筛选。段落只有在其文本回调读取 `toolSet` 时才跟随工具集，而每个这样的段落都要重复这段逻辑；否则某个步骤的工具集不含该工具时，仍会发送该段落。
+- 信息内聚。模型读到工具用法时，同时读到它所适用的工具。
 
-### Example, bad
+### 反例
 
 ```ts
 import type { Context } from '@deepseek-ai/cordis'
@@ -32,9 +31,9 @@ export function apply(ctx: Context): void {
 }
 ```
 
-The section describes only the `lsp` tool. It needs its own name, order, and lifetime, and its static text remains in the system prompt of a step whose tool set excludes `lsp`.
+该段落只描述 `lsp` 工具。它需要自己的名称、顺序和生命周期；当某个步骤的工具集不含 `lsp` 时，它的静态文本仍留在系统提示词中。
 
-### Example
+### 示例
 
 ```ts
 import type { Context } from '@deepseek-ai/cordis'
@@ -50,12 +49,12 @@ export function apply(ctx: Context): void {
 }
 ```
 
-### Exception
+### 例外
 
-Guidance about the relation between two or more tools belongs in a system prompt section, such as "read a file before you edit it" or "use `search` for ordinary navigation and `lsp` when textual matches are ambiguous". No single tool's description owns that guidance. Tools can also come from users, MCP servers, or third-party plugins, so a rule that involves them belongs in a section that a harness plugin registers, which is more trusted than those descriptions.
+涉及两个或多个工具之间关系的说明放在系统提示词段落中，例如“编辑文件前先读取它”，或“普通导航用 `search`，文本匹配有歧义时用 `lsp`”。这类说明不归属于任何单个工具的描述。工具还可能来自用户、MCP 服务器或第三方插件，因此涉及它们的规则放在 harness 插件注册的段落中，这类段落比那些工具描述更可信。
 
-A habit that applies across calls of one tool, such as checking the bash exit-code marker on every result, also stays in that tool's section, as the [tool guidance ownership decision](../../.agents/notes/implemented/architecture/2026-07-05-prompt-variables-and-tool-guidance-ownership.md) records.
+适用于同一个工具多次调用的习惯，例如每次都检查 bash 结果中的退出码标记，也留在该工具的段落中，见[工具说明归属决定](../../.agents/notes/implemented/architecture/2026-07-05-prompt-variables-and-tool-guidance-ownership.md)。
 
-### Enforcement
+### 检查方式
 
-Review: flag text in a new or changed system prompt section that applies to only one tool and that no exception covers.
+审查：在新增或修改的系统提示词段落中，标记只适用于单个工具且不属于任何例外的文字。

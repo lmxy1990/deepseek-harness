@@ -1,35 +1,34 @@
 ---
-description: "The agent-plane presentation selector for users and maintainers choosing, configuring, or debugging which form of its tools an agent preset's models see."
+description: "面向用户与维护者的 agent（智能体）平面呈现选择器说明，用于选择、配置或调试 agent preset 的模型看到其工具的哪种形态。"
 kind: "package-reference"
 ---
 
 # @deepseek-ai/dsh-agent-tool-presentation
 
-English | [中文](README.zh.md)
 
-> **Deprecated:** For new configurations, mount `@deepseek-ai/dsh-tool-registry-native` or `@deepseek-ai/dsh-tool-registry-ptc` directly. Existing configurations remain supported. To migrate, replace this selector row with the corresponding root registry row and remove `config.mode`; do not load both in the same scope.
+> **已弃用：** 新配置请直接挂载 `@deepseek-ai/dsh-tool-registry-native` 或 `@deepseek-ai/dsh-tool-registry-ptc`。现有配置仍受支持。迁移时，将本选择器条目替换为对应的根注册表条目，并移除 `config.mode`；不要在同一作用域同时加载两者。
 
-## Summary
+## 概述
 
-Existing [agent presets](../../preset/agent-preset-registry/README.md) can keep using `dsh-agent-tool-presentation` to select whether models see every native tool schema or only `run_code` with a generated SDK. Each preset can choose independently, so native and PTC agents can share one process without sharing tool catalogs. Selecting `ptc` requires a compatible PTC runtime. The `mode` field is required when this package is present, while omitting the package keeps the deployment default.
+现有 [agent preset](../../preset/agent-preset-registry/README.md) 可以继续使用 `dsh-agent-tool-presentation`，选择模型看到全部原生工具 schema，还是只有带生成 SDK 的 `run_code`。每个 preset 可独立选择，因此 native 与 PTC agent 可以共享同一进程，而不共享工具目录。选择 `ptc` 需要兼容的 PTC 运行时。使用本包时 `mode` 字段为必填；省略本包则沿用部署默认值。
 
-## Table of Contents
+## 目录
 
-- [Use this package](#use-this-package)
-- [Understand the implementation](#understand-the-implementation)
-- [Further Exploration](#further-exploration)
-- [Model Experience](#model-experience)
-- [Known Limitations and Deferred Work](#known-limitations-and-deferred-work)
-- [Dev Note](#dev-note)
+- [使用本包](#use-this-package)
+- [理解实现](#understand-the-implementation)
+- [进一步探索](#further-exploration)
+- [模型体验](#model-experience)
+- [已知限制与延期工作](#known-limitations-and-deferred-work)
+- [开发备注](#dev-note)
 
 -----
 
 <a id="use-this-package"></a>
-## Use this package
+## 使用本包
 
-Add this row to an agent preset to fix how every agent joined to that preset sees its tools. `native` presents each visible tool schema as a function definition; `ptc` presents only the `run_code` transport plus a generated SDK and the rule that only `run_code` may be called directly. Agents that declare nothing use the nearest root registry mounted in their composition.
+把这一行加入 agent preset，以固定每个加入该 preset 的 agent 看到其工具的方式。`native` 以函数定义的形式呈现每个可见工具 schema；`ptc` 只呈现 `run_code` 传输、一份生成的 SDK 以及「只有 `run_code` 可被直接调用」这条规则。未作声明的 agent 使用组合中挂载的最近根注册表。
 
-### Add the row to a preset
+### 把这一行加入 preset
 
 ```yaml
 - name: '@deepseek-ai/dsh-agent-tool-presentation'
@@ -37,85 +36,85 @@ Add this row to an agent preset to fix how every agent joined to that preset see
     mode: ptc
 ```
 
-| Field | Default | Meaning |
+| 字段 | 默认值 | 含义 |
 |---|---|---|
-| `mode` | required | `native` — every schema; `ptc` — `run_code` plus generated SDK |
+| `mode` | 必填 | `native`——每个 schema；`ptc`——`run_code` 加生成 SDK |
 
-The generated [configuration catalog](../../../docs/config-catalog.md#deepseek-aidsh-agent-tool-presentation) is the exhaustive source for every accepted field. `mode` is required rather than defaulted because a preset without this row inherits the deployment default.
+生成的[配置目录](../../../docs/config-catalog.md#deepseek-aidsh-agent-tool-presentation)是每个受支持字段的穷尽式真源。`mode` 是必填而非有默认值，因为不带这一行的 preset 会继承部署默认值。
 
-### What PTC mode requires
+### PTC 模式需要什么
 
-Selecting `ptc` needs a composed PTC runtime (`ctx.ptcRuntime`) reporting `language: 'typescript'`; [`dsh-ptc-runtime-node`](../../ptc-runtime/ptc-runtime-node/README.md) supplies the shipped provider. Once a runtime is available, the PTC child remains selected and rejects unsupported languages during prompt assembly and execution; it does not fall back to the inherited root. Before the runtime first becomes available, this compatibility selector leaves the inherited root active. Mount `dsh-tool-registry-ptc` directly when preset activation must reject a missing runtime.
+选择 `ptc` 需要已组合的 PTC 运行时（`ctx.ptcRuntime`）报告 `language: 'typescript'`；[`dsh-ptc-runtime-node`](../../ptc-runtime/ptc-runtime-node/README.md)提供已发布的提供方。运行时可用后，PTC 子插件保持选中，并在提示词组装与执行时拒绝不支持的语言，不回落到继承的根注册表。在运行时首次可用之前，此兼容选择器会让继承的根注册表保持生效。若需要在 preset 激活时拒绝缺少运行时的配置，请直接挂载 `dsh-tool-registry-ptc`。
 
-### One presentation per agent
+### 每个 agent 只声明一次呈现方式
 
-One agent declares one presentation. A second declaration in the same composition is refused rather than merged: two answers to "which form does the model see" is a contradiction, not an override.
+一个 agent 只声明一次呈现方式。同一份组装里的第二次声明会被拒绝而不是合并：对「模型看到哪种形态」给出两个答案是矛盾，不是覆盖。
 
 -----
 
 <a id="understand-the-implementation"></a>
-## Understand the implementation
+## 理解实现
 
 <details>
-<summary>Implementation internals — click to expand</summary>
+<summary>实现细节——点击展开</summary>
 
-This section explains how the package realizes the behavior above; the observable contract is covered in [Use this package](#use-this-package).
+本节解释该包如何实现上述行为；可观察约定已在[使用本包](#use-this-package)中完整说明。
 
-### Design concept
+### 设计理念
 
-The tool registry cannot move into a preset: its consumers are all host-plane — the agent loop captures each step's tools from it, the API proxy reads its presenters, and every tool plugin registers into it — and a service only moves down when all of its consumers move with it. What a preset can own is the presentation of that registry. `ctx.tools.setRoot()` installs a root registry for the mounting scope, which is the preset's standing mount, so the selection covers every agent joined to that preset and a PTC mode preset runs beside native ones in one process. One row per composition, not one per session.
+工具注册表搬不进 preset：它的消费方全在宿主平面——agent loop（智能体循环）从它捕获每个步骤的工具，API proxy 读它的展示转换器，每个工具插件都往里注册——而一个服务只有在所有消费方一起下沉时才能下沉。preset 能拥有的是这份注册表的呈现方式。`ctx.tools.setRoot()` 为挂载作用域安装一个根注册表，而挂载作用域就是 preset 的常驻挂载，因此该选择覆盖每个加入该 preset 的 agent，一个 PTC mode preset 可以与多个 native preset 同进程并存。每个组合一行，而不是每个会话一行。
 
-### Source map
+### 源码地图
 
-| File | Role |
+| 文件 | 职责 |
 |---|---|
-| [`src/index.ts`](src/index.ts) | Plugin entry: `mode` config, `apply` mounting the native or PTC root registry plugin in the mounting scope |
+| [`src/index.ts`](src/index.ts) | 插件入口：`mode` 配置、在挂载作用域中挂载原生或 PTC 根注册表插件的 `apply` |
 
-### Behavior notes
+### 行为说明
 
-The selected child plugin installs its root when its required services are available. After installation, unloading the child or its runtime makes the selected root unavailable until a replacement is installed; calls do not fall back to an inherited root.
+选中的子插件在所需服务可用时安装其根注册表。安装后，卸载子插件或其运行时会使选中的根注册表不可用，直到安装了替代根注册表；调用不会回退到继承的根注册表。
 
 </details>
 
 -----
 
 <a id="further-exploration"></a>
-## Further Exploration
+## 进一步探索
 
-The package-level contract is enough for most consumers; read these when you need the surrounding domain.
+包级约定对大多数消费方已经足够；需要周边领域时再阅读以下页面。
 
-- [tools package](../tools/README.md) — the scoped registry and root selection API.
-- [agent-presets package](../../preset/agent-preset-registry/README.md) — how presets compose agents and their standing mounts.
-- [Node ptc-runtime package](../../ptc-runtime/ptc-runtime-node/README.md) — the TypeScript runtime a PTC mode needs.
-- [historical PTC mode executor-collapse note](../../../.agents/notes/archived/bug-fix/2026-08-07-ptc-executor-collapse.md) — why the announced and callable surfaces stay the same.
-- [Core group map](../README.md) — how the core packages compose.
+- [tools 包](../tools/README.md)——作用域注册表与根注册表选择 API。
+- [agent-presets 包](../../preset/agent-preset-registry/README.md)——preset 如何组合 agent 及其常驻挂载。
+- [Node ptc-runtime 包](../../ptc-runtime/ptc-runtime-node/README.md)——PTC 模式所需的 TypeScript 运行时。
+- [历史PTC mode 执行器塌缩 note](../../../.agents/notes/archived/bug-fix/2026-08-07-ptc-executor-collapse.md)——通告面与可调用面为何保持一致。
+- [core 分组地图](../README.md)——core 各包如何组合。
 
 -----
 
 <a id="model-experience"></a>
-## Model Experience
+## 模型体验
 
-Indirectly, through the root registry it mounts — the row only chooses between the native and PTC registries and registers no prompt, schema, or result of its own.
+通过它挂载的根注册表间接影响——这一行只在原生与 PTC 注册表之间选择，本身不注册任何提示词、schema 或结果。
 
-#### KV Cache effect
+#### KV Cache 影响
 
-No direct invalidation; the presentation is fixed when the agent is composed, so its request prefix is stable for the session's life.
+没有直接的失效影响；呈现方式在 agent 组装时即固定，因此其请求前缀在该会话的整个生命周期内保持稳定。
 
-## Known Limitations and Deferred Work
+## 已知限制与延期工作
 
 <a id="known-limitations-and-deferred-work"></a>
 
 
-These limits define when this row needs special care. They are current package constraints, not a task backlog.
+这些限制说明这一行何时需要特别留意。它们是当前包约束，不是任务积压。
 
-- **The runtime stays host-plane** — a preset can select PTC mode but cannot supply the TypeScript runtime it needs; PTC selection remains pending until the deployment supplies a runtime.
+- **运行时仍在宿主平面**——preset 可以选择 PTC mode，却无法自带它所需的 TypeScript 运行时；在部署提供运行时之前，PTC 选择会保持等待状态。
 
 <a id="dev-note"></a>
-### Dev Note
+### 开发备注
 
 <details>
-<summary>Working context for maintainers — click to expand</summary>
+<summary>维护者的工作上下文——点击展开</summary>
 
-None.
+无。
 
 </details>

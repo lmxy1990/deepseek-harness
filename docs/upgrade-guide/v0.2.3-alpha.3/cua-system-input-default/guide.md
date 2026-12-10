@@ -1,18 +1,17 @@
 ---
 kind: upgrade-guide
-description: "Computer Use profiles must now opt in before requesting system mouse or keyboard input."
+description: "Computer Use 现在默认禁止请求使用系统鼠标和键盘。"
 ---
 
-# Explicit system input requires opt-in
+# 使用系统输入前需要手动开启权限
 
-English | [中文](guide.zh.md)
 
-## Change
+## 变更
 
-On macOS and Windows, profiles that omit `blockSystemInput` now block explicit system input. The model no longer sees `useSystemInput`, and programs that pass this option fail before the agent can request permission. This also applies to profiles with `requireSystemInputApproval: false`.
+在 macOS 和 Windows 上，省略 `blockSystemInput` 的 profile 现在默认禁止显式系统输入。模型看不到 `useSystemInput` 参数，程序传入此参数会在询问用户前报错。设置了 `requireSystemInputApproval: false` 的 profile 也受此限制。
 
-## Migration
+## 迁移
 
-1. To allow requests again, turn on **Allow requests to use the system mouse and keyboard** in the Computer Use plugin details, or set `blockSystemInput: false` on the existing `ui-cua` entry in the profile’s `cordis.patch.yml`. If the native provider explicitly sets `blockSystemInput`, that setting takes precedence. To use the switch, move the field and its value from the native provider to `ui-cua`.
-2. Call `cua.getCapabilities()` and confirm that the returned `systemInput` field is `true`. The existing `requireSystemInputApproval` setting still determines whether the agent asks before using system input.
-3. If you call `CuaBackend.getGuidance(kind, systemInput)` directly, pass the effective system-input capability as the second argument. Provider callbacks that use the same instructions for both modes can ignore it.
+1. 如需允许申请，在 Computer Use 插件详情页开启「允许请求使用系统鼠标和键盘」，或在当前 profile 的 `cordis.patch.yml` 中为已有的 `ui-cua` 条目设置 `blockSystemInput: false`。若原生提供方显式设置了 `blockSystemInput`，该值优先。如需用开关管理，将该字段及其原值从原生提供方移到 `ui-cua`。
+2. 调用 `cua.getCapabilities()`，确认返回值的 `systemInput` 为 `true`。智能体使用系统输入前是否需要询问用户，仍由 `requireSystemInputApproval` 决定。
+3. 直接调用 `CuaBackend.getGuidance(kind, systemInput)` 时，第二个参数须传入当前生效的系统输入能力。如果开关两种状态使用相同的指引，提供方的回调可以省略这个参数。

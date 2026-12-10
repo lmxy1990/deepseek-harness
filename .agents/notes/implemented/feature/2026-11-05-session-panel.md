@@ -1,52 +1,51 @@
-# Agent Note: Session panel in the Chat View's end gutter
+# Agent Note: 停靠在 Chat 视图末端留白的会话面板
 
 Status: implemented
 
-English | [中文](2026-11-05-session-panel.zh.md)
 
 ## Problem
 
-Facts about the current Session — its project directory, the change requests it opened, and later its outputs — had no common home. Each owner added its own Session header button and, for anything larger than a menu, a right-sidebar tab: the forge change requests are one such tab. A sidebar tab takes width from the transcript while it shows, shows one tab at a time, and leaves the facts one click away from every message. The required surface is a summary the user can keep beside the conversation without covering it, that several plugins fill independently, that hides when there is no room, and that the user can show or hide from the Session header.
+与当前会话相关的信息（项目目录、它开出的变更请求，以及之后的产物）没有统一的位置。各自的拥有者分别加会话标题栏按钮，内容一多就再开一个右侧栏标签页，forge 的变更请求就是这样一个标签页。侧栏标签页显示时占用正文宽度，一次只显示一个，而且每条消息之外都要多点一次才能看到。需要的界面是：可以放在对话旁边常驻而不遮挡正文；多个插件各自填充；没有空间时自动隐藏；用户可以从会话标题栏显示或隐藏。
 
 ## Decision
 
-[`dsh-client-ui-session-panel`](../../../../packages/client/ui-session-panel/README.md) adds a Session header toggle (`conversation.session.header.utilities`, order −10) and a floating panel that occupies `conversation.chat.aside`, a slot that [`ui-chat`](../../../../packages/client/ui-chat/README.md#scroll-ownership) renders in the Chat View beside the turn rail. The aside is a zero-height layer at the top of the Chat frame and, like the turn rail, is sticky inside the shared scrollport: the panel does not scroll with the transcript, inherits the scrollport's composer and viewport heights, and needs no seat in the Conversation shell. Views other than Chat show no panel.
+[`dsh-client-ui-session-panel`](../../../../packages/client/ui-session-panel/README.md) 新增一个会话标题栏开关（`conversation.session.header.utilities`，order −10）和一块悬浮面板，面板占用 `conversation.chat.aside`：这是 [`ui-chat`](../../../../packages/client/ui-chat/README.md#scroll-ownership) 在 Chat 视图中、轮次轨道旁渲染的 slot。侧边层是 Chat 外框顶部的零高度图层，与轮次轨道一样在共享滚动容器内 sticky 定位：面板不随正文滚动，继承滚动容器的输入框区域与视口高度，也不需要 Conversation 外壳提供落位。Chat 以外的视图不显示面板。
 
-### Docking follows the transcript gutter
+### 停靠取决于正文留白
 
-The panel docks only while the gutter between the transcript column and the Chat frame's end edge can hold it (348px: 40px clear of the column and its width handle, a 300px minimum width, and an 8px margin). The gutter, not the viewport width, decides because the column width is adaptive and user-draggable and the right sidebar shares the frame: the same viewport can leave 75px or 600px. The Chat View owns the frame and the transcript column, so its aside layer publishes the gutter as the `--dsh-chat-aside-gutter` custom property, and the panel's stylesheet sizes the docked panel from it.
+只有正文列到 Chat 外框末端边缘的留白放得下面板时才停靠（348px：与正文列及其宽度拖拽条保持 40px，最小宽度 300px，外加 8px 边距）。判断依据是留白而不是视口宽度，因为正文列宽度可自适应、可由用户拖拽，右侧栏也会占用框架宽度：同一个视口可能只剩 75px，也可能有 600px。Chat 视图持有外框和正文列，因此由它的侧边层把留白发布为自定义属性 `--dsh-chat-aside-gutter`，面板的样式表据此决定停靠宽度。
 
-Script still needs the decision, because docked and overlay differ in behavior and not only in size: the toggle reports `aria-expanded` truthfully and knows whether a press flips docking or opens the overlay, the overlay closes on Escape and on outside presses and returns focus, and an open overlay closes once the panel can dock. A CSS-only container query cannot tell an element outside the Chat View, or a listener, any of that. The stylesheet therefore computes the decision as well: each mounted panel renders a zero-height dock probe that is 1px wide from the gutter that holds the panel's minimum width and 0 below it, derived from the same metrics as the docked width, and the plugin observes only that probe. It hears the decision flip; observing the frame and the transcript column would call back on every frame of a streamed reply, because the column's height changes with its content, and on every step of a window resize. A Session has room to dock while any of its probes does, and a Session without a probe shows no Chat View. The toggle and the panel decide the presentation with the same pure function. While no Chat View shows the Session, as in the trajectory View, the toggle is unavailable and its tooltip asks for the Chat view; `ui-conversation` keeps View selection inside its shell, so the toggle does not switch Views itself.
+脚本仍然需要知道这个判断，因为停靠与浮层的差别不只在尺寸，还在行为：开关要如实报告 `aria-expanded`，也要知道按下后是切换停靠还是打开浮层；浮层在按 Esc 或在外部按下时关闭并归还焦点；面板可以停靠后，已打开的浮层要关闭。纯 CSS 的容器查询无法把这些告诉 Chat 视图之外的元素或事件监听器。因此样式表把判断也一并算出：每个已挂载的面板渲染一个零高度的停靠探针，它从放得下面板最小宽度的留白起宽 1px，更窄时宽度为 0，与停靠宽度出自同一组尺寸，插件只观察这个探针。这样插件只在判断翻转时收到通知；如果改为观察外框和正文列，流式回答的每一帧都会回调（正文列的高度随内容变化），窗口缩放的每一步也会回调。会话的任一探针有空间时该会话就可以停靠，没有探针的会话表示没有 Chat 视图在显示它。开关和面板用同一个纯函数决定呈现方式。没有 Chat 视图显示该会话时（例如在轨迹视图中），开关不可用，悬停提示请用户切到「对话」视图；`ui-conversation` 把视图选择留在其外壳内部，因此开关不自行切换视图。
 
-Docking follows one persisted preference shared by every Session and defaults to on. Without room, a press opens a transient overlay for that Session above the transcript; it never changes the preference, and it closes once its gutter can dock the panel or no Chat View shows the Session any longer, so it never reappears on its own. The panel state follows the reported gutter of the open overlay's Session. A panel withdraws its report when it unmounts or its Chat View moves to another Session, in a layout-effect cleanup kept apart from the gutter update, so a changed gutter never reads as an unmount. Hiding automatically and overlaying on request keeps the transcript uncovered without making the facts unreachable on laptop widths.
+停靠遵循所有会话共用的一个持久化偏好，默认开启。没有空间时，按下开关会为该会话在正文上方打开临时浮层；它从不改变偏好；该会话的留白可以停靠面板，或不再有 Chat 视图显示该会话时，浮层关闭，因此不会自己重新出现。面板状态跟随打开浮层的会话所上报的留白。面板卸载或其 Chat 视图换到另一个会话时撤回上报；撤回放在与留白更新分开的 layout effect 清理中，因此留白变化永远不会被当成卸载。自动隐藏加按需浮层，既保证正文不被遮挡，也让笔记本宽度下的信息依然可达。
 
-### Sections are registrations; the panel draws titles
+### 分栏是注册项；面板绘制标题
 
-Each section is one list registration with `id`, `order`, and a required `label`. The panel projects the live registrations into titles, draws each title, and renders the section body with `renderSlot(..., { only: id })`; a CSS `:has()` rule hides a section whose body rendered nothing, so a section opts out by rendering nothing and no effect reports visibility to the owner. Trailing title controls are a keyed slot addressed by the section `id`, and a section that several plugins share declares its own row slot, as the built-in Environment section does with `conversation.session.panel.environment.row`. Marks that must stay visible while the panel is hidden go in an indicator list over the toggle.
+每个分栏是一次 list 注册，带 `id`、`order` 和必填的 `label`。面板把实时注册投影成标题并逐个绘制，再用 `renderSlot(..., { only: id })` 渲染分栏正文；CSS `:has()` 规则隐藏正文没有渲染内容的分栏，因此分栏不渲染任何内容即可退出，不需要 effect 向拥有者上报可见性。标题尾部控件是以分栏 `id` 为键的 keyed slot；多个插件共用的分栏声明自己的行 slot，内置「环境」分栏就以 `conversation.session.panel.environment.row` 这样做。面板隐藏时也要可见的标记放进开关上的角标列表。
 
-Rows from every contributor share one look through the panel's stylesheet instead of a shared component: each contributor writes its row's markup and marks the parts, and the panel lays them out, so icon, text, and trailing areas align across packages. A shared row component would receive each contributor's icon, text, and controls as React nodes in props, which the client rules forbid, and a feature package cannot share its own row component with another feature package.
+各贡献方的行通过面板的样式表共享同一外观，而不是共享组件：各贡献方自己写行的标记并标出各个部分，由面板统一排版，使不同包的图标、文字与尾部区域对齐。共享的行组件要把各贡献方的图标、文字和控件作为 React 节点从 props 传入，这是客户端规则禁止的；功能包之间也不能共享各自的行组件。
 
-A section's list shows five rows of each group and then a fold control, because a Session with many subagents, shared tasks, or background jobs would otherwise push the later sections out of the panel's height. Each list orders its rows so that the ones it holds back are the least current: running rows first and then the most recent ones, or for shared tasks, which carry no times, the unfinished tasks before the completed ones. The fold control is the one row the panel does offer as a Component Factory, `conversation.session.panel.fold`: it is the same in every section and takes only data and a callback, while each section keeps its fold state and decides which rows show.
+分栏的列表每个分组只显示五行，然后是一个收起控件；否则子智能体、共享任务或后台任务很多的会话会把后面的分栏挤出面板的高度。每个列表按顺序排列，使被收起的是最不需要看的行：运行中的在前，然后是最近的；共享任务没有时间信息，则未完成的排在已完成的前面。收起控件是面板唯一以 Component Factory 提供的行，即 `conversation.session.panel.fold`：它在每个分栏里都一样，只接收数据和一个回调，而收起状态和显示哪些行由各分栏自己决定。
 
-### The turn rail sits at the start edge
+### 轮次轨道位于起始边
 
-The turn rail sits at the scrollport's start edge with its marks, focus ring, and preview mirrored, leaving the end gutter to the docked panel; its 900px hiding rule guarantees room beside the start-side width handle.
+轮次轨道连同刻度、焦点环和预览位于滚动容器的起始边，末端留白留给停靠面板；它的 900px 隐藏规则保证旁边有足够空间容纳起始侧的宽度拖拽条。
 
 ## Alternatives considered
 
-- **A seat in `conversation.content`.** Rejected: it made `ui-conversation` render the panel beside the width handles and outside the scrollport, have its width controls measure the gutter into a per-Session `ctx.uiConversation.layouts` source, and move the composer and viewport height variables from the scrollport to the content body so the seat could read them. The Conversation shell would carry geometry and variable placement for one feature, while chrome that must not scroll can sit sticky inside the scrollport as the turn rail does, and the Chat View already owns the column it would measure.
-- **A right-sidebar tab.** It already exists for change requests, but it narrows the transcript while shown, shows one tab at a time, and the [UI guidance](../../../skills/dsh-client-ui-ux/SKILL.md#reuse-before-adding) reserves the sidebar for content opened on demand rather than a resident summary.
-- **The dock kit's floating window.** `FloatLayer` windows are draggable, resizable, and positioned in viewport coordinates; a summary anchored to the transcript gutter needs none of that and would have to fight the window's own placement rules.
-- **Viewport-width breakpoints.** The transcript width is adaptive and draggable and the right sidebar takes a variable track, so a viewport breakpoint either covers the transcript or hides the panel with room to spare.
-- **CSS-only hiding with a click-time read.** A container query on the gutter can hide the docked panel, and the toggle could read the computed result when pressed, as the background-job trigger does. The toggle would still render without knowing whether the panel shows, so `aria-expanded` and its tooltip would be wrong whenever the preference says dock but the gutter is too narrow.
-- **Narrowing the transcript to make room.** Docking in narrower frames by narrowing the transcript column changes the reading width without the reader asking. The column moves into its start gutter for the panel and keeps its width ([decision](2026-11-16-session-panel-makes-room.md)).
-- **A Session-scoped standard hook for the gutter.** Adding a hook to every Session-scoped Slot would make every component fixture in the client restate it; the docking decision has two readers, the panel and the toggle, and both read it from the plugin's own state.
+- **落位在 `conversation.content`。** 已否决：这种做法让 `ui-conversation` 在宽度拖拽条旁、滚动容器之外渲染面板，由宽度控件把留白测量结果写入按会话划分的 `ctx.uiConversation.layouts` source，并把输入框区域与视口高度变量从滚动容器挪到正文容器上，使落位能读到它们。Conversation 外壳因此要为单个功能承担几何测量和变量位置；而不随滚动的界面元素可以像轮次轨道那样在滚动容器内 sticky 定位，要测量的正文列也本来就归 Chat 视图所有。
+- **右侧栏标签页。** 变更请求已有这种实现，但它显示时会压窄正文，一次只显示一个标签页，而且 [UI 指南](../../../skills/dsh-client-ui-ux/SKILL.md#reuse-before-adding)把侧栏留给按需打开的内容，而不是常驻摘要。
+- **dock kit 的悬浮窗。** `FloatLayer` 窗口可拖拽、可缩放、按视口坐标定位；锚定在正文留白的摘要用不上这些能力，还要对抗窗口自身的定位规则。
+- **按视口宽度断点。** 正文宽度自适应、可拖拽，右侧栏占用可变宽度，视口断点要么遮挡正文，要么在空间充足时也隐藏面板。
+- **纯 CSS 隐藏加点击时读取。** 对留白做容器查询可以隐藏停靠面板，开关在按下时读取计算结果，与后台任务按钮的做法相同。但开关渲染时仍不知道面板是否显示，偏好为停靠而留白不足时，`aria-expanded` 与提示文字都会出错。
+- **让正文变窄来腾出空间。** 在更窄的外框里通过收窄正文列来停靠，会在用户没有要求的情况下改变阅读宽度。正文列为面板移入起始留白，宽度不变（[决策](2026-11-16-session-panel-makes-room.md)）。
+- **会话作用域标准 hook。** 给每个会话作用域 Slot 增加一个留白 hook，会让客户端所有组件测试夹具都要补上它；停靠判断只有两个读取方，即面板和开关，两者都从插件自己的状态读取。
 
 ## Consequences
 
-- With the default transcript width, which stops at 880px, the body must be 1576px wide to dock in the gutter alone; narrower bodies dock by [moving the transcript aside](2026-11-16-session-panel-makes-room.md), and those too narrow for that use the overlay; the panel never covers the transcript unless the user opens it.
-- Sections from independent plugins share one surface, ordering, and title style without depending on each other, and an occupied section id can be replaced by a higher-priority registration.
-- `ui-chat` gained one slot and one custom property on its layer and observes nothing for them. Each mounted panel adds one `ResizeObserver` on its dock probe, which calls back only when the docking decision flips. `ui-conversation` caps the default transcript width at 880px.
-- The panel shows only in Chat Views; elsewhere the toggle stays in the header, unavailable. Every Chat View occurrence renders the aside, so a Session shown in the main body and in an embedded Conversation at once shows its overlay in both.
-- The turn rail's position changed for every user; its behavior and hiding rule did not.
-- Change requests, background jobs, and subagents became sections, replacing the change requests sidebar tab, its start-page entry, and the header controls of jobs and subagents; the header keeps the subagent breadcrumb switcher for child Sessions. A section mounts only while the panel shows, so state that must outlast hiding the panel, such as cleared job rows, lives in a per-Session slot store.
+- 默认正文宽度最多 880px，此时对话区要 1576px 宽才能只靠留白停靠；更窄的对话区通过[让正文移开](2026-11-16-session-panel-makes-room.md)来停靠，窄到无法移开时使用浮层；除非用户主动打开，面板不会遮挡正文。
+- 独立插件的分栏共享同一界面、排序和标题样式，彼此不依赖；已占用的分栏 id 可以被更高优先级的注册替换。
+- `ui-chat` 多了一个 slot，侧边层多了一个自定义属性，但不为它们观察任何尺寸。每个已挂载的面板在停靠探针上多一个 `ResizeObserver`，只在停靠判断翻转时回调。`ui-conversation` 把默认正文宽度上限定为 880px。
+- 面板只出现在 Chat 视图中；其他视图下开关仍在标题栏中，但不可用。每个 Chat 视图实例都会渲染侧边层，因此同一会话同时显示在主正文区和嵌入的对话中时，两处都会显示浮层。
+- 轮次轨道的位置对所有用户都变了；行为和隐藏规则不变。
+- 变更请求、后台任务和子智能体成为分栏，取代变更请求侧边栏标签页、其起始页入口，以及标题栏中的后台任务和子智能体控件；标题栏仍为子会话保留子智能体面包屑切换器。分栏只在面板显示时挂载，因此需要在隐藏面板后保留的状态（例如已清空的任务行）放在按会话划分的 slot store 中。

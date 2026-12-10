@@ -1,15 +1,14 @@
 ---
 kind: upgrade-guide
-description: "Keep a longer image upload deadline on slow DeepSeek gateways."
+description: "为上传较慢的 DeepSeek 网关保留较长的图片上传时限。"
 ---
-# DeepSeek image upload timeout
+# DeepSeek 图片上传时限
 
-English | [中文](guide.zh.md)
 
-## Change
+## 变更
 
-The default `filesApiTimeoutMs` falls from 60,000 to 20,000 milliseconds. After an upload times out, the adapter sends inline images for the next request that needs an upload. Further timeouts double the number of requests skipped. A successful upload resets the count.
+`filesApiTimeoutMs` 的默认值从 60,000 毫秒缩短到 20,000 毫秒。上传超时后，下一次需要上传图片的请求直接使用内联图片。连续超时会使跳过的请求次数翻倍，上传成功后清零。
 
-## Migration
+## 迁移
 
-If your gateway needs the previous deadline, set `filesApiTimeoutMs: 60000` on the DeepSeek provider in the active profile’s `cordis.patch.yml`. Existing explicit values take effect as configured. Run `dsh --profile <profile> --dump-config` and check the value on the provider entry.
+如果网关需要原先的时限，在当前配置的 `cordis.patch.yml` 中为 DeepSeek 提供方设置 `filesApiTimeoutMs: 60000`。已显式设置的值继续生效。运行 `dsh --profile <profile> --dump-config`，检查提供方条目中的值。

@@ -1,24 +1,23 @@
 ---
 kind: upgrade-guide
-description: "The opt-in SQLite Session store now holds one row per event: the frameEvents setting is removed, and an existing database is upgraded on first open and can no longer be opened by earlier releases."
+description: "需手动启用的 SQLite Session 存储改为每个事件一行：frameEvents 设置已移除，现有数据库在首次打开时升级，且早期版本无法再打开。"
 ---
 
-# SQLite Session store with one row per event
+# 每个事件一行的 SQLite Session 存储
 
-English | [中文](guide.zh.md)
 
-## Change
+## 变更
 
-`@deepseek-ai/dsh-session-persistence-sqlite` previously stored events as compressed frames of up to `frameEvents` events. It now stores one row per event, with the event's sequence, type and time as columns, and keeps derived tables for model calls, tool calls and compactions. The `frameEvents` setting no longer exists.
+`@deepseek-ai/dsh-session-persistence-sqlite` 过去把事件存为压缩帧，每帧最多 `frameEvents` 个事件。现在每个事件存为一行，事件的序号、类型和时间各占一列，并为模型调用、工具调用和上下文压缩维护派生表。`frameEvents` 设置不再存在。
 
-A database written by an earlier release has schema version 1. The first open upgrades it to version 3 in one transaction; a failed upgrade leaves the file unchanged. Earlier releases refuse a version 3 database. Only profiles that replaced the default JSONL provider with this package are affected. Unshared Sessions idle for 30 days now move to [cold archives](../../../../packages/session/session-persistence-sqlite/README.md#archiving-idle-sessions) by default (`coldAfterDays: 30`; set `0` to keep all payloads inline).
+早期版本写入的数据库 schema 版本为 1。首次打开时会在一个事务内把它升级到版本 3；升级失败时文件保持不变。早期版本拒绝打开版本 3 的数据库。只有把默认 JSONL 提供方替换为本包的 profile 受影响。无共享历史的 Session 闲置满 30 天后默认转入[冷归档](../../../../packages/session/session-persistence-sqlite/README.md#archiving-idle-sessions)（`coldAfterDays: 30`；设为 `0` 可保持全部内容内联）。
 
-The provider also gains a `recovery` setting. It defaults to `replace`: an open that finds a damaged database moves the file aside to `<name>.unreadable-<timestamp>` beside it and starts an empty one, so the Sessions stay available and no stored byte is deleted. Set `recovery: report` to keep the earlier refusal and repair the storage root by hand. A database another process holds locked is never replaced; it fails with the new `SESSION_STORAGE_LOCKED` after the busy timeout, and closing that process is the remedy.
+本提供方还新增了 `recovery` 设置，默认为 `replace`：发现数据库已损坏时，打开会把文件移到它旁边的 `<name>.unreadable-<时间戳>`，并开始一个空数据库，因此 Session 仍然可用，也不会删除任何已存的字节。设置 `recovery: report` 可保留原先的拒绝行为，人工修复存储根。被其他进程锁住的数据库永远不会被替换：超过 busy 超时后以新增的 `SESSION_STORAGE_LOCKED` 失败，解决办法是关闭那个进程。
 
-## Migration
+## 迁移
 
-1. Stop every DSH process that uses the storage root.
-2. Copy `<root>/.segments/sessions.sqlite` and any `sessions.sqlite-wal` and `sessions.sqlite-shm` files beside it to a backup location. This copy is the only way back to an earlier release.
-3. Remove `frameEvents` from the provider's `config` in your `cordis.yml` or patch. A leftover value is ignored.
-4. Start DSH. The upgrade runs before the first Session opens and blocks the process meanwhile, about four seconds per 100 MB of database in our measurement; the log names it when it starts. The upgraded file holds both layouts until SQLite reuses the freed pages, so expect about 2.5 times the earlier size at first; offline `VACUUM` shrinks it to roughly 45% more than the frame layout. A warning names any frame that holds unreadable data: reads fail where they failed before, and the frame's bytes are kept in the `frames_set_aside` table. If the upgrade fails with `SESSION_STORAGE_UPGRADE`, the file is unchanged: restore the backup or keep using the earlier release.
-5. Confirm the result with `sqlite3 <root>/.segments/sessions.sqlite "PRAGMA user_version; SELECT count(*) FROM session_summary;"`. It prints `3` and the number of stored Sessions.
+1. 停止所有使用该存储根目录的 DSH 进程。
+2. 把 `<root>/.segments/sessions.sqlite` 以及同目录下的 `sessions.sqlite-wal`、`sessions.sqlite-shm` 文件复制到备份位置。这份副本是回退到早期版本的唯一途径。
+3. 从 `cordis.yml` 或 patch 中该提供方的 `config` 里删除 `frameEvents`。遗留的值会被忽略。
+4. 启动 DSH。升级在第一个 Session 打开之前执行，期间进程被阻塞；按我们的测量，每 100 MB 数据库约需四秒，开始时日志会指明。在 SQLite 重新利用释放出的页之前，升级后的文件同时容纳两种布局，所以起初预计是原来的约 2.5 倍；离线执行 `VACUUM` 可缩小到比帧布局多约 45%。如果有帧含有无法读取的数据，会有一条警告指明它：读取失败的位置与以前相同，该帧的字节保留在 `frames_set_aside` 表中。如果升级以 `SESSION_STORAGE_UPGRADE` 失败，文件保持不变：请恢复备份，或继续使用早期版本。
+5. 运行 `sqlite3 <root>/.segments/sessions.sqlite "PRAGMA user_version; SELECT count(*) FROM session_summary;"` 确认结果，输出应为 `3` 和已存储的 Session 数量。

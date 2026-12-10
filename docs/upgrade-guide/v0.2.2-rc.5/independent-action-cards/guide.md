@@ -1,18 +1,17 @@
 ---
 kind: upgrade-guide
-description: "Earlier action cards stay available when a later turn offers another card."
+description: "后续轮次出现新的 Action 卡片时，早先的卡片仍可操作。"
 ---
 
-# Action cards stay available across turns
+# Action 卡片在后续轮次仍可操作
 
-English | [中文](guide.zh.md)
 
-## Change
+## 变更
 
-A later proposal used to mark earlier unstarted cards as `replaced`. When you reopen a Session, those cards offer their actions again. Each card keeps its own recorded decisions, including dismissals and work already started. Each turn still admits only its first valid `action-card` block.
+过去，新提案会把早先尚未开始的卡片标记为 `replaced`。重新打开会话后，这些卡片会再次提供操作。每张卡片都保留自己的决定记录，包括已忽略的提案和已开始的任务。每轮仍只接纳第一个合法的 `action-card` 代码块。
 
-## Migration
+## 迁移
 
-1. Reopen a conversation containing two proposals from different turns. The Host rebuilds the `actionCards` projection from the Session log when it encounters a version 3 checkpoint. Session files need no edits.
-2. Check that each untouched proposal offers its controls. Choose **Not now** on any proposal you no longer want.
-3. If your plugin reads `ActionCardView.decisions`, use the decision for the proposal’s `cardId`. An absent decision means the card is unstarted. Remove handling for the former shared `replaced` phase.
+1. 打开一个在不同轮次收到过两张提案卡片的会话。Host 遇到版本 3 的检查点时会从会话日志重建 `actionCards` 投影，无需编辑会话文件。
+2. 确认每张尚未操作的卡片都有相应的控件。对不再需要的提案选择**暂不需要**。
+3. 如果插件读取 `ActionCardView.decisions`，请按提案的 `cardId` 读取决定。没有决定记录表示卡片尚未开始，可以删除对原有共享阶段 `replaced` 的处理。

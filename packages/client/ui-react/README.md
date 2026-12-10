@@ -1,74 +1,73 @@
 ---
-description: "Provide React, React DOM, and TanStack Virtual to the Web client's browser module table from one composition row, or replace that row to change the React runtime."
+description: "通过组合中的一个 row 向 Web 客户端的浏览器模块表提供 React、React DOM 和 TanStack Virtual；替换这个 row 即可更换 React 运行时。"
 kind: "package-reference"
 ---
 
 # @deepseek-ai/dsh-client-ui-react
 
-English | [中文](README.zh.md)
 
-## Summary
+## 概述
 
-Mount this row and every browser plugin of a Web composition receives one shared React, React DOM, and TanStack Virtual when it requires them. The Web shell bundles none of these libraries, so a custom `cordis.yml` that replaces the built-in Web composition must list this row: without it, every plugin that requires one of the ids fails to import with `require("react/jsx-runtime") missed the module table`, and the boot page lists them. Replace the row with another package that provides the same module ids to run the composition on a different React build. Reload an open page after rebuilding the row.
+挂载这个 row 后，Web 组合中的每个浏览器插件在 require 时都会得到同一份 React、React DOM 和 TanStack Virtual。Web 外壳不打包这些库，所以替换内置 Web 组合的自定义 `cordis.yml` 必须列出这个 row：缺少它时，每个 require 其中某个 id 的插件都以 `require("react/jsx-runtime") missed the module table` 导入失败，启动页会列出它们。要让组合运行在另一个 React 构建上，把这个 row 替换为提供相同模块 id 的包。重新构建这个 row 之后，请刷新已打开的页面。
 
-## Table of Contents
+## 目录
 
-- [Use this package](#use-this-package)
-- [Understand the implementation](#understand-the-implementation)
-- [Further Exploration](#further-exploration)
-- [Model Experience](#model-experience)
-- [Known Limitations and Deferred Work](#known-limitations-and-deferred-work)
-- [Dev Note](#dev-note)
+- [使用本包](#use-this-package)
+- [了解实现](#understand-the-implementation)
+- [延伸阅读](#further-exploration)
+- [模型体验](#model-experience)
+- [已知限制与暂缓事项](#known-limitations-and-deferred-work)
+- [开发备注](#dev-note)
 
 -----
 
 <a id="use-this-package"></a>
-## Use this package
+## 使用本包
 
-The Web application bundle mounts the row; it accepts no configuration.
+Web 应用 bundle 挂载这个 row；它不接受配置。
 
-### When to choose it
+### 何时选用
 
-Every Web composition that renders the client needs exactly one row that provides the ids below. Keep this row unless the composition must run on a different React build. A replacement package must provide all five ids and declare `dsh.client.immediately: true`, because the module system accepts provided ids only from an `immediately` row. Mount one provider only: the module system rejects the registration of a second provider and names the first.
+每个渲染客户端的 Web 组合都需要恰好一个提供下列 id 的 row。除非组合必须运行在另一个 React 构建上，否则保留这个 row。替换包必须提供全部五个 id，并声明 `dsh.client.immediately: true`，因为模块系统只接受 `immediately` row 提供的 id。只挂载一个提供方：模块系统会拒绝第二个提供方的登记，并指出第一个提供方。
 
-### Minimal configuration
+### 最小配置
 
 ```yaml
 - id: ui-react
   name: '@deepseek-ai/dsh-client-ui-react'
 ```
 
-The row declares `immediately: true`, so its script runs in the first boot stage, before any plugin is imported. Row order in the composition does not matter.
+这个 row 声明 `immediately: true`，所以它的脚本在启动的第一阶段运行，早于任何插件被导入。它在组合中的位置不影响结果。
 
-### Provided modules
+### 提供的模块
 
-| Module id | Contents |
+| 模块 id | 内容 |
 |---|---|
-| `react`, `react/jsx-runtime` | React and its JSX runtime |
-| `react-dom`, `react-dom/client` | React DOM and its root API |
-| `@tanstack/react-virtual` | List virtualization hooks |
+| `react`、`react/jsx-runtime` | React 及其 JSX 运行时 |
+| `react-dom`、`react-dom/client` | React DOM 及其 root API |
+| `@tanstack/react-virtual` | 列表虚拟化 hooks |
 
-Plugin code imports these modules by the ids above, and its bundle leaves them to the module table, as the [shared module table](../web/README.md#the-shared-module-table) describes. Each id answers with that module's own exports, so a bundle built by any bundler reads them through its usual CommonJS interop. All plugins of a page receive the same instances, at the versions this package's `package.json` declares; the module table does not negotiate versions per plugin.
+插件代码按上表的 id 导入这些模块，其 bundle 把它们留给模块表，见[共享模块表](../web/README.md#the-shared-module-table)。每个 id 应答的是该模块自己的导出，所以任何打包器构建的 bundle 都按其通常的 CommonJS interop 读取它们。同一页面的所有插件得到相同的实例，版本为本包 `package.json` 声明的版本；模块表不按插件协商版本。
 
-Product code never imports `@deepseek-ai/dsh-client-ui-react` or its `/client` entry, which exports only an empty `apply`. An in-process test page that needs the test process's React mounts the client test runtime's provider row ([`react-test-provider.ts`](../../test-support/client-runtime/src/assembly/react-test-provider.ts)) in place of this row.
+产品代码从不导入 `@deepseek-ai/dsh-client-ui-react` 或它的 `/client` 入口，该入口只导出一个空的 `apply`。需要测试进程自己那份 React 的进程内测试页面，会在本 row 的位置挂载客户端测试运行时的提供者 row（[`react-test-provider.ts`](../../test-support/client-runtime/src/assembly/react-test-provider.ts)）。
 
-### Dependencies of a plugin package
+### 插件包的依赖声明
 
-A plugin package that imports one of these modules lists the official npm package (`react`, `react-dom`, or `@tanstack/react-virtual`) in its own `devDependencies` and imports it by name; it does not list `@deepseek-ai/dsh-client-ui-react`. The dependency is development-only: it serves type checking and unit tests, and the package's bundle leaves the import to the module table, so in the page the plugin receives the instance this row provides. The installed copy does not run in the page, so keep its version range compatible with the version in this package's `package.json`. The [dependency rules](../AGENTS.md#dependency-declaration) state the manifest requirements for Client packages, including where the React type packages are declared.
+导入这些模块的插件包，在自己的 `devDependencies` 中声明对应的官方 npm 包（`react`、`react-dom` 或 `@tanstack/react-virtual`），并按包名导入；它不声明 `@deepseek-ai/dsh-client-ui-react`。这类依赖只用于开发：它服务于类型检查和单元测试，而插件包的 bundle 把导入留给模块表，所以在页面里插件拿到的是本 row 提供的实例。安装的那一份不会在页面里运行，因此它的版本范围应与本包 `package.json` 中的版本兼容。Client 包的 manifest 要求（包括 React 类型包在哪里声明）见[依赖规则](../AGENTS.md#dependency-declaration)。
 
-### Providing is restricted to this row's tier
+### 只有这个 row 所在的层可以提供模块 id
 
-[Provided module ids](../modules/README.md#provided-module-ids) are a restricted mechanism of the Client module system, and this package is its only user. A consumer requires a provided id synchronously and names no supplier, so only a package of the `immediately` tier, whose script runs before any other bundle is imported, may provide. The Client build preset rejects the `provides` option for any other package, and the module system rejects the registration of any other row. The mechanism is not an alias or replacement facility for feature plugins: a provided id cannot take over a module that is already registered.
+[提供模块 id](../modules/README.md#provided-module-ids) 是 Client 模块系统的一个受限机制，目前只有本包使用。消费者同步 require 被提供的 id，且不指明提供方，所以只有 `immediately` 层的包可以提供，因为它的脚本先于任何其他 bundle 的导入执行。Client 构建预设拒绝其他包使用 `provides` 选项，模块系统也拒绝其他 row 的登记。这一机制不是给功能插件用的别名或替换能力：被提供的 id 不能接管已经登记的模块。
 
 -----
 
 <a id="understand-the-implementation"></a>
-## Understand the implementation
+## 了解实现
 
 <details>
-<summary>Implementation internals — click to expand</summary>
+<summary>实现细节——点击展开</summary>
 
-[`tsdown.config.ts`](tsdown.config.ts) maps each id to the source file that re-exports the module, so the dependency is an ordinary import that TypeScript and the dependency tools see. The shared Client preset builds each file as its own chunk, named after the file, and `lib/client.js` holds only the package entry:
+[`tsdown.config.ts`](tsdown.config.ts) 把每个 id 映射到重新导出该模块的源文件，因此这层依赖就是一个普通 import，TypeScript 和依赖检查工具都能看到。共享 Client 预设把每个文件构建成以文件命名的独立分片，`lib/client.js` 只保留包入口：
 
 ```js
 window.__ModuleLoader__.load({ id: '@deepseek-ai/dsh-client-ui-react', chunk: 'client.react.js', deps: ['./client.rolldown-runtime.js'], factory })
@@ -80,53 +79,53 @@ window.__ModuleLoader__.load({
 })
 ```
 
-The entry registration names the five chunk files as its `deps`, so the `immediately` tier downloads and registers them before the boot kernel creates any Loader entry, and every id is answerable before a consumer can require it. A module materializes on the first request for its id. Inside this package each id is bundled only in the chunk of the file that re-exports it; the chunks of `react-dom`, `react-dom/client`, and TanStack Virtual require React's chunk instead of a second copy, so the page holds one React.
+入口登记把这五个分片文件列为 `deps`，`immediately` 层因此在 boot 内核创建任何 Loader 条目之前就把它们下载并登记好，消费者 require 任何 id 时它都已有应答。模块在第一次请求其 id 时才物化。在本包内，每个 id 只被打包进重新导出它的那个文件的分片；`react-dom`、`react-dom/client` 和 TanStack Virtual 的分片改为 require React 的分片，不再各自携带一份，因此页面上只有一个 React。
 
-| File | Role |
+| 文件 | 作用 |
 |---|---|
-| [`src/client/index.ts`](src/client/index.ts) | Browser entry: an empty `apply` |
-| [`src/client/react.ts`](src/client/react.ts) and its four siblings | One file per provided module: imports the module, exports it as the default export |
-| [`src/index.ts`](src/index.ts) | Empty Host Loader entry |
-| [`tsdown.config.ts`](tsdown.config.ts) | Maps each provided module id to its source file |
+| [`src/client/index.ts`](src/client/index.ts) | 浏览器入口：空的 `apply` |
+| [`src/client/react.ts`](src/client/react.ts) 及其四个同级文件 | 每个被提供的模块一个文件：import 该模块并作为默认导出 |
+| [`src/index.ts`](src/index.ts) | 空的 Host Loader 入口 |
+| [`tsdown.config.ts`](tsdown.config.ts) | 把每个被提供的模块 id 映射到它的源文件 |
 
 </details>
 
 -----
 
 <a id="further-exploration"></a>
-## Further Exploration
+## 延伸阅读
 
-- [Web boot kernel](../web/README.md#the-shared-module-table) — the shared module table and what the shell itself seeds.
-- [Client module system](../modules/README.md#provided-module-ids) — provided module ids, lazy materialization, and the `immediately` tier.
-- [Client authoring rules](../AGENTS.md#shared-modules-and-the-module-graph) — how a plugin bundle requests shared modules.
-- [Decision record](../../../.agents/notes/implemented/architecture/2026-11-28-react-runtime-as-a-client-row.md) — why the shell holds no React and why the declaration is a registration field.
+- [Web 启动内核](../web/README.md#the-shared-module-table) — 共享模块表，以及外壳自己预置的模块。
+- [Client 模块系统](../modules/README.md#provided-module-ids) — 提供的模块 id、惰性物化和 `immediately` 层。
+- [Client 编写规则](../AGENTS.md#shared-modules-and-the-module-graph) — 插件 bundle 如何请求共享模块。
+- [决策记录](../../../.agents/notes/implemented/architecture/2026-11-28-react-runtime-as-a-client-row.md) — 外壳为什么不含 React，以及声明为什么是登记上的字段。
 
 -----
 
 <a id="model-experience"></a>
-## Model Experience
+## 模型体验
 
-None, as this package supplies browser libraries to Client plugins and registers nothing model-facing.
+无，因为本包向 Client 插件提供浏览器库，不注册任何面向模型的内容。
 
-#### KV Cache effect
+#### KV Cache 影响
 
-None; the package neither assembles nor sends a model request.
+无；本包既不组装也不发送模型请求。
 
-## Known Limitations and Deferred Work
+## 已知限制与暂缓事项
 
 <a id="known-limitations-and-deferred-work"></a>
 
-These limits are current package constraints, not a task backlog.
+这些限制是本包当前的约束，不是任务清单。
 
-- **Rebuilding the row needs a page reload** — an open page loads the rebuilt bundle and provides the ids again without reporting an error, but every bundle that already required React keeps the instance it received. A plugin that is loaded or replaced afterwards receives the rebuilt React, which the page's renderer does not drive: its slot entry fails with `Cannot read properties of null (reading 'useState')`. Reload the page after rebuilding this package; the reload driver does not do it.
-- **Unminified React** — React publishes its production files unminified, and the shared Client preset does not shorten local names, so the React chunk is larger than a minified React build.
+- **重新构建这个 row 后需要刷新页面** — 已打开的页面会加载重新构建的 bundle 并重新提供这些 id，不报告错误，但每个已经 require 过 React 的 bundle 保留它拿到的实例。此后加载或替换的插件拿到重新构建的 React，而页面的渲染器并不驱动它：该插件的 slot entry 以 `Cannot read properties of null (reading 'useState')` 失败。重新构建本包后请刷新页面；重载驱动不会代为刷新。
+- **React 未压缩** — React 发布的 production 文件未经压缩，而共享 Client 预设不缩短局部名称，所以 `lib/client.js` 比压缩过的 React 构建大。
 
 <a id="dev-note"></a>
-### Dev Note
+### 开发备注
 
 <details>
-<summary>Working context for maintainers — click to expand</summary>
+<summary>维护者工作上下文——点击展开</summary>
 
-None.
+无。
 
 </details>

@@ -1,24 +1,23 @@
 ---
 kind: upgrade-guide
-description: "The `working_directory` model tool, its package, and the `cwd` parameter of the subagent tools are removed; only Host operations move a Session's directory."
+description: "模型工具 `working_directory`、它的包以及子代理工具的 `cwd` 参数被移除；只有 Host 操作移动 Session 的目录。"
 ---
-# The `working_directory` tool and the subagent `cwd` parameter are removed
+# `working_directory` 工具与子代理的 `cwd` 参数被移除
 
-English | [中文](guide.zh.md)
 
-## Change
+## 变更
 
-The model tool `working_directory` and its package `@deepseek-ai/dsh-tool-working-directory` no longer exist; the `dsh-base` and `dsh-sdk-minimal` bundles no longer mount the `tool-working-directory` entry. The delegation tools registered by `@deepseek-ai/dsh-tool-subagent`, and `subagent_oar`, no longer accept `cwd`: a child starts in the caller's workspace directory.
+模型工具 `working_directory` 及其包 `@deepseek-ai/dsh-tool-working-directory` 不再存在；`dsh-base` 与 `dsh-sdk-minimal` 组合包不再挂载 `tool-working-directory` 条目。`@deepseek-ai/dsh-tool-subagent` 注册的委派工具以及 `subagent_oar` 不再接受 `cwd`：子代理从调用方的工作区目录启动。
 
-A Session's directory now changes only through Host operations: `enter_worktree`, the new `exit_worktree`, the forge panel, SDK `setWorkingDirectory` (`set_working_directory` in Python), and recovery when the directory disappears. Each change is recorded as `workspace-root/change`; the [persistence record](../../../persistence-changes/2026-11-13-workspace-root-change.md) covers stored logs and readers of earlier releases. A stored Session resumes in its original project: the directory changes an earlier release recorded are ignored. Its recorded `working_directory` calls remain history, and a new call returns `unknown tool "working_directory"`.
+Session 的目录现在只通过 Host 操作改变：`enter_worktree`、新增的 `exit_worktree`、forge 面板、SDK 的 `setWorkingDirectory`（Python 中为 `set_working_directory`），以及目录消失时的恢复。每次变更都记录为 `workspace-root/change`；[持久化记录](../../../persistence-changes/2026-11-13-workspace-root-change.md)说明已存储日志的读法和早期版本读者的行为。已存储的 Session 在原始项目中恢复：早期版本记录的目录变更被忽略。其中记录的 `working_directory` 调用仍是历史，新的调用返回 `unknown tool "working_directory"`。
 
-Who observes it: prompts, skills, and evaluation sets that expect the tool or the parameter in the tool list; profiles and patches that name the `tool-working-directory` entry or the package; stored Sessions that had entered a worktree or whose model had changed directory.
+受影响的对象：期望工具列表中有该工具或该参数的提示词、技能与评测集；引用 `tool-working-directory` 条目或该包的 profile 与 patch；进入过工作树或模型切换过目录的已存储 Session。
 
-## Migration
+## 迁移
 
-1. Remove `tool-working-directory` rows and `@deepseek-ai/dsh-tool-working-directory` dependencies from profiles, patches, and package manifests. A patch that still names the entry reports `patch: entry "tool-working-directory" not found` at load.
-2. In prompts, skills, and scripted model turns, replace `working_directory({ cd })` with paths relative to the Session directory or absolute paths, and with the `workdir` argument of `bash` or `pwsh` for commands. The `Current working directory:` line of the user context replaces `working_directory()` as the way to read the directory.
-3. To leave a worktree, call `exit_worktree()`. It returns the Session to the checkout the worktree was created or entered from. To return to an existing worktree, call `enter_worktree({ name })` from the checkout it was created from; the [worktree tool guide](../create-worktree-tool-merged/guide.md) covers that tool.
-4. Remove `cwd` from `subagent` and `subagent_oar` calls and name the subdirectory in the task. A Host that needs another start directory passes a path it chose itself to `ctx.subagents.start({ cwd })`.
-5. In a stored Session that resumed in its original project, call `enter_worktree({ name })` to return to its worktree.
-6. Confirm: `dsh --profile headless --dump-config` lists no `tool-working-directory` entry, and the tool list of a first request contains neither `working_directory` nor a `cwd` property on `subagent`.
+1. 从 profile、patch 和包清单中移除 `tool-working-directory` 行与 `@deepseek-ai/dsh-tool-working-directory` 依赖。仍然引用该条目的 patch 在加载时报告 `patch: entry "tool-working-directory" not found`。
+2. 在提示词、技能和脚本化的模型轮次中，把 `working_directory({ cd })` 替换为相对 Session 目录的路径或绝对路径，命令使用 `bash` 或 `pwsh` 的 `workdir` 参数。读取目录改用用户上下文中的 `Current working directory:` 一行，不再调用 `working_directory()`。
+3. 离开工作树时调用 `exit_worktree()`。它把 Session 送回创建或进入该工作树时所在的检出目录。要回到已有的工作树，在创建它的检出目录中调用 `enter_worktree({ name })`；[工作树工具指南](../create-worktree-tool-merged/guide.md)说明该工具。
+4. 从 `subagent` 与 `subagent_oar` 调用中移除 `cwd`，把子目录写进任务。需要其他起始目录的 Host 把自己选定的路径传给 `ctx.subagents.start({ cwd })`。
+5. 在原始项目中恢复的已存储 Session 里，调用 `enter_worktree({ name })` 回到它的工作树。
+6. 确认：`dsh --profile headless --dump-config` 不再列出 `tool-working-directory` 条目，首个请求的工具列表中既没有 `working_directory`，`subagent` 也没有 `cwd` 属性。
